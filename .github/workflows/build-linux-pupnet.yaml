@@ -74,6 +74,11 @@ jobs:
         id: stepid
         with:
           dotnet-version: '9.x'
+
+      # The runners also have newer .NET SDKs (10, 11), which global.json's "latestMajor" would pick.
+      # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
+      - name: Pin .NET 9 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
           
       - name: Print debug info
         run: dotnet --info          
@@ -137,6 +142,11 @@ jobs:
         id: stepid
         with:
           dotnet-version: '9.x'
+
+      # The runners also have newer .NET SDKs (10, 11), which global.json's "latestMajor" would pick.
+      # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
+      - name: Pin .NET 9 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
 
       - name: Print debug info
         run: dotnet --info          
