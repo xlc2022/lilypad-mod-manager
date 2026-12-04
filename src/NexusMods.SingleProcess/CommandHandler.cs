@@ -1,4 +1,4 @@
-using System.CommandLine.Invocation;
+using System.CommandLine;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -12,23 +12,18 @@ namespace NexusMods.SingleProcess;
 /// </summary>
 /// <param name="getters"></param>
 /// <param name="methodInfo"></param>
-internal class CommandHandler(IServiceProvider serviceProvider, List<Func<InvocationContext, object?>> getters, MethodInfo methodInfo)
-    : ICommandHandler
+internal class CommandHandler(IServiceProvider serviceProvider, List<Func<ParseResult, CliInvocationConfiguration, object?>> getters, MethodInfo methodInfo)
 {
-    public int Invoke(InvocationContext context)
+    public async Task<int> InvokeAsync(ParseResult result)
     {
-        throw new NotSupportedException("Only async is supported");
-    }
-
-    public async Task<int> InvokeAsync(InvocationContext context)
-    {
+        var invocation = (CliInvocationConfiguration)result.InvocationConfiguration;
         try
         {
             // Resolve all the parameters
             var args = GC.AllocateUninitializedArray<object?>(getters.Count);
             for (var i = 0; i < getters.Count; i++)
             {
-                args[i] = getters[i](context);
+                args[i] = getters[i](result, invocation);
             }
 
             // Invoke the method
@@ -37,7 +32,7 @@ internal class CommandHandler(IServiceProvider serviceProvider, List<Func<Invoca
         catch (Exception ex)
         {
             serviceProvider.GetRequiredService<ILogger<CommandHandler>>().LogError(ex, "An error occurred while executing the command {0}", methodInfo.Name);
-            await context.BindingContext.GetRequiredService<IRenderer>().Error(ex, "An error occurred while executing the command");
+            await invocation.Renderer.Error(ex, "An error occurred while executing the command");
             return -1;
         }
     }

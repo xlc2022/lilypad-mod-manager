@@ -1,8 +1,5 @@
-using System.Collections.Immutable;
 using System.CommandLine;
-using System.CommandLine.Builder;
 using System.CommandLine.Invocation;
-using System.CommandLine.Parsing;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,13 +10,11 @@ namespace NexusMods.SingleProcess;
 
 /// <summary>
 /// A configurator for the commandline parser. It looks for all verb definitions (created by AddVerb)
-/// and adds them to the parser. It also adds all injected types to the binding context. The RunAsync method
-/// can be used to run the parser and execute the matching verb.
+/// and adds them to the parser. The RunAsync method runs the parser and executes the matching verb.
 /// </summary>
 public class CommandLineConfigurator
 {
     private readonly RootCommand _rootCommand;
-    private readonly Type[] _injectedTypes;
     private readonly IServiceProvider _provider;
     private readonly MethodInfo _makeOptionMethod;
 
@@ -35,18 +30,21 @@ public class CommandLineConfigurator
         _provider = provider;
         _logger = provider.GetRequiredService<ILogger<CommandLineConfigurator>>();
         _makeOptionMethod = GetType().GetMethod(nameof(MakeOption), BindingFlags.Instance | BindingFlags.NonPublic)!;
-        (_rootCommand, _injectedTypes) = MakeRootCommand(verbDefinitions, moduleDefinitions);
+        _rootCommand = MakeRootCommand(verbDefinitions, moduleDefinitions);
     }
 
     /// <summary>
-    /// Builds the root command and returns it, along with the list of injected types.
+    /// Builds the root command.
     /// </summary>
     /// <param name="verbDefinitions"></param>
     /// <returns></returns>
-    private (RootCommand, Type[]) MakeRootCommand(IEnumerable<VerbDefinition> verbDefinitions, IEnumerable<ModuleDefinition> moduleDefinitions)
+    private RootCommand MakeRootCommand(IEnumerable<VerbDefinition> verbDefinitions, IEnumerable<ModuleDefinition> moduleDefinitions)
     {
         var rootCommand = new RootCommand();
-        var injectedTypes = new HashSet<Type>();
+        // The old builder enabled help, but not the version option or completion directives.
+        var versionOption = rootCommand.Options.Single(option => option.Name == "--version");
+        rootCommand.Options.Remove(versionOption);
+        rootCommand.Directives.Clear();
 
         var modules = new Dictionary<string, Command>();
 
@@ -67,11 +65,11 @@ public class CommandLineConfigurator
                 if (!modules.TryGetValue(parentName, out var parent))
                     throw new InvalidOperationException($"Parent module {module.Name} does not exist");
                 
-                parent.AddCommand(command);
+                parent.Subcommands.Add(command);
             }
             else
             {
-                rootCommand.AddCommand(command);
+                rootCommand.Subcommands.Add(command);
             }
             
         }
@@ -89,49 +87,55 @@ public class CommandLineConfigurator
             }
 
             var command = new Command(nameParts[^1], verbDefinition.Description);
-            var getters = new List<Func<InvocationContext, object?>>();
+            var getters = new List<Func<ParseResult, CliInvocationConfiguration, object?>>();
 
             foreach (var optionDefinition in verbDefinition.Options)
             {
                 if (optionDefinition.IsInjected)
                 {
-                    // Injected options are pulled from the service provider via the binding context
-                    injectedTypes.Add(optionDefinition.Type);
-                    getters.Add(ctx => ctx.BindingContext.GetRequiredService(optionDefinition.Type));
+                    var type = optionDefinition.Type;
+                    if (type == typeof(IRenderer))
+                        getters.Add((_, invocation) => invocation.Renderer);
+                    else if (type == typeof(CancellationToken))
+                        getters.Add((_, invocation) => invocation.Token);
+                    else
+                        getters.Add((_, _) => _provider.GetRequiredService(type));
                 }
                 else
                 {
-                    var option = (Option)_makeOptionMethod.MakeGenericMethod(optionDefinition.Type)
-                        .Invoke(this, [optionDefinition])!;
+                    var (option, getter) = ((Option, Func<ParseResult, CliInvocationConfiguration, object?>))_makeOptionMethod
+                        .MakeGenericMethod(optionDefinition.Type).Invoke(this, [optionDefinition])!;
 
-                    option.IsRequired = !optionDefinition.IsOptional;
-                    
-                    command.AddOption(option);
-                    getters.Add(ctx => ctx.ParseResult.GetValueForOption(option));
+                    command.Options.Add(option);
+                    getters.Add(getter);
                 }
             }
-            command.Handler = new CommandHandler(_provider, getters, verbDefinition.Info);
+            var handler = new CommandHandler(_provider, getters, verbDefinition.Info);
+            command.SetAction(handler.InvokeAsync);
 
-            parentCommand.AddCommand(command);
+            parentCommand.Subcommands.Add(command);
         }
-        return (rootCommand, injectedTypes.ToArray());
+        return rootCommand;
     }
 
-    private Option MakeOption<T>(OptionDefinition optionDefinition) where T : notnull
+    private (Option, Func<ParseResult, CliInvocationConfiguration, object?>) MakeOption<T>(OptionDefinition optionDefinition) where T : notnull
     {
-        var aliases = new[] { "-" + optionDefinition.ShortName, "--" + optionDefinition.LongName };
-
-        ParseArgument<T> parser = result =>
+        var option = new Option<T>("--" + optionDefinition.LongName, "-" + optionDefinition.ShortName)
         {
-            var service = _provider.GetService<IOptionParser<T>>();
-            if (service is null) return default!;
-            if (service.TryParse(result.Tokens.Single().Value, out var itm, out var error)) return itm;
-            result.ErrorMessage = error;
-            return default!;
+            Description = optionDefinition.HelpText,
+            Required = !optionDefinition.IsOptional,
+            // When supplied, even boolean options take an explicit value.
+            Arity = ArgumentArity.ExactlyOne,
+            CustomParser = result =>
+            {
+                var service = _provider.GetService<IOptionParser<T>>();
+                if (service is null) return default!;
+                if (service.TryParse(result.Tokens.Single().Value, out var item, out var error)) return item;
+                result.AddError(error);
+                return default!;
+            },
         };
-
-        var option = new Option<T>(aliases, parser, false, optionDefinition.HelpText);
-        return option;
+        return (option, (result, _) => result.GetValue(option));
     }
 
     private async Task<bool> RunLink(string[] args, CancellationToken cancellationToken)
@@ -175,24 +179,14 @@ public class CommandLineConfigurator
         if (await RunLink(args, token)) return 0;
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.LogDebug("Received command `{Command}`", string.Join(" ", args));
 
-        var parser = new CommandLineBuilder(_rootCommand)
-            .UseHelp()
-            .UseParseErrorReporting()
-            .AddMiddleware((ctx, next) =>
-            {
-                foreach (var type in _injectedTypes)
-                {
-                    if (type == typeof(IRenderer))
-                        ctx.BindingContext.AddService(type, _ => renderer);
-                    else if (type == typeof(CancellationToken))
-                        ctx.BindingContext.AddService(type, _ => token);
-                    else
-                        ctx.BindingContext.AddService(type, _ => _provider.GetRequiredService(type));
-                }
-                return next(ctx);
-            })
-            .Build();
+        using var output = new StringWriter();
+        var invocation = new CliInvocationConfiguration(renderer, token, output);
+        var parsed = _rootCommand.Parse(args);
+        if (parsed.Action is ParseErrorAction error) error.ShowTypoCorrections = false;
 
-        return await parser.InvokeAsync(args, new ConsoleToRendererAdapter(renderer));
+        var exitCode = await parsed.InvokeAsync(invocation);
+        if (output.GetStringBuilder().Length > 0)
+            await renderer.RenderAsync(new Text { Template = "{0}", Arguments = [output.ToString()] });
+        return exitCode;
     }
 }

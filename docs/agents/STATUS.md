@@ -14,6 +14,7 @@ Last reviewed: 2026-12-04.
 | Trim CI to Linux + Windows build/test and PR builds; commit `games.json` with a weekly refresh; pin .NET 9 in CI; fix game-test teardown crash | #2 |
 | Lilypad app icon | #3 |
 | One-file setup export/import (`.lilypad`): UI buttons on loadout cards, CLI `loadout export / import / inspect-export` | #5 |
+| Port System.CommandLine 3.0.0, System.Reactive 7.0.0, and System.Linq.Async 7.0.1 on .NET 9; replaces Dependabot #4 | #8 |
 
 ## Open, in priority order
 
@@ -33,15 +34,5 @@ Last reviewed: 2026-12-04.
 
 ## Housekeeping
 
-- Dependabot PRs are open against `main`. Check that a bump builds on .NET 9 and does not touch the
-  `System.CommandLine` pin before merging.
-- **PR #4 (Dependabot "Bump the system group with 3 updates") is not mergeable as is.** Reviewed 2026-12-04.
-  It changes only `Directory.Packages.props`: `System.CommandLine` 2.0.0-beta4.22272.1 to 3.0.0,
-  `System.Reactive` 6.0.2 to 7.0.0, `System.Linq.Async` 6.0.3 to 7.0.1. CI fails on Linux and Windows builds.
-  The CLI code is written against the System.CommandLine beta API, and both Reactive packages are major
-  versions with breaking changes (System.Linq.Async 7 drops its `AsyncEnumerable` public API in favour of
-  .NET 10's `System.Linq.AsyncEnumerable`). Do not merge it. Taking these updates is a separate porting task
-  (CLI to System.CommandLine 3, then Rx/Ix 7), not housekeeping. Dependabot groups all `System.*` packages
-  together (`.github/dependabot.yml`), so a new weekly PR will keep bundling these three until they are
-  ported or ignored there. Recommended to the owner: close #4; awaiting their answer.
+- Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
