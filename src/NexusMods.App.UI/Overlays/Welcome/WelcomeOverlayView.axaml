@@ -42,7 +42,7 @@
                     <TextBlock Theme="{StaticResource BodyXLBoldTheme}"
                                TextAlignment="Center"
                                Foreground="{StaticResource AppLinearGradientBrush}"
-                               Text="Nexus Mods App Preview"/>
+                               Text="Lilypad Mod Manager"/>
                 </StackPanel>
                 
 
@@ -120,7 +120,8 @@
                                              Fill="Strong"
                                              Size="Small" />
                 </StackPanel>
-                <Expander x:Name="PrivacyPolicyExpander" HorizontalAlignment="Stretch">
+                <!-- Lilypad Mod Manager: telemetry is always off, so the consent box is hidden. -->
+                <Expander x:Name="PrivacyPolicyExpander" HorizontalAlignment="Stretch" IsVisible="False">
 
                     <Expander.Header>
                         <CheckBox x:Name="CheckBoxAllowTelemetry"

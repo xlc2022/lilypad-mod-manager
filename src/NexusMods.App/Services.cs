@@ -76,9 +76,8 @@ public static class Services
                 .AddDefaultParsers()
 
                 .AddSingleton<ITelemetryProvider, TelemetryProvider>()
-                .AddTelemetry(trackingSettings)
-                .AddTrackingOld(trackingSettings)
-                .AddTracking(trackingSettings)
+                // Lilypad Mod Manager: the upstream telemetry senders (OpenTelemetry collector,
+                // Matomo, Mixpanel) all report to Nexus Mods, so none of them are registered.
 
                 .AddSingleton<CommandLineConfigurator>()
                 .AddCLI()

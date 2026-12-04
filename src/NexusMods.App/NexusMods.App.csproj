@@ -65,13 +65,13 @@
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
             <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
-        <None Update="com.nexusmods.app.desktop">
+        <None Update="io.github.xlc2022.LilypadModManager.desktop">
             <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
         <None Update="app.manifest">
             <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
-        <None Update="com.nexusmods.app.metainfo.xml">
+        <None Update="io.github.xlc2022.LilypadModManager.metainfo.xml">
             <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
         <None Update="sign.bat">
@@ -83,7 +83,7 @@
         <None Update="icon.svg">
             <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
-        <None Update="com.nexusmods.app.releases.xml">
+        <None Update="io.github.xlc2022.LilypadModManager.releases.xml">
           <DependentUpon>app.pupnet.conf</DependentUpon>
         </None>
     </ItemGroup>
