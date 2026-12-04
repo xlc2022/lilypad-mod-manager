@@ -1,0 +1,329 @@
+using System.IO.Compression;
+using System.Text.Json;
+using JetBrains.Annotations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.Collections;
+using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
+using NexusMods.Abstractions.NexusModsLibrary;
+using NexusMods.Abstractions.NexusModsLibrary.Models;
+using NexusMods.Hashing.xxHash3;
+using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.MnemonicDB.Abstractions.ElementComparers;
+using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Paths;
+using NexusMods.Sdk;
+using NexusMods.Sdk.FileStore;
+using NexusMods.Sdk.Games;
+using NexusMods.Sdk.Library;
+using NexusMods.Sdk.Loadouts;
+
+namespace NexusMods.Collections.Portability;
+
+/// <summary>
+/// Options for <see cref="LoadoutExporter"/>.
+/// </summary>
+[PublicAPI]
+public record LoadoutExportOptions
+{
+    /// <summary>
+    /// Store every mod in the package, including mods that could be downloaded again from Nexus Mods.
+    /// The package is much larger, but importing it needs no downloads.
+    /// </summary>
+    public bool EmbedAllFiles { get; init; }
+}
+
+/// <summary>
+/// Summary of an export.
+/// </summary>
+[PublicAPI]
+public record LoadoutExportResult(
+    AbsolutePath Path,
+    int ModCount,
+    int FileCount,
+    int DownloadCount,
+    int EmbeddedBlobCount,
+    Size EmbeddedSize);
+
+/// <summary>
+/// Writes a loadout to a single portable file. See <see cref="LoadoutPackage"/>.
+/// </summary>
+[PublicAPI]
+public class LoadoutExporter
+{
+    private readonly ILogger _logger;
+    private readonly IFileStore _fileStore;
+
+    /// <summary>
+    /// Constructor.
+    /// </summary>
+    public LoadoutExporter(IServiceProvider serviceProvider)
+    {
+        _logger = serviceProvider.GetRequiredService<ILogger<LoadoutExporter>>();
+        _fileStore = serviceProvider.GetRequiredService<IFileStore>();
+    }
+
+    /// <summary>
+    /// Exports <paramref name="loadout"/> to <paramref name="destination"/>.
+    /// </summary>
+    public async Task<LoadoutExportResult> Export(
+        Loadout.ReadOnly loadout,
+        AbsolutePath destination,
+        LoadoutExportOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        options ??= new LoadoutExportOptions();
+        var db = loadout.Db;
+
+        // 1. Every record that belongs to the loadout.
+        var loadoutEntityIds = CollectLoadoutEntities(db, loadout);
+
+        // 2. Library items the mods were installed from.
+        var libraryItemIds = new HashSet<EntityId>();
+        foreach (var id in loadoutEntityIds)
+        {
+            var linked = LibraryLinkedLoadoutItem.Load(db, id);
+            if (linked.IsValid()) libraryItemIds.Add(linked.LibraryItemId);
+        }
+
+        var attributes = new AttributeTable(db.AttributeCache);
+        var libraryItems = new List<PackageLibraryItem>();
+        var hashesFromDownloads = new HashSet<Hash>();
+        var embeddedLibraryHashes = new HashSet<Hash>();
+
+        foreach (var libraryItemId in libraryItemIds.OrderBy(x => x.Value))
+        {
+            var item = LibraryItem.Load(db, libraryItemId);
+            var file = LibraryFile.Load(db, libraryItemId);
+            var nexusItem = NexusModsLibraryItem.Load(db, libraryItemId);
+
+            if (!options.EmbedAllFiles && nexusItem.IsValid() && file.IsValid())
+            {
+                libraryItems.Add(new PackageLibraryItem
+                {
+                    Id = libraryItemId.Value,
+                    Name = item.Name,
+                    Source = PackageLibraryItemSource.NexusMods,
+                    Hash = file.Hash.Value,
+                    Size = file.Size.Value,
+                    NexusGameId = nexusItem.FileMetadata.Uid.GameId.Value,
+                    NexusModId = nexusItem.ModPageMetadata.Uid.ModId.Value,
+                    NexusFileId = nexusItem.FileMetadata.Uid.FileId.Value,
+                });
+
+                foreach (var hash in LeafHashes(db, libraryItemId))
+                    hashesFromDownloads.Add(hash);
+                continue;
+            }
+
+            // Not downloadable: store the item's records and the contents of every file in it.
+            var subtree = CollectLibrarySubtree(db, libraryItemId);
+            foreach (var hash in LeafHashes(db, libraryItemId))
+                embeddedLibraryHashes.Add(hash);
+
+            libraryItems.Add(new PackageLibraryItem
+            {
+                Id = libraryItemId.Value,
+                Name = item.IsValid() ? item.Name : "Unknown",
+                Source = PackageLibraryItemSource.Embedded,
+                Hash = file.IsValid() ? file.Hash.Value : null,
+                Size = file.IsValid() ? file.Size.Value : null,
+                Entities = subtree.Select(id => ToPackageEntity(db, id, attributes)).ToList(),
+            });
+        }
+
+        // 3. The loadout's own records.
+        var entities = loadoutEntityIds.Select(id => ToPackageEntity(db, id, attributes)).ToList();
+
+        // 4. Files whose contents must travel in the package.
+        var blobHashes = new HashSet<Hash>(embeddedLibraryHashes);
+        var fileCount = 0;
+        foreach (var id in loadoutEntityIds)
+        {
+            var loadoutFile = LoadoutFile.Load(db, id);
+            if (!loadoutFile.IsValid()) continue;
+            fileCount++;
+            if (!hashesFromDownloads.Contains(loadoutFile.Hash)) blobHashes.Add(loadoutFile.Hash);
+        }
+
+        var missing = new List<Hash>();
+        foreach (var hash in blobHashes)
+        {
+            if (!await _fileStore.HaveFile(hash)) missing.Add(hash);
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Can't export: {missing.Count} file(s) in this loadout aren't in the app's file store " +
+                $"(first: {missing[0]}). Synchronize the loadout and try again.");
+        }
+
+        // 5. Information about the Nexus Mods collections in the loadout.
+        var collections = new List<PackageCollection>();
+        foreach (var id in loadoutEntityIds)
+        {
+            var collectionGroup = CollectionGroup.Load(db, id);
+            if (!collectionGroup.IsValid()) continue;
+
+            var nexusCollection = NexusCollectionLoadoutGroup.Load(db, id);
+            if (nexusCollection.IsValid())
+            {
+                collections.Add(new PackageCollection(
+                    collectionGroup.AsLoadoutItemGroup().AsLoadoutItem().Name,
+                    nexusCollection.Collection.Slug.Value,
+                    nexusCollection.Revision.RevisionNumber.Value));
+            }
+            else
+            {
+                collections.Add(new PackageCollection(collectionGroup.AsLoadoutItemGroup().AsLoadoutItem().Name, Slug: null, Revision: null));
+            }
+        }
+
+        var manifest = new LoadoutPackageManifest
+        {
+            FormatVersion = LoadoutPackage.CurrentFormatVersion,
+            CreatedBy = $"Lilypad Mod Manager {ApplicationConstants.Version}",
+            CreatedAt = DateTimeOffset.UtcNow,
+            LoadoutName = loadout.Name,
+            GameId = loadout.Installation.GameId.Value,
+            GameName = loadout.Installation.Name,
+            Store = loadout.Installation.Store.Value,
+            GameVersion = loadout.Contains(Loadout.GameVersion) ? loadout.GameVersion.Value : null,
+            LocatorIds = loadout.LocatorIds.Select(x => x.Value).ToArray(),
+            LoadoutEntity = loadout.Id.Value,
+            InstallationEntity = loadout.InstallationId.Value.Value,
+            Attributes = attributes.Entries,
+            Entities = entities,
+            LibraryItems = libraryItems,
+            Blobs = [],
+            Collections = collections,
+        };
+
+        // 6. Write the package. Write to a temporary file first so a failed export never leaves a half-written package.
+        var tempPath = destination.Parent.Combine(destination.FileName + ".tmp");
+        var embeddedSize = Size.Zero;
+        var blobs = new List<PackageBlob>();
+        try
+        {
+            await using (var output = tempPath.Open(FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: false))
+            {
+                foreach (var hash in blobHashes.OrderBy(h => h.Value))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entry = zip.CreateEntry(LoadoutPackage.BlobEntryName(hash.Value), CompressionLevel.Fastest);
+                    await using var entryStream = entry.Open();
+                    await using var source = await _fileStore.GetFileStream(hash, cancellationToken);
+                    await source.CopyToAsync(entryStream, cancellationToken);
+                    var size = Size.FromLong(source.Length);
+                    embeddedSize += size;
+                    blobs.Add(new PackageBlob(hash.Value, size.Value));
+                }
+
+                manifest = manifest with { Blobs = blobs };
+
+                var manifestEntry = zip.CreateEntry(LoadoutPackage.ManifestEntryName, CompressionLevel.Optimal);
+                await using var manifestStream = manifestEntry.Open();
+                await JsonSerializer.SerializeAsync(manifestStream, manifest, LoadoutPackage.JsonOptions, cancellationToken);
+            }
+
+            await tempPath.MoveToAsync(destination, overwrite: true, cancellationToken);
+        }
+        finally
+        {
+            if (tempPath.FileExists) tempPath.Delete();
+        }
+
+        var modCount = loadoutEntityIds.Count(id => LibraryLinkedLoadoutItem.Load(db, id).IsValid());
+        var downloads = libraryItems.Count(x => x.Source == PackageLibraryItemSource.NexusMods);
+
+        _logger.LogInformation(
+            "Exported loadout `{Name}` to `{Path}`: {Mods} mods, {Files} files, {Downloads} downloads, {Blobs} stored files ({Size})",
+            loadout.Name, destination, modCount, fileCount, downloads, blobs.Count, embeddedSize);
+
+        return new LoadoutExportResult(destination, modCount, fileCount, downloads, blobs.Count, embeddedSize);
+    }
+
+    /// <summary>
+    /// The loadout, its items, its conflict rules and its load orders.
+    /// </summary>
+    internal static List<EntityId> CollectLoadoutEntities(IDb db, Loadout.ReadOnly loadout)
+    {
+        var result = new List<EntityId> { loadout.Id };
+        result.AddRange(LoadoutItem.FindByLoadout(db, loadout).Select(x => x.Id));
+        result.AddRange(LoadoutItemGroupPriority.FindByLoadout(db, loadout).Select(x => x.Id));
+
+        foreach (var sortOrder in SortOrder.FindByLoadout(db, loadout))
+        {
+            result.Add(sortOrder.Id);
+            result.AddRange(Abstractions.Games.SortOrderItem.FindByParentSortOrder(db, sortOrder).Select(x => x.Id));
+        }
+
+        return result.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// A library item and, if it is an archive, every file inside it (recursively).
+    /// </summary>
+    internal static List<EntityId> CollectLibrarySubtree(IDb db, EntityId root)
+    {
+        var result = new List<EntityId>();
+        var stack = new Stack<EntityId>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var id = stack.Pop();
+            result.Add(id);
+            var archive = LibraryArchive.Load(db, id);
+            if (!archive.IsValid()) continue;
+            foreach (var child in archive.Children) stack.Push(child.Id);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Hashes of the files (not archives) in a library item, which are the contents kept in the file store.
+    /// </summary>
+    internal static IEnumerable<Hash> LeafHashes(IDb db, EntityId root)
+    {
+        foreach (var id in CollectLibrarySubtree(db, root))
+        {
+            var file = LibraryFile.Load(db, id);
+            if (!file.IsValid()) continue;
+            if (LibraryArchive.Load(db, id).IsValid()) continue;
+            yield return file.Hash;
+        }
+    }
+
+    private static PackageEntity ToPackageEntity(IDb db, EntityId id, AttributeTable attributes)
+    {
+        var datoms = new List<PackageDatom>();
+        foreach (var datom in db.Get(id))
+        {
+            var index = attributes.IndexOf(datom.A, datom.Prefix.ValueTag);
+            datoms.Add(new PackageDatom(index, datom.ValueSpan.ToArray()));
+        }
+
+        return new PackageEntity(id.Value, datoms);
+    }
+
+    private sealed class AttributeTable(AttributeCache cache)
+    {
+        private readonly Dictionary<AttributeId, int> _indexes = new();
+
+        public List<PackageAttribute> Entries { get; } = [];
+
+        public int IndexOf(AttributeId attributeId, ValueTag tag)
+        {
+            if (_indexes.TryGetValue(attributeId, out var index)) return index;
+
+            index = Entries.Count;
+            Entries.Add(new PackageAttribute(cache.GetSymbol(attributeId).Id, (byte)tag));
+            _indexes[attributeId] = index;
+            return index;
+        }
+    }
+}

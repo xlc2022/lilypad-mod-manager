@@ -1341,4 +1341,38 @@ Keep the downloaded files in your library in case you want to retry the installa
         <value>Delete collection revision</value>
     </data>
 
+    <data name="LoadoutCard_ExportLoadoutToolTip" xml:space="preserve">
+        <value>Export this loadout to a setup file</value>
+    </data>
+    <data name="CreateNewLoadoutCard_ImportSetupButton" xml:space="preserve">
+        <value>Import setup file</value>
+    </data>
+    <data name="LoadoutPortability_FileTypeName" xml:space="preserve">
+        <value>Lilypad setup file</value>
+    </data>
+    <data name="LoadoutExport_PickerTitle" xml:space="preserve">
+        <value>Export loadout</value>
+    </data>
+    <data name="LoadoutExport_DoneTitle" xml:space="preserve">
+        <value>Setup exported</value>
+    </data>
+    <data name="LoadoutExport_DoneDescription" xml:space="preserve">
+        <value>Saved {0} mods to {1}. {2} of them will be downloaded again from Nexus Mods when the file is imported; the rest, and your own changes, are stored in the file.</value>
+    </data>
+    <data name="LoadoutExport_FailedTitle" xml:space="preserve">
+        <value>Export failed</value>
+    </data>
+    <data name="LoadoutImport_PickerTitle" xml:space="preserve">
+        <value>Import setup file</value>
+    </data>
+    <data name="LoadoutImport_DoneTitle" xml:space="preserve">
+        <value>Setup imported</value>
+    </data>
+    <data name="LoadoutImport_DoneDescription" xml:space="preserve">
+        <value>Imported as loadout “{0}”. Apply it to build the game folder.</value>
+    </data>
+    <data name="LoadoutImport_FailedTitle" xml:space="preserve">
+        <value>Import failed</value>
+    </data>
+
 </root>

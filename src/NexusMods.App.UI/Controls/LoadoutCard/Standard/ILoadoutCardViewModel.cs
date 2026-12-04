@@ -33,4 +33,9 @@ public interface ILoadoutCardViewModel : IViewModelInterface
     ReactiveCommand<Unit, Unit> CloneLoadoutCommand { get; }
     
     ReactiveCommand<Unit, Unit> DeleteLoadoutCommand { get; }
+
+    /// <summary>
+    /// Exports the loadout to a single setup file that another installation can import.
+    /// </summary>
+    ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }
 }

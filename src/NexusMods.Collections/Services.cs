@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.Collections;
+using NexusMods.Collections.Portability;
 using NexusMods.Sdk.Settings;
 
 namespace NexusMods.Collections;
@@ -17,6 +18,9 @@ public static class Services
             .AddNexusCollectionReplicatedLoadoutGroupModel()
             .AddCollectionVerbs()
             .AddSingleton<CollectionDownloader>()
+            .AddSingleton<LoadoutExporter>()
+            .AddSingleton<LoadoutImporter>()
+            .AddPortabilityVerbs()
             .AddSettings<DownloadSettings>();
     }
 }

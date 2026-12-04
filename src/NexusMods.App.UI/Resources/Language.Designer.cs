@@ -3829,5 +3829,104 @@ namespace NexusMods.App.UI.Resources {
                 return ResourceManager.GetString("ViewModInfoPage_Title", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Export this loadout to a setup file.
+        /// </summary>
+        public static string LoadoutCard_ExportLoadoutToolTip {
+            get {
+                return ResourceManager.GetString("LoadoutCard_ExportLoadoutToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Import setup file.
+        /// </summary>
+        public static string CreateNewLoadoutCard_ImportSetupButton {
+            get {
+                return ResourceManager.GetString("CreateNewLoadoutCard_ImportSetupButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Lilypad setup file.
+        /// </summary>
+        public static string LoadoutPortability_FileTypeName {
+            get {
+                return ResourceManager.GetString("LoadoutPortability_FileTypeName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Export loadout.
+        /// </summary>
+        public static string LoadoutExport_PickerTitle {
+            get {
+                return ResourceManager.GetString("LoadoutExport_PickerTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Setup exported.
+        /// </summary>
+        public static string LoadoutExport_DoneTitle {
+            get {
+                return ResourceManager.GetString("LoadoutExport_DoneTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Saved {0} mods to {1}. {2} of them will be downloaded again from Nexus Mods when.
+        /// </summary>
+        public static string LoadoutExport_DoneDescription {
+            get {
+                return ResourceManager.GetString("LoadoutExport_DoneDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Export failed.
+        /// </summary>
+        public static string LoadoutExport_FailedTitle {
+            get {
+                return ResourceManager.GetString("LoadoutExport_FailedTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Import setup file.
+        /// </summary>
+        public static string LoadoutImport_PickerTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_PickerTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Setup imported.
+        /// </summary>
+        public static string LoadoutImport_DoneTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_DoneTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Imported as loadout “{0}”. Apply it to build the game folder..
+        /// </summary>
+        public static string LoadoutImport_DoneDescription {
+            get {
+                return ResourceManager.GetString("LoadoutImport_DoneDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Import failed.
+        /// </summary>
+        public static string LoadoutImport_FailedTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_FailedTitle", resourceCulture);
+            }
+        }
     }
 }

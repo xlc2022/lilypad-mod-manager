@@ -105,6 +105,12 @@ public partial class LoadoutCardView : ReactiveUserControl<ILoadoutCardViewModel
                         view => view.CreateCopyButton)
                     .DisposeWith(d);
                 
+                // Export loadout command
+                this.BindCommand(ViewModel,
+                        vm => vm.ExportLoadoutCommand,
+                        view => view.ExportButton)
+                    .DisposeWith(d);
+
                 // Delete loadout command
                 this.BindCommand(ViewModel,
                         vm => vm.DeleteLoadoutCommand,

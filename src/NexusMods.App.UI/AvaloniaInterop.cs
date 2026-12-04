@@ -13,6 +13,11 @@ public interface IAvaloniaInterop
     void RegisterClipboard(IClipboard clipboardProvider);
     
     Task<AbsolutePath[]> OpenFilePickerAsync(FilePickerOpenOptions filePickerOpenOptions);
+
+    /// <summary>
+    /// Asks where to save a file. Returns null if the user cancelled.
+    /// </summary>
+    Task<AbsolutePath?> SaveFilePickerAsync(FilePickerSaveOptions filePickerSaveOptions);
     Task SetClipboardTextAsync(string text);
 }
 
@@ -71,5 +76,15 @@ internal class AvaloniaInterop : IAvaloniaInterop
         {
             return [];
         }
+    }
+
+    public async Task<AbsolutePath?> SaveFilePickerAsync(FilePickerSaveOptions filePickerSaveOptions)
+    {
+        var storageProvider = _storageProvider;
+        if (storageProvider is null) throw new InvalidOperationException("No storage provider registered!");
+
+        var file = await storageProvider.SaveFilePickerAsync(filePickerSaveOptions);
+        var path = file?.TryGetLocalPath();
+        return path is null ? null : FileSystem.Shared.FromUnsanitizedFullPath(path);
     }
 }

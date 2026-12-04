@@ -1,14 +1,18 @@
 using System.Collections.ObjectModel;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DynamicData;
 using DynamicData.Binding;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.App.UI.Controls.LoadoutCard;
+using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
+using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Pages.LoadoutPage;
 using NexusMods.App.UI.Resources;
 using NexusMods.App.UI.Windows;
@@ -63,6 +67,7 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             {
                 await loadoutManager.CreateLoadout(_gameInstallation);
             }),
+            ImportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ImportLoadout(serviceProvider)),
         };
 
         _cardViewModelsSourceList.Add(createNewLoadoutCard);
@@ -98,6 +103,41 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
         }
     }
 
+
+    private async Task ImportLoadout(IServiceProvider serviceProvider)
+    {
+        var avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
+        var paths = await avaloniaInterop.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Language.LoadoutImport_PickerTitle,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(Language.LoadoutPortability_FileTypeName) { Patterns = ["*" + LoadoutPackage.Extension] },
+            ],
+        });
+        if (paths.Length == 0) return;
+
+        try
+        {
+            var importer = serviceProvider.GetRequiredService<LoadoutImporter>();
+            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation));
+
+            var description = string.Format(Language.LoadoutImport_DoneDescription, result.Loadout.Name);
+            var details = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Select(w => "- " + w));
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_DoneTitle, description, details);
+        }
+        catch (ManualDownloadsRequiredException e)
+        {
+            var details = string.Join("\n", e.Downloads.Select(d => $"- [{d.Name}]({d.Uri})"));
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message, details);
+        }
+        catch (Exception e)
+        {
+            serviceProvider.GetRequiredService<ILogger<GameLoadoutsSectionEntryViewModel>>().LogError(e, "Failed to import setup file {Path}", paths[0]);
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message);
+        }
+    }
 
     private void NavigateToLoadout(Loadout.ReadOnly loadout)
     {

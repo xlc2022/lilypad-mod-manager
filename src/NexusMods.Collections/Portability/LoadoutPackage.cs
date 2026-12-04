@@ -1,0 +1,175 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using JetBrains.Annotations;
+
+namespace NexusMods.Collections.Portability;
+
+/// <summary>
+/// A loadout package is a single file (a zip archive) that holds everything needed to rebuild a
+/// loadout on another installation of the app:
+/// <list type="bullet">
+/// <item><c>manifest.json</c>: the loadout's records (mods, files, load order, conflict rules)
+/// and where each mod came from.</item>
+/// <item><c>blobs/&lt;hash&gt;</c>: the contents of every file that can't be downloaded again,
+/// such as your own edits, generated files and mods that weren't downloaded from Nexus Mods.</item>
+/// </list>
+/// Mods downloaded from Nexus Mods are not stored in the package. They are downloaded again on import.
+/// </summary>
+[PublicAPI]
+public static class LoadoutPackage
+{
+    /// <summary>
+    /// File extension of a loadout package.
+    /// </summary>
+    public const string Extension = ".lilypad";
+
+    /// <summary>
+    /// Version of the package format written by this build.
+    /// </summary>
+    public const int CurrentFormatVersion = 1;
+
+    internal const string ManifestEntryName = "manifest.json";
+    internal const string BlobFolder = "blobs/";
+
+    internal static string BlobEntryName(ulong hash) => $"{BlobFolder}{hash:x16}";
+
+    internal static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        WriteIndented = false,
+    };
+}
+
+/// <summary>
+/// The manifest stored in a loadout package.
+/// </summary>
+[PublicAPI]
+public record LoadoutPackageManifest
+{
+    /// <summary>Package format version.</summary>
+    public required int FormatVersion { get; init; }
+
+    /// <summary>Name and version of the app that wrote the package.</summary>
+    public required string CreatedBy { get; init; }
+
+    /// <summary>When the package was written.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>Name of the exported loadout.</summary>
+    public required string LoadoutName { get; init; }
+
+    /// <summary>The Nexus Mods game id of the game the loadout is for.</summary>
+    public required uint GameId { get; init; }
+
+    /// <summary>Display name of the game.</summary>
+    public required string GameName { get; init; }
+
+    /// <summary>Store the game was installed from on the exporting machine (e.g. Steam).</summary>
+    public required string Store { get; init; }
+
+    /// <summary>Game version on the exporting machine, if known.</summary>
+    public string? GameVersion { get; init; }
+
+    /// <summary>Store build ids of the game on the exporting machine (e.g. Steam depot manifest ids).</summary>
+    public required string[] LocatorIds { get; init; }
+
+    /// <summary>Id of the loadout entity in <see cref="Entities"/>.</summary>
+    public required ulong LoadoutEntity { get; init; }
+
+    /// <summary>Id of the game installation entity that the exported records point to.</summary>
+    public required ulong InstallationEntity { get; init; }
+
+    /// <summary>Attributes used by <see cref="Entities"/>; datoms refer to them by index.</summary>
+    public required List<PackageAttribute> Attributes { get; init; }
+
+    /// <summary>The loadout's records.</summary>
+    public required List<PackageEntity> Entities { get; init; }
+
+    /// <summary>Library items (mod archives) that the loadout's mods were installed from.</summary>
+    public required List<PackageLibraryItem> LibraryItems { get; init; }
+
+    /// <summary>File contents stored in the package.</summary>
+    public required List<PackageBlob> Blobs { get; init; }
+
+    /// <summary>Nexus Mods collections the loadout was built from (for information).</summary>
+    public required List<PackageCollection> Collections { get; init; }
+}
+
+/// <summary>
+/// An attribute, by its full name (namespace/name) and the type tag of its values.
+/// </summary>
+[PublicAPI]
+public record PackageAttribute(string Name, byte Tag);
+
+/// <summary>
+/// One record with all of its values.
+/// </summary>
+[PublicAPI]
+public record PackageEntity(ulong Id, List<PackageDatom> Datoms);
+
+/// <summary>
+/// One value of a record: the index into <see cref="LoadoutPackageManifest.Attributes"/> and the raw value.
+/// </summary>
+[PublicAPI]
+public record PackageDatom(int A, byte[] V);
+
+/// <summary>
+/// Where a library item came from.
+/// </summary>
+[PublicAPI]
+public enum PackageLibraryItemSource
+{
+    /// <summary>Downloaded from Nexus Mods; downloaded again on import.</summary>
+    NexusMods,
+
+    /// <summary>Stored in the package, together with the records in <see cref="PackageLibraryItem.Entities"/>.</summary>
+    Embedded,
+}
+
+/// <summary>
+/// A library item that a mod in the loadout was installed from.
+/// </summary>
+[PublicAPI]
+public record PackageLibraryItem
+{
+    /// <summary>Id of the library item on the exporting machine.</summary>
+    public required ulong Id { get; init; }
+
+    /// <summary>Display name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Where it came from.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public required PackageLibraryItemSource Source { get; init; }
+
+    /// <summary>xxHash3 of the archive, if the item is a file.</summary>
+    public ulong? Hash { get; init; }
+
+    /// <summary>Size of the archive, if the item is a file.</summary>
+    public ulong? Size { get; init; }
+
+    /// <summary>Nexus Mods game id, for <see cref="PackageLibraryItemSource.NexusMods"/>.</summary>
+    public uint? NexusGameId { get; init; }
+
+    /// <summary>Nexus Mods mod id, for <see cref="PackageLibraryItemSource.NexusMods"/>.</summary>
+    public uint? NexusModId { get; init; }
+
+    /// <summary>Nexus Mods file id, for <see cref="PackageLibraryItemSource.NexusMods"/>.</summary>
+    public uint? NexusFileId { get; init; }
+
+    /// <summary>Records of the item and the files inside it, for <see cref="PackageLibraryItemSource.Embedded"/>.</summary>
+    public List<PackageEntity>? Entities { get; init; }
+}
+
+/// <summary>
+/// A file stored in the package.
+/// </summary>
+[PublicAPI]
+public record PackageBlob(ulong Hash, ulong Size);
+
+/// <summary>
+/// A Nexus Mods collection that the loadout contains.
+/// </summary>
+[PublicAPI]
+public record PackageCollection(string Name, string? Slug, ulong? Revision);
