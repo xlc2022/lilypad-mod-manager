@@ -1,3 +1,5 @@
+<img src="Lilypad-Icon.png" width="128" alt="Lilypad Mod Manager icon" />
+
 # Lilypad Mod Manager
 
 Lilypad Mod Manager is a mod manager for Windows and Linux, focused on large Cyberpunk 2077 setups that stay
