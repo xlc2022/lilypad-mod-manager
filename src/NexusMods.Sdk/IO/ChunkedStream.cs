@@ -256,6 +256,11 @@ public class ChunkedStream<T> : Stream where T : IChunkedStreamSource
         if (disposing)
         {
             _cache.Dispose();
+
+            // The source may hold a file handle open; release it with the stream so the file can be deleted (Windows).
+            if (_source is IDisposable disposable) disposable.Dispose();
         }
+
+        base.Dispose(disposing);
     }
 }

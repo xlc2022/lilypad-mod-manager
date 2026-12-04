@@ -101,6 +101,27 @@ public class ChunkedStreamTests
         await Assert.That(bytesRead).IsEqualTo(0) .Because("Reached end of stream");
     }
     
+    [Test]
+    public async Task DisposingTheStreamDisposesTheSource()
+    {
+        var source = new DisposableSource();
+        var chunked = new ChunkedStream<DisposableSource>(source);
+        await chunked.DisposeAsync();
+        await Assert.That(source.Disposed).IsTrue().Because("the source can hold a file open");
+    }
+
+    private class DisposableSource : IChunkedStreamSource, IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public Size Size => Size.FromLong(4);
+        public ulong ChunkCount => 1;
+        public ulong GetOffset(ulong chunkIndex) => 0;
+        public int GetChunkSize(ulong chunkIndex) => 4;
+        public Task ReadChunkAsync(Memory<byte> buffer, ulong chunkIndex, CancellationToken token = default) => Task.CompletedTask;
+        public void ReadChunk(Span<byte> buffer, ulong chunkIndex) { }
+        public void Dispose() => Disposed = true;
+    }
+
     private class ChunkedMemoryStream : IChunkedStreamSource
     {
         private readonly (ulong Offset, byte[] Data)[] _chunks;
