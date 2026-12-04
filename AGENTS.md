@@ -1,0 +1,155 @@
+# AGENTS.md
+
+Read this file first if you are a coding agent (or a person) picking up work on Lilypad Mod Manager.
+It says what the project is, how to build and test it, the rules every change follows, and how several
+agents can work at the same time without stepping on each other.
+
+Related files:
+
+- [`docs/agents/STATUS.md`](docs/agents/STATUS.md): what is done, what is open, and what to pick up next.
+- [`docs/agents/handoff/`](docs/agents/handoff/README.md): one handoff note per piece of work in progress.
+- `CLAUDE.md` only points back here. Keep all agent guidance in this file.
+
+## What this project is
+
+Lilypad Mod Manager is a fork of the open-source Nexus Mods app (upstream: `Nexus-Mods/NexusMods.App`,
+discontinued in January 2026). It is C# / .NET 9 with an Avalonia UI, and targets **Windows and Linux** only.
+
+The goal: run large **Cyberpunk 2077** modpacks (Steam copy, Proton on Linux) and play the **same save** on many
+Windows and Linux machines. The owner downloads curated Nexus Mods collections with a Premium account, customizes
+them, and moves a whole setup between machines as **one exported file**. Files are never synced between machines
+any other way.
+
+Product decisions already made (do not reopen them without the owner):
+
+- The name is Lilypad Mod Manager. No Nexus Mods or NMM branding in user-facing text or READMEs; one credit
+  line in the README stays.
+- No telemetry of any kind.
+- Cross-machine checks **warn and never block** a launch or an import.
+- macOS is not a target.
+- Code namespaces and project names stay `NexusMods.*`. Renaming them would make every upstream fix
+  impossible to port and is not planned.
+
+## Repository layout
+
+| Path | What is there |
+| --- | --- |
+| `src/NexusMods.App` | The executable (entry point, DI wiring, packaging metadata). |
+| `src/NexusMods.App.UI` | Avalonia views and view models. |
+| `src/NexusMods.DataModel`, `src/NexusMods.Abstractions.Loadouts*` | Loadout database (MnemonicDB, datoms) and the synchronizer that builds the game folder. |
+| `src/NexusMods.Games.RedEngine` | Cyberpunk 2077 support (installers, REDmod, load order, diagnostics). |
+| `src/NexusMods.Collections` | Nexus collections install. `Portability/` holds the Lilypad one-file export/import (`.lilypad`). |
+| `src/NexusMods.Networking.NexusWebApi` | Nexus Mods API, login, downloads. `games.json` is the committed games list. |
+| `src/NexusMods.Cli`, `src/NexusMods.App.Cli` | CLI verbs (the app binary doubles as the CLI). |
+| `tests/` | Test projects, mostly xUnit. `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit (Microsoft.Testing.Platform). |
+| `tests/Games/NexusMods.Games.TestFramework` | Base classes for game tests (`AIsolatedGameTest`, `ACyberpunkIsolatedGameTest`). |
+| `docs/developers/` | Upstream developer docs (concepts, guidelines). Still accurate for the internals. |
+| `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer), `refresh-games-list.yaml`. |
+| `extern/` | Git submodules. Only `extern/SMAPI` is needed to build. |
+
+Good upstream reading before deep changes: `docs/developers/concepts/0000-immutable-modlists.md`,
+`docs/developers/development-guidelines/UsingIFileSystem.md`, `.../DependencyInjection.md`, `.../AddingAGame.md`.
+
+## Build and test
+
+### Toolchain
+
+- Build with the **.NET 9 SDK**. `global.json` says `rollForward: latestMajor`, so a machine with .NET 10 or 11
+  installed picks those and breaks: .NET 11 fails with `System.CommandLine` API errors, and .NET 10's
+  `dotnet test` refuses the TUnit (Microsoft.Testing.Platform) projects. CI pins 9 with
+  `dotnet new globaljson --sdk-version <9.x> --force`. Do the same locally, but **do not commit** that change.
+- `System.CommandLine` is pinned to `2.0.0-beta4.22272.1` in `Directory.Packages.props`. The CLI code depends on
+  that beta's API. Do not bump it as part of unrelated work (dependabot PRs that touch it need a real port).
+- All package versions live in `Directory.Packages.props` (central package management). Never put a
+  `Version=` on a `PackageReference` in a `.csproj`.
+
+### Commands
+
+```bash
+git submodule update --init --depth 1 extern/SMAPI
+dotnet build NexusMods.App.sln
+# same filter as CI: skips tests that need the network or are known flaky
+dotnet test NexusMods.App.sln --no-build --filter "RequiresNetworking!=True&FlakeyTest!=True"
+# one project / one class while iterating
+dotnet test tests/NexusMods.Collections.Tests --filter "FullyQualifiedName~LoadoutPortabilityTests"
+```
+
+A clean build takes about 3 minutes. Run only the tests you touched while iterating, then the projects around
+your change. Leave the full suite to CI.
+
+### Cloud / sandbox sessions (no .NET 9 installer)
+
+Agents running in a sandbox without the `dot.net` installer have used:
+
+1. `apt-get install dotnet-sdk-10.0`
+2. `export DOTNET_ROLL_FORWARD=Major` (the StrawberryShake build tool needs a net9 runtime).
+3. `dotnet build NexusMods.App.sln` works. `dotnet test` on the TUnit projects does not: run their built dll
+   directly, e.g. `dotnet tests/NexusMods.Backend.Tests/bin/Debug/net9.0/NexusMods.Backend.Tests.dll`.
+4. If `data.nexusmods.com` is blocked, the build still works because `games.json` is committed.
+
+### Tests that need secrets or a real game
+
+- Tests that call the Nexus Mods API need `NEXUS_API_KEY` (see `ApiKeyTestHelper`) and are tagged
+  `RequiresNetworking`. CI does not run them. Collection install tests for real collections fall in this group.
+- Nothing in CI launches a real Cyberpunk 2077. Behaviour on real Windows/Linux machines must be checked by the
+  owner; say so in the PR when a change needs it.
+- Known intermittent: the Library `DownloadsService` lifetime test on Windows. A single failure there is not
+  your change; rerun once before investigating.
+
+## Rules for every change
+
+- **No AI attribution anywhere.** No `Co-Authored-By`, `Claude-Session` or similar trailers in commits, no
+  "Generated with ..." lines or attribution headers in PR bodies, comments or docs.
+- Commit as the owner: `Li <127464386+xlc2022@users.noreply.github.com>`. Sandboxes often default to another
+  identity, so set `git config user.name` / `user.email` in every clone and worktree before the first commit
+  (merge commits included).
+- Never push to `main`. Work on a branch and open a PR against `main`. The owner has approved merging green
+  PRs; merge with a merge commit (not squash), only when CI is green.
+- Keep PRs to one goal. Write the PR body for the owner, who reads it in plain language: what changed for the
+  user, how it was tested, what still needs a real-machine check.
+- Do not skip, disable or quarantine a test to get CI green. Fix the cause, or ask.
+- Do not reintroduce telemetry, Nexus Mods branding, or upstream release/publishing workflows.
+- Leave upstream code style alone in code you don't otherwise change (no drive-by reformatting): it makes
+  porting upstream fixes harder and creates merge conflicts for other agents.
+
+## Working in parallel
+
+Several agents may work at once, each in its own clone or worktree. To avoid collisions:
+
+1. **Claim before you start.** Check open PRs and `docs/agents/handoff/` for the same area. Then push your
+   branch and open a **draft PR** early, titled with the goal. An open PR is the claim; there is no other lock.
+   If someone already holds the area, pick another item or coordinate through their handoff note.
+2. **Branch names:** `lilypad/<short-topic>` (for example `lilypad/save-tracking`). Agent tooling may impose its
+   own branch name; that is fine as long as one branch = one task.
+3. **Write a handoff note** at `docs/agents/handoff/<short-topic>.md` from
+   [the template](docs/agents/handoff/TEMPLATE.md) in your first push, and keep it current. One file per task
+   means two agents never edit the same note.
+4. **Do not edit `docs/agents/STATUS.md` in a feature PR** except to move your own item (one line). Bigger
+   rewrites of it go in their own PR. This keeps the shared file from conflicting on every merge.
+5. **Hot files** that many tasks touch. Keep edits to them minimal and merge `main` into your branch before
+   you open the PR for review:
+   - `Directory.Packages.props`, `NexusMods.App.sln`
+   - DI registration files (`Services.cs` in each project, `src/NexusMods.App/Services.cs`)
+   - localization `.resx` files under `src/NexusMods.App.UI/Resources`
+   - `src/NexusMods.Networking.NexusWebApi/games.json` (only the Refresh Games List workflow should change it)
+6. **Database schema changes** (new MnemonicDB attributes or models) need a migration in
+   `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files, `_0009_...` is the latest upstream one)
+   and usually a legacy-database test in `tests/NexusMods.DataModel.SchemaVersions.Tests`. Two branches adding
+   migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
+   merges first.
+7. **Merging main into your branch** is preferred over rebasing once a PR is open. Never force-push a branch
+   someone else owns.
+8. Running the app: two copies on one machine share the same data folder (`LilypadModManager`) and the
+   single-process lock. Use the test framework's isolated game tests instead of launching the app when
+   several agents share a machine.
+
+## Handing off
+
+When you stop, whether or not the work is finished:
+
+- Push everything. Unpushed work in a sandbox is lost.
+- Update your handoff note: state, what is verified, what is not, next steps, and traps you hit.
+- If the work merged, delete your handoff note in that PR (or the next one) and move the item in
+  `docs/agents/STATUS.md` to Done with the PR number.
+- Lasting knowledge that every future agent needs (a new gotcha, a new command) belongs in this file, not in
+  the handoff note.
