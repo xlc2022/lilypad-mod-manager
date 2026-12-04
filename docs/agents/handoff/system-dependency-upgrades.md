@@ -19,7 +19,9 @@ Upgrade System.CommandLine to 3.0.0, System.Reactive to 7.0.0, and System.Linq.A
 - Verified on #4: Linux AppImage and Windows packaging compile failures in `NexusMods.SingleProcess` (removed CommandLine beta APIs); the Linux/Windows clean-test matrix jobs were cancelled, not failed.
 - Verified published NuGet assets: CommandLine has a .NET Standard 2.0 build, Reactive a .NET 8 build, and Linq.Async a .NET Standard 2.1 build with the `System.Linq.AsyncEnumerable` compatibility package as a dependency.
 - Reproduced the same API errors with only the CommandLine pin changed: `dotnet build src/NexusMods.SingleProcess` on SDK 9.0.321. The port compiles on the same SDK with only CommandLine upgraded; CLI behavior tests are on the branch, but a completed run has not been retained.
-- Reactive-only: `NexusMods.Backend.Tests` built on .NET 9, and the three `JobProgressReportingTests` passed under TUnit. Async LINQ-only test and build results were not retained across a sandbox restart.
+- Reactive-only: `NexusMods.Backend.Tests` built on .NET 9, and the three `JobProgressReportingTests` passed under TUnit.
+- Async LINQ-only: backend tests and data model compiled on .NET 9. Seventeen extraction cases passed; two cases could not execute bundled `7zz` because this Nix sandbox lacks `/lib64/ld-linux-x86-64.so.2`. Set the interpreter and glibc runpath on the temporary output copy, not the tracked binary, before rerunning.
+- Both remaining pins are now on the branch. A sandbox restart interrupted combined verification; draft workflow checks marked skipped are not evidence of a pass.
 
 ## Next steps
 

@@ -30,7 +30,8 @@ public class CommandLineConfiguratorTests
     [InlineData("--help", 0, "--embed-all")]
     [InlineData("-h", 0, "--path")]
     [InlineData("", 1, "--path")]
-    [InlineData("--path file --embed-all:bogus", 1, "Invalid boolean")]
+    [InlineData("--path file --embed-all:bogus", 1, "bogus")]
+    [InlineData("--path invalid-path", 1, "Invalid path")]
     [InlineData("--path file --embed-all", 1, "--embed-all")]
     [InlineData("--path file --unknown", 1, "--unknown")]
     [InlineData("-p first --path second", 1, "--path")]
@@ -96,6 +97,7 @@ public class CommandLineConfiguratorTests
             .AddSingleton<CommandLineConfigurator>()
             .AddSingleton(new InvocationState())
             .AddDefaultParsers()
+            .AddOptionParser<string>(value => (value, value == "invalid-path" ? "Invalid path" : null))
             .AddModule("tools", "Tools")
             .AddModule("tools test", "Test tools")
             .AddVerb(typeof(CommandLineConfiguratorTests).GetMethod(nameof(Echo))!)
