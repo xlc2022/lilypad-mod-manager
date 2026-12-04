@@ -3624,7 +3624,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to How to uninstall the Nexus Mods app.
+        ///   Looks up a localized string similar to How to uninstall Lilypad Mod Manager.
         /// </summary>
         public static string Updated_ViewUninstallDocs {
             get {

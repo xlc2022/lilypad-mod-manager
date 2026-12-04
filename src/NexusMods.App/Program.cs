@@ -54,7 +54,9 @@ public class Program
         using (var settingsHost = BuildSettingsHost())
         {
             var settingsManager = settingsHost.Services.GetRequiredService<ISettingsManager>();
-            trackingSettings = settingsManager.Get<TrackingSettings>();
+            // Lilypad Mod Manager: telemetry is always off. The upstream endpoints belong to
+            // Nexus Mods and are meant for their official app, not for forks.
+            trackingSettings = settingsManager.Get<TrackingSettings>() with { EnableTracking = false };
             loggingSettings = settingsManager.Get<LoggingSettings>();
             experimentalSettings = settingsManager.Get<ExperimentalSettings>();
             gameLocatorSettings = settingsManager.Get<GameLocatorSettings>();
@@ -347,7 +349,7 @@ public class Program
         var config = new NLog.Config.LoggingConfiguration();
 
         const string defaultLayout = "${processtime} [${level:uppercase=true}] (${logger}) ${message:withexception=true}";
-        const string defaultHeader = "############ Nexus Mods App log file - ${longdate} ############";
+        const string defaultHeader = "############ Lilypad Mod Manager log file - ${longdate} ############";
 
         FileTarget fileTarget;
         if (startupMode.RunAsMain)

@@ -2,11 +2,11 @@
 <component type="desktop-application">
     <!-- See https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html#spec-component-filespec -->
 
-    <id>com.nexusmods.app</id>
+    <id>io.github.xlc2022.LilypadModManager</id>
     <metadata_license>CC0-1.0</metadata_license>
     <project_license>GPL-3.0-only</project_license>
 
-    <name>Nexus Mods App</name>
+    <name>Lilypad Mod Manager</name>
     <summary>Mod Manager for your games</summary>
 
     <developer id="com.nexusmods">
@@ -22,7 +22,7 @@
         <color type="primary" scheme_preference="dark">#1d1d21</color>
     </branding>
 
-    <launchable type="desktop-id">com.nexusmods.app.desktop</launchable>
+    <launchable type="desktop-id">io.github.xlc2022.LilypadModManager.desktop</launchable>
 
     <url type="homepage">https://github.com/Nexus-Mods/NexusMods.App</url>
     <url type="bugtracker">https://github.com/Nexus-Mods/NexusMods.App/issues</url>

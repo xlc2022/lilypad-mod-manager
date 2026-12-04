@@ -10,8 +10,8 @@ namespace NexusMods.App.UI.Overlays.Updater;
 
 public class UpdateChecker
 {
-    private const string GitHubOrganization = "Nexus-Mods";
-    private const string GitHubRepository = "NexusMods.App";
+    private const string GitHubOrganization = "xlc2022";
+    private const string GitHubRepository = "lilypad-mod-manager";
 
     private readonly ILogger _logger;
     private readonly IGitHubApi _gitHubApi;
