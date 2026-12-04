@@ -42,8 +42,14 @@ jobs:
           submodules: recursive
 
       - uses: actions/setup-dotnet@v4
+        id: setup-dotnet
         with:
           dotnet-version: 9.0.x
+
+      # The runners also have the .NET 10 SDK, which global.json's "latestMajor" would pick.
+      # .NET 10's `dotnet test` refuses the Microsoft.Testing.Platform test projects, so pin 9.
+      - name: Pin .NET 9 SDK
+        run: dotnet new globaljson --sdk-version ${{ steps.setup-dotnet.outputs.dotnet-version }} --force
 
       - name: Build
         run: dotnet build NexusMods.App.sln -c Release
