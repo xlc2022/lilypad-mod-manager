@@ -570,6 +570,14 @@ public abstract class AIsolatedGameTest<TTest, TGame> : IAsyncLifetime where TGa
         {
             // NOTE(erri120): forcing this method to complete within max 10 seconds
             await _host.StopAsync(cancellationToken: new CancellationToken(canceled: true)).WaitAsync(timeout: TimeSpan.FromSeconds(1));
+
+            // Shut down DuckDB before the host disposes the RocksDB store. Otherwise a live query
+            // still running on a DuckDB thread can read a closed RocksDB snapshot and crash the
+            // test host with a segfault (seen in RedEngine tests on Linux, about 1 run in 10).
+            // DuckDB.DisposeAsync waits for the live query loop to finish and is safe to call twice.
+            if (_host.Services.GetService<IQueryEngine>() is NexusMods.MnemonicDB.QueryEngine queryEngine)
+                await queryEngine.DuckDb.DisposeAsync().AsTask().WaitAsync(timeout: TimeSpan.FromSeconds(5));
+
             if (_host is IAsyncDisposable asyncDisposable) await asyncDisposable.DisposeAsync().AsTask().WaitAsync(timeout: TimeSpan.FromSeconds(5));
             else
             {

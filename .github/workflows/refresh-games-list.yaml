@@ -1,0 +1,41 @@
+name: Refresh Games List
+
+# Keeps a copy of the Nexus Mods games list (game IDs and domain names) in the
+# repository, so builds don't need to download it.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/refresh-games-list.yaml"
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download games list
+        run: |
+          curl -sSfL -o /tmp/games.json https://data.nexusmods.com/file/nexus-data/games.json
+          # Fail if the file isn't a non-empty JSON array of games.
+          jq -e 'type == "array" and length > 0 and (.[0] | has("id") and has("domain_name"))' /tmp/games.json > /dev/null
+          jq -c '[.[] | {id, domain_name}] | sort_by(.id)' /tmp/games.json > src/NexusMods.Networking.NexusWebApi/games.json
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- src/NexusMods.Networking.NexusWebApi/games.json && git ls-files --error-unmatch src/NexusMods.Networking.NexusWebApi/games.json > /dev/null 2>&1; then
+            echo "Games list unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/NexusMods.Networking.NexusWebApi/games.json
+          git commit -m "Refresh games list"
+          git push
