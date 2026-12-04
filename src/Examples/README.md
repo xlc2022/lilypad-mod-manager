@@ -2,8 +2,8 @@
 
 This project contains examples on how to use the various APIs available.
 
-This document supplements articles such as [UI Coding Conventions](https://nexus-mods.github.io/NexusMods.App/development-guidelines/UICodingGuidelines/)
-and [Using Workspaces](https://nexus-mods.github.io/NexusMods.App/development-guidelines/UsingWorkspaces/).
+This document supplements the developer articles in [docs/developers/development-guidelines](../../docs/developers/development-guidelines), such as [UI Coding Conventions](../../docs/developers/development-guidelines/UICodingGuidelines.md)
+and [Using Workspaces](../../docs/developers/development-guidelines/UsingWorkspaces.md).
 
 ## Available Examples
 

@@ -1,6 +1,6 @@
 # Jobs Examples
 
-This folder contains examples demonstrating how to use the NexusMods.App Jobs
+This folder contains examples demonstrating how to use the Lilypad Mod Manager Jobs
 system for background task management with progress tracking, cancellation
 support, and error handling.
 
