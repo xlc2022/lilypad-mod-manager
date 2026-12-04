@@ -49,8 +49,8 @@ markdown_extensions:
       emoji_generator: !!python/name:material.extensions.emoji.to_svg
 
 theme:
-  logo: ./images/nexus-logo-white.svg
-  favicon: ./images/nexus-logo-white.svg
+  logo: ./images/lilypad-glyph.svg
+  favicon: ./images/lilypad-glyph.svg
   name: material
   palette:
     scheme: nexus-slate

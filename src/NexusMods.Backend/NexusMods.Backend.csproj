@@ -58,7 +58,7 @@
             <PackagePath>build\NexusMods.FileExtractor.targets</PackagePath>
         </None>
 
-        <None Remove="..\..\Nexus-Icon.png" />
+        <None Remove="..\..\Lilypad-Icon.png" />
     </ItemGroup>
 
     <!-- Non-NuGet Only -->

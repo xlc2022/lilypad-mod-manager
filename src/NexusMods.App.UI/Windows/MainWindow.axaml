@@ -1,5 +1,5 @@
 <reactiveUi:ReactiveWindow
-    Icon="/Assets/nexus-logo.ico"
+    Icon="/Assets/lilypad-icon.ico"
     Title="Lilypad Mod Manager"
     d:DesignHeight="450"
     d:DesignWidth="800"
