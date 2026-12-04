@@ -54,12 +54,12 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 
 ### Toolchain
 
-- Build with the **.NET 9 SDK**. `global.json` says `rollForward: latestMajor`, so a machine with .NET 10 or 11
-  installed picks those and breaks: .NET 11 fails with `System.CommandLine` API errors, and .NET 10's
-  `dotnet test` refuses the TUnit (Microsoft.Testing.Platform) projects. CI pins 9 with
-  `dotnet new globaljson --sdk-version <9.x> --force`. Do the same locally, but **do not commit** that change.
-- `System.CommandLine` is pinned to `2.0.0-beta4.22272.1` in `Directory.Packages.props`. The CLI code depends on
-  that beta's API. Do not bump it as part of unrelated work (dependabot PRs that touch it need a real port).
+- Build with the **.NET 9 SDK**. `global.json` says `rollForward: latestMajor`, so a machine with newer SDKs
+  installed can select one of them. In particular, .NET 10's `dotnet test` refuses the TUnit
+  (Microsoft.Testing.Platform) projects. CI pins 9 with `dotnet new globaljson --sdk-version <9.x> --force`.
+  Do the same locally, but **do not commit** that change.
+- The CLI uses `System.CommandLine` 3.0.0, which supplies a .NET Standard build for the app's .NET 9 target.
+  For CLI package upgrades, run the parser and protocol tests in `NexusMods.CLI.Tests`.
 - All package versions live in `Directory.Packages.props` (central package management). Never put a
   `Version=` on a `PackageReference` in a `.csproj`.
 
