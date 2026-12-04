@@ -26,6 +26,8 @@
     <PropertyGroup>
         <GamesJsonInput>https://data.nexusmods.com/file/nexus-data/games.json</GamesJsonInput>
         <GamesJsonOutput>$(BaseIntermediateOutputPath)games.json</GamesJsonOutput>
+        <!-- Lilypad Mod Manager: prefer the copy kept in the repository by the "Refresh Games List" workflow. -->
+        <GamesJsonOutput Condition="Exists('$(MSBuildProjectDirectory)/games.json')">$(MSBuildProjectDirectory)/games.json</GamesJsonOutput>
     </PropertyGroup>
 
     <!-- NOTE(erri120): Downloading the games.json file at build time if it doesn't exist -->
