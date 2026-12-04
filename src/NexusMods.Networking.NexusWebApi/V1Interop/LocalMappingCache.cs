@@ -71,7 +71,10 @@ internal class LocalMappingCache : IGameDomainToGameIdMappingCache
 
             gameIdToDomain = pairs.DistinctBy(tuple => tuple.Id).ToFrozenDictionary(tuple => tuple.Id, tuple => tuple.Domain);
             gameDomainToId = pairs.DistinctBy(tuple => tuple.Domain).ToFrozenDictionary(tuple => tuple.Domain, tuple => tuple.Id);
-            Debug.Assert(gameIdToDomain.Count == gameDomainToId.Count);
+            // The published games list has a few domains that more than one game id uses
+            // (e.g. `neverwinter`), so the two maps can differ in size. The first id wins.
+            if (gameIdToDomain.Count != gameDomainToId.Count)
+                logger.LogDebug("games.json has {Count} duplicate game domains", gameIdToDomain.Count - gameDomainToId.Count);
             return true;
         }
         catch (Exception e)

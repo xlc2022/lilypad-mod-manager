@@ -14,6 +14,8 @@ public partial class CreateNewLoadoutCardView : ReactiveUserControl<ICreateNewLo
         {
             this.BindCommand(ViewModel, vm => vm.AddLoadoutCommand, v => v.CreateNewLoadoutButton)
                 .DisposeWith(d);
+            this.BindCommand(ViewModel, vm => vm.ImportLoadoutCommand, v => v.ImportSetupButton)
+                .DisposeWith(d);
         });
     }
 }

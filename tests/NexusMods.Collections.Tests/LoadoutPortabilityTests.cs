@@ -1,0 +1,240 @@
+using System.IO.Compression;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.GC;
+using NexusMods.Abstractions.Games;
+using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
+using NexusMods.Collections.Portability;
+using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
+using NexusMods.Games.TestFramework;
+using NexusMods.Hashing.xxHash3;
+using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.MnemonicDB.Abstractions.ElementComparers;
+using NexusMods.Paths;
+using NexusMods.Sdk.Games;
+using NexusMods.Sdk.Library;
+using NexusMods.Sdk.Loadouts;
+using OneOf;
+using Xunit.Abstractions;
+
+namespace NexusMods.Collections.Tests;
+
+public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<LoadoutPortabilityTests>(helper)
+{
+    private static readonly string[] RedModArchives = ["one_mod.7z", "several_red_mods.7z"];
+
+    [Fact]
+    public async Task ExportThenImport_RebuildsTheSameLoadout()
+    {
+        var loadout = await CreateModdedLoadout();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+
+        var exporter = new LoadoutExporter(ServiceProvider);
+        var exportResult = await exporter.Export(loadout, package.Path);
+
+        exportResult.ModCount.Should().Be(RedModArchives.Length);
+        exportResult.DownloadCount.Should().Be(0, "no mod in this test came from Nexus Mods");
+        exportResult.EmbeddedBlobCount.Should().BeGreaterThan(0);
+
+        var importer = new LoadoutImporter(ServiceProvider);
+        var result = await importer.Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        result.Loadout.Id.Should().NotBe(loadout.Id);
+        result.Loadout.Name.Should().Be("Imported");
+        result.ReusedFromLibrary.Should().Be(RedModArchives.Length, "the archives are already in this library");
+
+        Describe(result.Loadout).Should().BeEquivalentTo(Describe(loadout.Rebase()));
+        DescribeLoadOrder(result.Loadout).Should().Equal(DescribeLoadOrder(loadout.Rebase()));
+        CountPriorities(result.Loadout).Should().Be(CountPriorities(loadout.Rebase()));
+
+        // The imported loadout can be applied to the game folder.
+        await Synchronizer.Synchronize(result.Loadout);
+    }
+
+    [Fact]
+    public async Task Import_OnAnInstallWithoutTheMods_RestoresThemFromTheFile()
+    {
+        var loadout = await CreateModdedLoadout();
+        var expected = Describe(loadout.Rebase());
+        var expectedLoadOrder = DescribeLoadOrder(loadout.Rebase());
+        var libraryItemNames = LibraryLinkedLoadoutItem.All(Connection.Db)
+            .Where(x => x.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId == loadout.LoadoutId)
+            .Select(x => x.LibraryItem.Name)
+            .ToArray();
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path);
+
+        // Make this install look like a different machine: no loadout, no library items, no stored files.
+        var modHashes = Describe(loadout.Rebase()).Select(f => f.Hash).ToHashSet();
+        await LoadoutManager.DeleteLoadout(loadout.LoadoutId);
+        var libraryItems = LibraryItem.All(Connection.Db).Where(x => libraryItemNames.Contains(x.Name)).ToArray();
+        await LibraryService.RemoveLibraryItems(libraryItems, GarbageCollectorRunMode.DoNotRun);
+        await ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().RunAsync();
+
+        var stillStored = 0;
+        foreach (var hash in modHashes)
+            if (await FileStore.HaveFile(hash)) stillStored++;
+        stillStored.Should().BeLessThan(modHashes.Count, "the garbage collector should have removed the mod files");
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation);
+
+        result.RestoredFromPackage.Should().BeGreaterThan(0);
+        result.ReusedFromLibrary.Should().Be(0);
+        Describe(result.Loadout).Should().BeEquivalentTo(expected);
+        DescribeLoadOrder(result.Loadout).Should().Equal(expectedLoadOrder);
+
+        foreach (var hash in modHashes)
+            (await FileStore.HaveFile(hash)).Should().BeTrue();
+
+        // The library items came back too, including the files inside the archives, so mods can be reinstalled.
+        foreach (var name in libraryItemNames)
+        {
+            var item = LibraryItem.All(Connection.Db).Single(x => x.Name == name);
+            LibraryArchive.Load(Connection.Db, item.Id).Children.Should().NotBeEmpty();
+        }
+
+        await Synchronizer.Synchronize(result.Loadout);
+    }
+
+    [Fact]
+    public async Task Inspect_ReadsTheManifest()
+    {
+        var loadout = await CreateModdedLoadout();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path);
+
+        var manifest = await LoadoutImporter.ReadManifest(package.Path);
+        manifest.LoadoutName.Should().Be(loadout.Name);
+        manifest.GameId.Should().Be(GameInstallation.Game.NexusModsGameId.Value.Value);
+        manifest.FormatVersion.Should().Be(LoadoutPackage.CurrentFormatVersion);
+
+        await using var stream = package.Path.Read();
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        zip.Entries.Count(e => e.FullName.StartsWith("blobs/")).Should().Be(manifest.Blobs.Count);
+    }
+
+    /// <summary>
+    /// A loadout with two REDmod archives (so it has a load order), one disabled mod and one hand-made mod.
+    /// </summary>
+    private async Task<Loadout.ReadOnly> CreateModdedLoadout()
+    {
+        _ = InitAndGetSortOrderManager();
+        var loadout = await CreateLoadout();
+
+        await using var tempDir = TemporaryFileManager.CreateFolder();
+        foreach (var file in RedModArchives)
+        {
+            var sourcePath = FileSystem.GetKnownPath(KnownPath.EntryDirectory).Combine("Resources/" + file);
+            var copyPath = tempDir.Path.Combine(file);
+            File.Copy(sourcePath.ToString(), copyPath.ToString(), overwrite: true);
+
+            var libraryArchive = await RegisterLocalArchive(copyPath);
+            await LoadoutManager.InstallItem(libraryArchive.AsLibraryFile().AsLibraryItem(), loadout);
+        }
+
+        using (var tx = Connection.BeginTransaction())
+        {
+            await AddModAsync(tx, [(RelativePath)"bin/x64/plugins/cyber_engine_tweaks/mods/my_tweak/init.lua"], loadout, "My tweaks");
+            await tx.Commit();
+        }
+
+        // Disable the first REDmod.
+        var firstMod = LibraryLinkedLoadoutItem.All(Connection.Db)
+            .First(x => x.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId == loadout.LoadoutId);
+        using (var tx = Connection.BeginTransaction())
+        {
+            tx.Add(firstMod.Id, LoadoutItem.Disabled, Null.Instance);
+            await tx.Commit();
+        }
+
+        loadout = await Synchronizer.Synchronize(loadout.Rebase());
+
+        // Bring the load orders up to date, then move one REDmod so the order isn't the default one.
+        var sortOrderManager = InitAndGetSortOrderManager();
+        await sortOrderManager.UpdateLoadOrders(loadout.LoadoutId);
+        var variety = ServiceProvider.GetRequiredService<RedModSortOrderVariety>();
+        var sortOrderId = variety.GetSortOrderIdFor(OneOf<LoadoutId, CollectionGroupId>.FromT0(loadout.LoadoutId)).Value;
+        var items = variety.GetSortOrderItems(sortOrderId, Connection.Db).OrderBy(x => x.SortIndex).ToArray();
+        items.Should().HaveCountGreaterThan(2, "the test needs a load order to compare");
+        var second = items[1].Key;
+
+        // The load order manager keeps updating in the background, which can make a move fail; retry.
+        for (var attempt = 0; attempt < 20 && FirstInLoadOrder() != second.Key; attempt++)
+        {
+            await variety.MoveItemDelta(sortOrderId, second, -1);
+            await Task.Delay(100);
+        }
+
+        FirstInLoadOrder().Should().Be(second.Key);
+
+        return loadout.Rebase();
+    }
+
+    private string FirstInLoadOrder()
+    {
+        var variety = ServiceProvider.GetRequiredService<RedModSortOrderVariety>();
+        var db = Connection.Db;
+        var loadout = Loadout.All(db).Last();
+        var sortOrderId = variety.GetSortOrderIdFor(OneOf<LoadoutId, CollectionGroupId>.FromT0(loadout.LoadoutId), db).Value;
+        return variety.GetSortOrderItems(sortOrderId, db).OrderBy(x => x.SortIndex).First().Key.Key;
+    }
+
+    private record FileDescription(string Mod, bool ModDisabled, string Path, Hash Hash, Size Size);
+
+    private static FileDescription[] Describe(Loadout.ReadOnly loadout)
+    {
+        return LoadoutItem.FindByLoadout(loadout.Db, loadout)
+            .Select(item => LoadoutFile.Load(loadout.Db, item.Id))
+            .Where(file => file.IsValid())
+            .Select(file =>
+            {
+                var item = file.AsLoadoutItemWithTargetPath().AsLoadoutItem();
+                var parent = item.Parent.AsLoadoutItem();
+                var path = file.AsLoadoutItemWithTargetPath().TargetPath;
+                return new FileDescription(parent.Name, parent.IsDisabled, $"{path.Item2}/{path.Item3}", file.Hash, file.Size);
+            })
+            .OrderBy(x => x.Path, StringComparer.Ordinal)
+            .ThenBy(x => x.Mod, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string[] DescribeLoadOrder(Loadout.ReadOnly loadout)
+    {
+        // A loadout has one load order for itself and one for each collection in it.
+        var db = loadout.Db;
+        var result = new List<string>();
+        foreach (var sortOrder in SortOrder.FindByLoadout(db, loadout).OrderBy(x => x.SortOrderTypeId))
+        {
+            var owner = sortOrder.ParentEntity.Match(
+                loadoutId =>
+                {
+                    loadoutId.Should().Be(loadout.LoadoutId, "the load order belongs to the loadout");
+                    return "loadout";
+                },
+                collectionId =>
+                {
+                    var collection = CollectionGroup.Load(db, collectionId);
+                    collection.IsValid().Should().BeTrue("the load order belongs to a collection of this loadout");
+                    collection.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId.Should().Be(loadout.LoadoutId);
+                    return "collection " + collection.AsLoadoutItemGroup().AsLoadoutItem().Name;
+                });
+
+            var items = SortOrderItem.FindByParentSortOrder(db, sortOrder)
+                .OrderBy(x => x.SortIndex)
+                .Select(x => string.Join(";", db.Get(x.Id).Resolved(db.Connection)
+                    .Select(d => d.ToString()!.Trim('(', ')').Split(", "))
+                    .Where(parts => parts[2] != "ParentSortOrder")
+                    .Select(parts => parts[2] + "=" + parts[3])
+                    .Order()));
+
+            result.Add($"{owner}: {string.Join(" | ", items)}");
+        }
+
+        result.Should().NotBeEmpty();
+        return result.Order().ToArray();
+    }
+
+    private static int CountPriorities(Loadout.ReadOnly loadout) => LoadoutItemGroupPriority.FindByLoadout(loadout.Db, loadout).Count;
+}

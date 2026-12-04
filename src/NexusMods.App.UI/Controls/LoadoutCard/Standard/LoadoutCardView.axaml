@@ -33,6 +33,13 @@
                                                  ToolTip.Tip="{x:Static resources:Language.LoadoutCard_DeleteLoadoutToolTip}"
                                                  DockPanel.Dock="Right"/>
 
+                        <controls:StandardButton x:Name="ExportButton"
+                                                 ShowLabel="False"
+                                                 ShowIcon="Left"
+                                                 LeftIcon="{x:Static icons:IconValues.ExportVariant}"
+                                                 ToolTip.Tip="{x:Static resources:Language.LoadoutCard_ExportLoadoutToolTip}"
+                                                 DockPanel.Dock="Right"/>
+
                         <controls:StandardButton x:Name="CreateCopyButton"
                                                  Text="{x:Static resources:Language.LoadoutCardViewCreateCopyButton}"
                                                  HorizontalAlignment="Stretch"/>

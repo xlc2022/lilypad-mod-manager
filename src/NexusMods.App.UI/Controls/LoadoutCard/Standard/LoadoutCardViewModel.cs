@@ -11,7 +11,10 @@ using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
+using Avalonia.Platform.Storage;
 using NexusMods.App.UI.Controls.LoadoutBadge;
+using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
+using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Extensions;
 using NexusMods.App.UI.Pages;
 using NexusMods.App.UI.Resources;
@@ -53,6 +56,8 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
             }
         );
         
+        ExportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ExportLoadout(loadout, serviceProvider));
+
         this.WhenActivated(d =>
         {
             Observable.FromAsync(() => LoadImage(loadout.InstallationInstance))
@@ -124,6 +129,7 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
     public required ReactiveCommand<Unit, Unit> VisitLoadoutCommand { get; init; }
     public ReactiveCommand<Unit, Unit> CloneLoadoutCommand { get; } 
     public ReactiveCommand<Unit, Unit> DeleteLoadoutCommand { get; }
+    public ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }
     
     [Reactive] public bool IsLastLoadout { get; set; } = true;
     
@@ -169,5 +175,43 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
     private Task CopyLoadout(Loadout.ReadOnly loadout)
     {
         return Task.Run(() => _loadoutManager.CopyLoadout(loadout));
+    }
+
+    private async Task ExportLoadout(Loadout.ReadOnly loadout, IServiceProvider serviceProvider)
+    {
+        var avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
+        var destination = await avaloniaInterop.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = Language.LoadoutExport_PickerTitle,
+            SuggestedFileName = SafeFileName(loadout.Name) + LoadoutPackage.Extension,
+            DefaultExtension = LoadoutPackage.Extension.TrimStart('.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices =
+            [
+                new FilePickerFileType(Language.LoadoutPortability_FileTypeName) { Patterns = ["*" + LoadoutPackage.Extension] },
+            ],
+        });
+        if (destination is null) return;
+
+        try
+        {
+            var exporter = serviceProvider.GetRequiredService<LoadoutExporter>();
+            var result = await Task.Run(() => exporter.Export(loadout.Rebase(), destination.Value));
+            await MessageBoxOkViewModel.Show(serviceProvider,
+                Language.LoadoutExport_DoneTitle,
+                string.Format(Language.LoadoutExport_DoneDescription, result.ModCount, result.Path.FileName, result.DownloadCount));
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to export loadout {Name}", loadout.Name);
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutExport_FailedTitle, e.Message);
+        }
+    }
+
+    private static string SafeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars().Concat(['/', '\\', ':', '*', '?', '"', '<', '>', '|']).ToHashSet();
+        var cleaned = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+        return cleaned.Length == 0 ? "loadout" : cleaned;
     }
 }

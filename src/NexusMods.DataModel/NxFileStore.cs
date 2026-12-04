@@ -436,8 +436,13 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
     public AsyncFriendlyReaderWriterLock.WriteLockDisposable WriteLock() => _lock.WriteLock();
     
 
-    private class ChunkedArchiveStream : IChunkedStreamSource
+    private class ChunkedArchiveStream : IChunkedStreamSource, IDisposable
     {
+        /// <summary>
+        /// Closes the archive file, so the garbage collector can delete or repack it.
+        /// </summary>
+        public void Dispose() => _stream.Dispose();
+
         private FileEntry _entry;
         private readonly ParsedHeader _header;
         private readonly List<ExtractableBlock> _blocks;
