@@ -1,6 +1,9 @@
 name: PR Builds
 
 on:
+  # Build preview packages from the exact main commit selected by the dispatch.
+  # This workflow does not create tags or publish releases.
+  workflow_dispatch:
   pull_request:
     branches: [ main ]
     paths:
@@ -13,11 +16,14 @@ on:
       - "**.csproj"
     types: [ opened, synchronize, reopened, ready_for_review ]
 
+permissions:
+  contents: read
+
 env:
   ProjectFile: "src/NexusMods.App/NexusMods.App.csproj"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.sha }}
   cancel-in-progress: true
 
 # NOTE(erri120): originally, this workflow was supposed to post a comment under the PR with links to the artifact URLs.defaults:
@@ -27,7 +33,9 @@ concurrency:
 
 jobs:
   transformInputs:
-    if: github.event.pull_request.draft == false
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
       ProjectFile: ${{ steps.setOutputs.outputs.projectFile }}
@@ -40,7 +48,6 @@ jobs:
           echo "projectFile=${{ env.ProjectFile }}" >> $env:GITHUB_OUTPUT
 
   build-linux:
-    if: github.event.pull_request.draft == false
     needs: [ transformInputs ]
     uses: ./.github/workflows/build-linux-pupnet.yaml
     with:
@@ -48,12 +55,11 @@ jobs:
       # this is a bit of a hack, you can't use environment variables here
       # https://docs.github.com/en/actions/learn-github-actions/contexts#context-availability
       ProjectFile: ${{ needs.transformInputs.outputs.ProjectFile }}
-      RetentionDays: 1
+      RetentionDays: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
       BuildAppImage: true
       BuildArchive: false
 
   build-windows:
-    if: github.event.pull_request.draft == false
     needs: [ transformInputs ]
     uses: ./.github/workflows/build-windows-pupnet.yaml
     with:
@@ -61,7 +67,7 @@ jobs:
       # this is a bit of a hack, you can't use environment variables here
       # https://docs.github.com/en/actions/learn-github-actions/contexts#context-availability
       ProjectFile: ${{ needs.transformInputs.outputs.ProjectFile }}
-      RetentionDays: 1
+      RetentionDays: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
       SignExecutable: false
       BuildInnoSetup: true
-      BuildArchive: true
+      BuildArchive: ${{ github.event_name == 'pull_request' }}
