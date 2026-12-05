@@ -1,7 +1,7 @@
 # Cancellation test fixture race
 
 - **Branch:** `lilypad/cancellation-test-race`
-- **PR:** draft claim
+- **PR:** #11
 - **Status item:** CI reliability follow-up to PR #9
 - **Last updated:** 2026-12-04
 
@@ -17,12 +17,12 @@ Keep the job cancellation assertions reliable without changing how production jo
 ## State
 
 - [PR #9 Windows CI](https://github.com/xlc2022/lilypad-mod-manager/actions/runs/47406639344/job/145298851676) failed `Should_Cancel_All_Active_Jobs`: one task returned normally instead of throwing `OperationCanceledException`.
-- `WaitForCancellationJob` signals readiness before checking cancellation. If cancellation wins that race, it exits the loop normally instead of taking the throwing path in `YieldAsync`.
+- `WaitForCancellationJob` used to signal readiness and then potentially exit normally before its first `YieldAsync`. The deterministic pre-cancellation regression reproduced the missing `OperationCanceledException` with the old helper.
+- The updated helper checks cancellation through `YieldAsync` before its first delay and every iteration after that. Existing assertions are unchanged.
 
 ## Next steps
 
-1. Reproduce that ordering deterministically before changing the fixture.
-2. Keep the existing assertions, make the fixture observe cancellation even before its first delay, and run the backend tests and Windows/Linux CI.
+1. Verify the backend suite and Windows/Linux CI, then merge only if green.
 
 ## Files and areas touched
 

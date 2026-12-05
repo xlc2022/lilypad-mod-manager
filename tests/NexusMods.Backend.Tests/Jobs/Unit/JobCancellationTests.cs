@@ -28,6 +28,21 @@ public class JobCancellationTests : AJobsTest
         await Assert.That(task.Job.Status).IsEqualTo(JobStatus.Cancelled);
     }
 
+    [Test]
+    public async Task Should_Cancel_Job_Before_Its_First_Yield()
+    {
+        using var readySignal = new ManualResetEventSlim();
+        var job = new WaitForCancellationJob(readySignal);
+        var task = JobMonitor.Begin<WaitForCancellationJob, string>(job, context =>
+        {
+            context.Group.Cancel();
+            return job.StartAsync(context);
+        });
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => task.Job.WaitAsync());
+        await Assert.That(task.Job.Status).IsEqualTo(JobStatus.Cancelled);
+    }
+
     // TODO: Should_Cancel_All_Jobs_In_Group once there is a proper group API.
     //       Right now, there is not.
 
