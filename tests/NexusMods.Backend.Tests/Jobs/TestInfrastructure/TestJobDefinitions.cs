@@ -74,13 +74,11 @@ public record WaitForCancellationJob(ManualResetEventSlim ReadySignal) : IJobDef
     {
         ReadySignal.Set();
         
-        while (!context.CancellationToken.IsCancellationRequested)
+        while (true)
         {
-            await Task.Delay(10, CancellationToken.None);
             await context.YieldAsync();
+            await Task.Delay(10, CancellationToken.None);
         }
-
-        return "Should not reach here";
     }
 }
 
