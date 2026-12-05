@@ -124,6 +124,7 @@ jobs:
           dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
 
       - name: Download CodeSignTool
+        if: inputs.SignExecutable
         id: downloadCodeSignTool
         shell: pwsh
         run: ./scripts/download-codesigntool.ps1
@@ -204,6 +205,7 @@ jobs:
           dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
 
       - name: Download CodeSignTool
+        if: inputs.SignExecutable
         id: downloadCodeSignTool
         shell: pwsh
         run: ./scripts/download-codesigntool.ps1
@@ -215,7 +217,7 @@ jobs:
 
       - name: Create Setup
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} -k Setup -p DefineConstants=INSTALLATION_METHOD_INNO_SETUP
+        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime win-x64 -k Setup -p DefineConstants=INSTALLATION_METHOD_INNO_SETUP
         env:
           SignExecutable: ${{ inputs.SignExecutable }}
           CodeSignToolDir: ${{ steps.downloadCodeSignTool.outputs.codeSignToolDir }}

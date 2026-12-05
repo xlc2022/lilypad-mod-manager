@@ -179,7 +179,7 @@ jobs:
 
       - name: Create AppImage
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} -k AppImage -p DefineConstants=INSTALLATION_METHOD_APPIMAGE
+        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime linux-x64 -k AppImage -p DefineConstants=INSTALLATION_METHOD_APPIMAGE
 
       - name: Set outputs
         id: setOutputs
