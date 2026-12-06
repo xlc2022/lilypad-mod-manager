@@ -140,6 +140,27 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_fingerprint_compare", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_fingerprint_compare(byte* expected, nuint expected_len, byte* actual, nuint actual_len, LpBuffer* @out);
 
+        /// <summary>
+        ///  Finds Steam, its library folders and the games installed in them. `request` is a UTF-8 JSON
+        ///  `steam::FindRequest`; the result is a JSON `steam::FindResult`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_find", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_find(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Reads a game's Steam launch options for one account. `request` is a UTF-8 JSON
+        ///  `steam::LaunchOptionsRequest`; the result is a JSON `steam::LaunchOptionsResult`. `cancel` and `progress` are
+        ///  ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_launch_options", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_launch_options(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
 
     }
 
