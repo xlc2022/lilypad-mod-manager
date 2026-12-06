@@ -36,5 +36,6 @@ Last reviewed: 2026-12-06.
 
 ## Housekeeping
 
+- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); step 0 (foundation) awaits the owner's approval.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
