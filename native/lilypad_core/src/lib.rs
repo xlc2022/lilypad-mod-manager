@@ -10,8 +10,10 @@
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
 pub mod fingerprint;
+pub mod game_folder;
 pub mod index;
 pub mod package;
+pub mod vdf;
 
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -329,6 +331,32 @@ pub unsafe extern "C" fn lp_fingerprint_compare(
         serde_json::to_vec(&fingerprint::compare(&expected, &actual))
             .map_err(|e| (LP_ERROR, e.to_string()))
     })
+}
+
+/// Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".
+/// `request` is a UTF-8 JSON `game_folder::InspectRequest`; the result is a JSON `game_folder::Inspection`. `cancel`
+/// and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_game_folder_inspect(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: game_folder::InspectRequest, _, _| game_folder::inspect(&r),
+    )
 }
 
 /// Shared body of the JSON-in, JSON-out jobs: parse the request, run `job` with the cancel flag and a progress
