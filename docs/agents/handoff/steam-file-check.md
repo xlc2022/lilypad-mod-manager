@@ -1,7 +1,7 @@
 # Check game files with Steam
 
 - **Branch:** `claude/project-thread-fhqvlb`
-- **PR:** see the open PR from this branch (follows #15)
+- **PR:** #17 (follows #15)
 - **Status item:** none (follow-up to #15, asked for by the owner)
 - **Last updated:** 2026-12-06
 
