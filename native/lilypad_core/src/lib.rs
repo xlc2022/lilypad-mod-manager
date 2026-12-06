@@ -13,6 +13,7 @@ pub mod fingerprint;
 pub mod game_folder;
 pub mod index;
 pub mod nx;
+pub mod nx_write;
 pub mod package;
 pub mod steam;
 pub mod vdf;
@@ -490,6 +491,31 @@ pub unsafe extern "C" fn lp_nx_read(
             Err(e) => Err((LP_ERROR, e.to_string())),
         }
     })
+}
+
+/// Writes an Nx archive (for the file store). `request` is a UTF-8 JSON `nx_write::WriteRequest`; the result is a
+/// JSON `nx_write::WriteResult`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_nx_write(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: nx_write::WriteRequest, flag, report| nx_write::write(&r, flag, report),
+    )
 }
 
 /// Shared body of the JSON-in, JSON-out jobs: parse the request, run `job` with the cancel flag and a progress

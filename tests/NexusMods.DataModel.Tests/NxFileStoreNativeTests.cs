@@ -10,8 +10,9 @@ using Xunit.Abstractions;
 namespace NexusMods.DataModel.Tests;
 
 /// <summary>
-/// The file store reads its Nx archives with the Rust library. These tests write archives with the .NET Nx library
-/// (as the app does), then check that the Rust reader returns exactly what the .NET reader returns.
+/// The file store reads and writes its Nx archives with the Rust library. These tests write archives with each
+/// writer and check that both readers (and the .NET random-access stream) return exactly the same bytes, so archives
+/// already on users' machines keep working and new ones stay readable by the .NET code.
 /// </summary>
 public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<NxFileStoreNativeTests>(helper)
 {
@@ -42,9 +43,32 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         return result;
     }
 
-    private async Task<Dictionary<Hash, byte[]>> Backup(List<byte[]> contents)
+    /// <summary>
+    /// Stores <paramref name="contents"/>, half from memory and half from files on disk, with the chosen writer.
+    /// </summary>
+    private async Task<Dictionary<Hash, byte[]>> Backup(List<byte[]> contents, bool nativeWriter = false)
     {
-        var entries = contents.Select(bytes => new ArchivedFileEntry(new MemoryStreamFactory("", new MemoryStream(bytes)), bytes.xxHash3(), Size.FromLong(bytes.Length))).ToArray();
+        Store.UseNative = nativeWriter;
+        await using var folder = TemporaryFileManager.CreateFolder();
+        var entries = new List<ArchivedFileEntry>();
+        for (var i = 0; i < contents.Count; i++)
+        {
+            var bytes = contents[i];
+            IStreamFactory source;
+            if (i % 2 == 0)
+            {
+                source = new MemoryStreamFactory("", new MemoryStream(bytes));
+            }
+            else
+            {
+                var path = folder.Path.Combine($"file{i}");
+                await path.WriteAllBytesAsync(bytes);
+                source = new NativeFileStreamFactory(path);
+            }
+
+            entries.Add(new ArchivedFileEntry(source, bytes.xxHash3(), Size.FromLong(bytes.Length)));
+        }
+
         await Store.BackupFiles(entries, deduplicate: false);
         return contents.ToDictionary(bytes => bytes.xxHash3());
     }
@@ -56,10 +80,12 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         Store.UseNative.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task RustAndDotNetReadTheSameArchives()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RustAndDotNetReadTheSameArchives(bool nativeWriter)
     {
-        var files = await Backup(Contents());
+        var files = await Backup(Contents(), nativeWriter);
         var store = Store;
 
         foreach (var useNative in new[] { false, true })
@@ -91,13 +117,34 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
             // Load one
             var big = files.Keys.First(h => files[h].Length > 5 * 1024 * 1024);
             (await store.Load(big)).Should().Equal(files[big], because);
+
+            // The random-access stream (always .NET) reads every archive too.
+            foreach (var hash in files.Keys)
+            {
+                await using var stream = await store.GetFileStream(hash);
+                var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                buffer.ToArray().Should().Equal(files[hash], "the .NET stream");
+            }
         }
+    }
+
+    [Fact]
+    public async Task TheRustWriterRefusesFilesThatDontMatchTheirHash()
+    {
+        Store.UseNative = true;
+        var bytes = "not what the hash says"u8.ToArray();
+        var entry = new ArchivedFileEntry(new MemoryStreamFactory("", new MemoryStream(bytes)), Hash.From(42), Size.FromLong(bytes.Length));
+        var act = () => Store.BackupFiles([entry], deduplicate: false);
+        await act.Should().ThrowAsync<InvalidDataException>();
+        (await Store.HaveFile(Hash.From(42))).Should().BeFalse();
     }
 
     [Fact]
     public async Task BothReadersBuildTheSameIndex()
     {
         var files = await Backup(Contents());
+        await Backup([new byte[] { 1, 2, 3 }, new byte[3 * 1024 * 1024]], nativeWriter: true);
         var store = Store;
 
         store.UseNative = false;
@@ -113,7 +160,7 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
     {
         var contents = new List<byte[]> { new byte[2 * 1024 * 1024] };
         new Random(3).NextBytes(contents[0]);
-        var files = await Backup(contents);
+        var files = await Backup(contents, nativeWriter: true);
         var hash = files.Keys.Single();
         var store = Store;
         store.UseNative = true;

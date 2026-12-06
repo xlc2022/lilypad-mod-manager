@@ -40,6 +40,12 @@ public class Startup
             .AddLibraryModels()
             .AddFileExtractors()
             .AddFileHashes()
+            // Test projects run in parallel; a shared hash database folder lets one project's startup cleanup
+            // delete the database another project is opening.
+            .OverrideSettingsForTests<FileHashesServiceSettings>(settings => settings with
+            {
+                HashDatabaseLocation = new ConfigurablePath(KnownPath.EntryDirectory, $"NexusMods.Networking.NexusWebApi.Tests-{Guid.NewGuid()}/FileHashes"),
+            })
             .AddDataModel() // this is required because we're also using NMA integration
             .OverrideSettingsForTests<DataModelSettings>(settings => settings with
             {

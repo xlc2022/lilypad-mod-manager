@@ -43,7 +43,7 @@ Last reviewed: 2026-12-06.
 
 - Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18), step 2
   (game folder rescans in Rust) done (#21), step 3 (`.lpd` setup files read and written in Rust) done (#22).
-  Step 5 (Steam library detection in Rust) done (#26). Step 6 (Nx file store) in progress: reading first, then
-  writing. Step 4 (7z/zip) waits for the owner.
+  Step 5 (Steam library detection in Rust) done (#26). Step 6 (Nx file store): reading done (#27), writing in
+  progress. Step 4 (7z/zip) waits for the owner.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.

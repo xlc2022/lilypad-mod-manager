@@ -294,6 +294,24 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
 
         if (filesToBackup.Count == 0) return;
 
+        if (_useNative)
+        {
+            try
+            {
+                await BackupFilesNative(filesToBackup, token);
+                return;
+            }
+            catch (Exception e) when (IsNativeUnavailable(e))
+            {
+                DisableNative(e);
+            }
+            catch (NativeCallException e)
+            {
+                // Most often a file whose contents don't match the hash it was given.
+                throw new InvalidDataException($"Couldn't add files to the file store: {e.Message}", e);
+            }
+        }
+
         foreach (var kv in filesToBackup)
         {
             var (hash, (fileToBackup, _)) = kv;
@@ -326,6 +344,51 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         var finalPath = outputPath.ReplaceExtension(KnownExtensions.Nx);
         await outputPath.MoveToAsync(finalPath, token: token);
 
+        AddArchiveToCache(finalPath, filesToBackup);
+    }
+
+    /// <summary>
+    /// Writes a new archive with the Rust library. Files on disk are read where they are; anything else (memory,
+    /// other archives) is first copied to a temporary folder next to the archives.
+    /// </summary>
+    private async Task BackupFilesNative(Dictionary<Hash, (ArchivedFileEntry, Stream)> filesToBackup, CancellationToken token)
+    {
+        var folder = _archiveLocations.First();
+        var staging = folder.Combine("staging-" + Guid.NewGuid().ToString("N"));
+        var outputPath = folder.Combine(Guid.NewGuid().ToString()).AppendExtension(KnownExtensions.Tmp);
+        try
+        {
+            var sources = new List<(ulong Hash, string Source, string Name)>(filesToBackup.Count);
+            foreach (var (hash, (entry, _)) in filesToBackup)
+            {
+                AbsolutePath source;
+                if (entry.StreamFactory is NativeFileStreamFactory { Path: var path } && RealDisk.Is(path.FileSystem))
+                {
+                    source = path;
+                }
+                else
+                {
+                    if (!staging.DirectoryExists()) staging.CreateDirectory();
+                    source = staging.Combine(hash.ToHex());
+                    await using var input = await entry.StreamFactory.GetStreamAsync();
+                    await using var output = source.Create();
+                    await input.CopyToAsync(output, token);
+                }
+
+                sources.Add((hash.Value, NativePath(source), hash.ToHex()));
+            }
+
+            _logger.LogDebug("Backing up {Count} files of {Size} in size", filesToBackup.Count, filesToBackup.Sum(kv => kv.Value.Item1.Size));
+            var archive = NativePath(outputPath);
+            await Task.Run(() => NativeNx.Write(archive, sources, cancellationToken: token), token);
+        }
+        finally
+        {
+            if (staging.DirectoryExists()) staging.DeleteDirectory(recursive: true);
+        }
+
+        var finalPath = outputPath.ReplaceExtension(KnownExtensions.Nx);
+        await outputPath.MoveToAsync(finalPath, token: token);
         AddArchiveToCache(finalPath, filesToBackup);
     }
 

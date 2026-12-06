@@ -80,6 +80,12 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_nx_extract);
 
     /// <summary>
+    /// Writes an Nx archive. See <c>nx_write::WriteRequest</c>.
+    /// </summary>
+    public static byte[] NxWrite(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
+        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_nx_write);
+
+    /// <summary>
     /// Reads files from an Nx archive into memory; returns their raw contents one after the other. See <c>nx::ReadRequest</c>.
     /// </summary>
     public static byte[] NxRead(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)

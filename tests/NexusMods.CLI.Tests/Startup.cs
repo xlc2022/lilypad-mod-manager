@@ -48,6 +48,12 @@ public class Startup
                 })
                 .AddFileExtractors()
                 .AddFileHashes()
+                // Test projects run in parallel; a shared hash database folder lets one project's startup cleanup
+                // delete the database another project is opening.
+                .OverrideSettingsForTests<FileHashesServiceSettings>(settings => settings with
+                {
+                    HashDatabaseLocation = new ConfigurablePath(baseKnownPath, $"{baseDirectory}/FileHashes"),
+                })
                 .AddCLI()
                 .AddHttpDownloader()
                 .AddNexusWebApi(true)
