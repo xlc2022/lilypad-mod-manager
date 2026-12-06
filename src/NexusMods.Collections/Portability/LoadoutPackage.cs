@@ -34,8 +34,10 @@ public static class LoadoutPackage
     /// <remarks>
     /// Version 2: the container is read and written by the Rust library (<c>native/lilypad_core/src/package.rs</c>);
     /// stored files are zstd-compressed and checked against their hashes. Version 1 files are not read.
+    /// Version 3: Nexus Mods collections carry <see cref="PackageCollection.Link"/>, so an import can keep their link
+    /// to Nexus Mods. Version 2 files are not read.
     /// </remarks>
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     /// <summary>
     /// Reads the contents list of a setup file through the native library.
@@ -154,7 +156,7 @@ public record LoadoutPackageManifest
     /// <summary>File contents stored in the package.</summary>
     public required List<PackageBlob> Blobs { get; init; }
 
-    /// <summary>Nexus Mods collections the loadout was built from (for information).</summary>
+    /// <summary>Collections in the loadout. Nexus Mods collections carry what an import needs to re-link them.</summary>
     public required List<PackageCollection> Collections { get; init; }
 }
 
@@ -231,7 +233,30 @@ public record PackageLibraryItem
 public record PackageBlob(ulong Hash, ulong Size);
 
 /// <summary>
-/// A Nexus Mods collection that the loadout contains.
+/// A collection that the loadout contains.
 /// </summary>
+/// <param name="Name">Display name.</param>
+/// <param name="Slug">Slug on Nexus Mods, for a Nexus Mods collection.</param>
+/// <param name="Revision">Revision number, for a Nexus Mods collection.</param>
+/// <param name="Link">For a Nexus Mods collection: the records outside the loadout it points to, so an import can point it at the same revision on another machine.</param>
 [PublicAPI]
-public record PackageCollection(string Name, string? Slug, ulong? Revision);
+public record PackageCollection(string Name, string? Slug, ulong? Revision, PackageCollectionLink? Link = null);
+
+/// <summary>
+/// Record ids (on the exporting machine) of what a Nexus Mods collection in the loadout points to.
+/// </summary>
+/// <param name="Group">The collection's record in <see cref="LoadoutPackageManifest.Entities"/>.</param>
+/// <param name="Collection">The collection's information record.</param>
+/// <param name="RevisionEntity">The revision's record.</param>
+/// <param name="LibraryFile">The downloaded collection archive.</param>
+/// <param name="Downloads">Every mod the revision lists, with its position in the revision.</param>
+[PublicAPI]
+public record PackageCollectionLink(ulong Group, ulong Collection, ulong RevisionEntity, ulong LibraryFile, List<PackageCollectionDownload> Downloads);
+
+/// <summary>
+/// A mod listed by a Nexus Mods collection revision.
+/// </summary>
+/// <param name="Entity">Its record id on the exporting machine.</param>
+/// <param name="Index">Its position in the revision's mod list.</param>
+[PublicAPI]
+public record PackageCollectionDownload(ulong Entity, int Index);

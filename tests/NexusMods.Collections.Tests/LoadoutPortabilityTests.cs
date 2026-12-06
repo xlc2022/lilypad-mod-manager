@@ -1,16 +1,21 @@
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.Collections;
 using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
+using NexusMods.Abstractions.NexusModsLibrary;
+using NexusMods.Abstractions.NexusModsLibrary.Models;
+using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Collections.Portability;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
+using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Native.Packaging;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
@@ -189,6 +194,165 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
         exportResult.Fingerprint.Should().BeNull();
         (await SetupFingerprintService.ReadFromPackage(package.Path)).Should().BeNull();
         (await ServiceProvider.GetRequiredService<SetupFingerprintService>().CompareWithPackage(loadout, package.Path)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Import_KeepsTheNexusModsLinkOfACollection()
+    {
+        var (loadout, nexus) = await CreateLoadoutWithNexusCollection();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        var manifest = await LoadoutImporter.ReadManifest(package.Path);
+        var exported = manifest.Collections.Single(c => c.Slug == CollectionSlugValue);
+        exported.Link.Should().NotBeNull();
+        exported.Link!.Downloads.Select(d => d.Index).Should().Equal(0, 1);
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        result.RelinkedCollections.Should().Be(1);
+        result.Warnings.Should().NotContain(w => w.Contains(CollectionName));
+
+        var db = Connection.Db;
+        var group = FindCollection(result.Loadout, CollectionName);
+        var nexusGroup = NexusCollectionLoadoutGroup.Load(db, group.Id);
+        nexusGroup.IsValid().Should().BeTrue("the collection keeps its Nexus Mods link");
+        nexusGroup.CollectionId.Should().Be(nexus.Collection);
+        nexusGroup.RevisionId.Should().Be(nexus.Revision);
+        nexusGroup.LibraryFileId.Value.Should().Be(nexus.LibraryFile);
+        group.IsReadOnly.Should().BeTrue("it is the same Nexus Mods collection as on the exporting machine");
+
+        var mod = FindItem(result.Loadout, CollectionModName);
+        var item = NexusCollectionItemLoadoutGroup.Load(db, mod);
+        item.IsValid().Should().BeTrue();
+        item.DownloadId.Should().Be(nexus.FirstDownload);
+        item.IsRequired.Should().BeTrue();
+        item.AsLoadoutItemGroup().AsLoadoutItem().ParentId.Value.Should().Be(group.Id);
+    }
+
+    [Fact]
+    public async Task Import_WithoutTheCollectionFile_MakesAnEditableLocalCollection()
+    {
+        var (loadout, nexus) = await CreateLoadoutWithNexusCollection();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        // This machine knows the revision but doesn't have its collection file.
+        using (var tx = Connection.BeginTransaction())
+        {
+            tx.Delete(nexus.LibraryFile, recursive: false);
+            await tx.Commit();
+        }
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        result.RelinkedCollections.Should().Be(0);
+        result.Warnings.Should().Contain(w => w.Contains(CollectionName) && w.Contains("collection file"));
+
+        var db = Connection.Db;
+        var group = FindCollection(result.Loadout, CollectionName);
+        NexusCollectionLoadoutGroup.Load(db, group.Id).IsValid().Should().BeFalse();
+        group.IsReadOnly.Should().BeFalse("an unlinked collection can be edited");
+
+        var mod = FindItem(result.Loadout, CollectionModName);
+        NexusCollectionItemLoadoutGroup.Load(db, mod).IsValid().Should().BeFalse();
+        LoadoutItem.Load(db, mod).ParentId.Value.Should().Be(group.Id, "the mod stays in its collection");
+    }
+
+    private const string CollectionName = "Night City Essentials";
+    private const string CollectionSlugValue = "abc123";
+    private const string CollectionModName = "Collection mod";
+
+    private record NexusCollectionIds(CollectionMetadataId Collection, CollectionRevisionMetadataId Revision, EntityId LibraryFile, CollectionDownloadId FirstDownload);
+
+    /// <summary>
+    /// A loadout with a Nexus Mods collection (revision 3, two mods listed) that has one installed mod.
+    /// </summary>
+    private async Task<(Loadout.ReadOnly Loadout, NexusCollectionIds Ids)> CreateLoadoutWithNexusCollection()
+    {
+        _ = InitAndGetSortOrderManager();
+        var loadout = await CreateLoadout();
+
+        EntityId collection, revision, libraryFile, download0, group;
+        using (var tx = Connection.BeginTransaction())
+        {
+            var user = tx.TempId();
+            tx.Add(user, User.Name, "curator");
+            tx.Add(user, User.NexusId, 42UL);
+
+            collection = tx.TempId();
+            tx.Add(collection, CollectionMetadata.CollectionId, CollectionId.From(7));
+            tx.Add(collection, CollectionMetadata.Slug, CollectionSlug.From(CollectionSlugValue));
+            tx.Add(collection, CollectionMetadata.Name, CollectionName);
+            tx.Add(collection, CollectionMetadata.GameId, GameInstallation.Game.NexusModsGameId.Value);
+            tx.Add(collection, CollectionMetadata.Author, user);
+
+            revision = tx.TempId();
+            tx.Add(revision, CollectionRevisionMetadata.RevisionId, RevisionId.From(70));
+            tx.Add(revision, CollectionRevisionMetadata.RevisionNumber, RevisionNumber.From(3));
+            tx.Add(revision, CollectionRevisionMetadata.Collection, collection);
+
+            download0 = tx.TempId();
+            var download1 = tx.TempId();
+            foreach (var (download, index) in new[] { (download0, 0), (download1, 1) })
+            {
+                tx.Add(download, CollectionDownload.CollectionRevision, revision);
+                tx.Add(download, CollectionDownload.Name, $"Download {index}");
+                tx.Add(download, CollectionDownload.IsOptional, false);
+                tx.Add(download, CollectionDownload.ArrayIndex, index);
+            }
+
+            libraryFile = tx.TempId();
+            tx.Add(libraryFile, LibraryItem.Name, "collection archive");
+            tx.Add(libraryFile, NexusModsCollectionLibraryFile.CollectionSlug, CollectionSlug.From(CollectionSlugValue));
+            tx.Add(libraryFile, NexusModsCollectionLibraryFile.CollectionRevisionNumber, RevisionNumber.From(3));
+
+            group = tx.TempId();
+            tx.Add(group, LoadoutItem.Name, CollectionName);
+            tx.Add(group, LoadoutItem.Loadout, loadout.Id);
+            tx.Add(group, LoadoutItemGroup.Group, Null.Instance);
+            tx.Add(group, CollectionGroup.IsReadOnly, true);
+            tx.Add(group, NexusCollectionLoadoutGroup.Collection, collection);
+            tx.Add(group, NexusCollectionLoadoutGroup.Revision, revision);
+            tx.Add(group, NexusCollectionLoadoutGroup.LibraryFile, libraryFile);
+
+            var result = await tx.Commit();
+            (collection, revision, libraryFile, download0, group) = (result[collection], result[revision], result[libraryFile], result[download0], result[group]);
+        }
+
+        using (var tx = Connection.BeginTransaction())
+        {
+            await AddModAsync(tx, [(RelativePath)"archive/pc/mod/collection_mod.archive"], loadout, CollectionModName, parentGroup: LoadoutItemGroupId.From(group));
+            await tx.Commit();
+        }
+
+        var mod = FindItem(loadout.Rebase(), CollectionModName);
+        using (var tx = Connection.BeginTransaction())
+        {
+            tx.Add(mod, NexusCollectionItemLoadoutGroup.IsRequired, true);
+            tx.Add(mod, NexusCollectionItemLoadoutGroup.Download, download0);
+            await tx.Commit();
+        }
+
+        loadout = await Synchronizer.Synchronize(loadout.Rebase());
+        NexusCollectionLoadoutGroup.Load(Connection.Db, group).IsValid().Should().BeTrue("the test needs a Nexus Mods collection");
+
+        return (loadout.Rebase(), new NexusCollectionIds(
+            CollectionMetadataId.From(collection),
+            CollectionRevisionMetadataId.From(revision),
+            libraryFile,
+            CollectionDownloadId.From(download0)));
+    }
+
+    private static CollectionGroup.ReadOnly FindCollection(Loadout.ReadOnly loadout, string name)
+    {
+        return CollectionGroup.All(loadout.Db)
+            .Single(x => x.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId == loadout.LoadoutId && x.AsLoadoutItemGroup().AsLoadoutItem().Name == name);
+    }
+
+    private static EntityId FindItem(Loadout.ReadOnly loadout, string name)
+    {
+        return LoadoutItem.FindByLoadout(loadout.Db, loadout).Single(x => x.Name == name).Id;
     }
 
     /// <summary>

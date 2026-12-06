@@ -7,7 +7,10 @@ using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Games.FileHashes;
 using NexusMods.Abstractions.Library;
 using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.NexusModsLibrary;
+using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Abstractions.NexusWebApi;
+using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Abstractions.Telemetry;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
@@ -15,6 +18,7 @@ using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
 using NexusMods.Native;
+using NexusMods.Native.Collections;
 using NexusMods.Native.Packaging;
 using NexusMods.Networking.NexusWebApi;
 using NexusMods.Paths;
@@ -51,7 +55,13 @@ public record LoadoutImportResult(
     int Downloaded,
     int ReusedFromLibrary,
     int RestoredFromPackage,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>
+    /// Nexus Mods collections that kept their link to Nexus Mods (update checks work for them).
+    /// </summary>
+    public int RelinkedCollections { get; init; }
+}
 
 /// <summary>
 /// A mod that has to be downloaded by hand because automatic downloads need Nexus Mods Premium.
@@ -169,10 +179,15 @@ public class LoadoutImporter
         // 3. Make sure every file of the loadout is now available.
         await CheckAllFilesAvailable(manifest, cancellationToken);
 
-        // 4. Write the records.
+        // 4. Point Nexus Mods collections at the same revisions on this machine, so they keep their link to Nexus Mods.
+        //    A collection that can't be linked is imported as an editable local collection.
+        var (collectionIds, relinked) = await RelinkCollections(manifest, warnings, cancellationToken);
+        foreach (var (from, to) in collectionIds) resolvedLibraryItems.TryAdd(from, to);
+
+        // 5. Write the records.
         var loadout = await WriteRecords(manifest, metadata, installation, resolvedLibraryItems, embeddedToCreate, options, warnings);
 
-        // 5. Report a different game version. This never blocks the import.
+        // 6. Report a different game version. This never blocks the import.
         if (manifest.GameVersion is not null && loadout.Contains(Loadout.GameVersion) && !string.Equals(manifest.GameVersion, loadout.GameVersion.Value, StringComparison.OrdinalIgnoreCase))
         {
             warnings.Add($"The setup was exported from game version {manifest.GameVersion}, but this machine has {loadout.GameVersion.Value}. Saves may not load the same way.");
@@ -187,7 +202,137 @@ public class LoadoutImporter
 
         foreach (var warning in warnings) _logger.LogWarning("Import of `{Path}`: {Warning}", packagePath, warning);
 
-        return new LoadoutImportResult(loadout, downloaded, reused, restored, warnings);
+        return new LoadoutImportResult(loadout, downloaded, reused, restored, warnings) { RelinkedCollections = relinked };
+    }
+
+    /// <summary>
+    /// Finds this machine's records for the Nexus Mods collections in the package, downloading a collection revision
+    /// from Nexus Mods when it isn't known here yet. The matching is done by the Rust library.
+    /// </summary>
+    /// <returns>Record ids of the exporting machine and the matching ids here, and how many collections were linked.</returns>
+    private async Task<(IReadOnlyDictionary<ulong, EntityId> Ids, int Linked)> RelinkCollections(
+        LoadoutPackageManifest manifest,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        var exported = manifest.Collections
+            .Where(c => c is { Slug: not null, Revision: not null, Link: not null })
+            .Select(c => new ExportedCollectionLink(
+                c.Link!.Group,
+                c.Name,
+                c.Slug!,
+                c.Revision!.Value,
+                c.Link.Collection,
+                c.Link.RevisionEntity,
+                c.Link.LibraryFile,
+                c.Link.Downloads.Select(d => new CollectionLinkDownload(d.Entity, d.Index)).ToArray()))
+            .ToArray();
+
+        if (exported.Length == 0) return (new Dictionary<ulong, EntityId>(), 0);
+
+        var local = new List<LocalCollectionRevision>();
+        var unavailable = new Dictionary<ulong, string>();
+        foreach (var revisionKey in exported.Select(c => (c.Slug, c.Revision)).Distinct())
+        {
+            var slug = CollectionSlug.From(revisionKey.Slug);
+            var revisionNumber = RevisionNumber.From(revisionKey.Revision);
+
+            var revision = FindRevision(_connection.Db, slug, revisionNumber);
+            if (!revision.HasValue)
+            {
+                var problem = await TryDownloadRevision(slug, revisionNumber, cancellationToken);
+                if (problem is not null)
+                {
+                    foreach (var collection in exported.Where(c => c.Slug == revisionKey.Slug && c.Revision == revisionKey.Revision))
+                        unavailable[collection.Group] = problem;
+                    continue;
+                }
+
+                revision = FindRevision(_connection.Db, slug, revisionNumber);
+                if (!revision.HasValue) continue;
+            }
+
+            local.Add(ToLocalRevision(_connection.Db, revision.Value));
+        }
+
+        CollectionLinkPlan plan;
+        try
+        {
+            plan = await Task.Run(() => NativeCollectionLink.Plan(exported, local), cancellationToken);
+        }
+        catch (NativeCallException e)
+        {
+            _logger.LogWarning(e, "Couldn't match the setup's collections with this machine");
+            warnings.Add("Couldn't restore the Nexus Mods link of the setup's collections; they were imported as editable local collections.");
+            return (new Dictionary<ulong, EntityId>(), 0);
+        }
+
+        foreach (var notLinked in plan.NotLinked)
+        {
+            var why = unavailable.TryGetValue(notLinked.Group, out var problem) ? problem : notLinked.Reason switch
+            {
+                CollectionNotLinkedReason.RevisionUnavailable => "its revision isn't available on this machine",
+                CollectionNotLinkedReason.ArchiveMissing => "its collection file isn't in the library",
+                CollectionNotLinkedReason.DownloadsDiffer => $"the revision on Nexus Mods now lists different mods ({notLinked.Missing} missing)",
+                _ => "it conflicts with another collection in the setup",
+            };
+            warnings.Add($"The collection `{notLinked.Name}` was imported as an editable local collection without its Nexus Mods link: {why}. Update checks won't work for it.");
+        }
+
+        var ids = plan.Ids.ToDictionary(kv => kv.Key, kv => EntityId.From(kv.Value));
+        return (ids, plan.Linked.Count);
+    }
+
+    /// <summary>
+    /// Downloads a collection revision's file and information from Nexus Mods.
+    /// </summary>
+    /// <returns><c>null</c> when it worked, otherwise why it didn't, as part of a sentence.</returns>
+    private async Task<string?> TryDownloadRevision(CollectionSlug slug, RevisionNumber revisionNumber, CancellationToken cancellationToken)
+    {
+        var loginManager = _serviceProvider.GetService<ILoginManager>();
+        if (loginManager is null || !loginManager.IsLoggedIn)
+            return "sign in to Nexus Mods before importing to keep the link";
+
+        try
+        {
+            await _serviceProvider.GetRequiredService<CollectionDownloader>().GetOrAddRevision(slug, revisionNumber, cancellationToken);
+            return null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Couldn't download revision {Revision} of collection `{Slug}`", revisionNumber, slug);
+            return $"revision {revisionNumber} couldn't be downloaded from Nexus Mods ({e.Message.TrimEnd('.')})";
+        }
+    }
+
+    private static CollectionRevisionMetadata.ReadOnly? FindRevision(IDb db, CollectionSlug slug, RevisionNumber revisionNumber)
+    {
+        foreach (var revision in CollectionRevisionMetadata.FindByRevisionNumber(db, revisionNumber))
+        {
+            if (revision.Collection.Slug == slug) return revision;
+        }
+
+        return null;
+    }
+
+    private static LocalCollectionRevision ToLocalRevision(IDb db, CollectionRevisionMetadata.ReadOnly revision)
+    {
+        var slug = revision.Collection.Slug;
+        ulong? libraryFile = null;
+        foreach (var file in NexusModsCollectionLibraryFile.FindByCollectionSlug(db, slug))
+        {
+            if (file.CollectionRevisionNumber != revision.RevisionNumber) continue;
+            libraryFile = file.Id.Value;
+            break;
+        }
+
+        return new LocalCollectionRevision(
+            slug.Value,
+            revision.RevisionNumber.Value,
+            revision.CollectionId.Value.Value,
+            revision.Id.Value,
+            libraryFile,
+            revision.Downloads.Select(d => new CollectionLinkDownload(d.Id.Value, d.ArrayIndex)).ToArray());
     }
 
     private async Task<(Dictionary<ulong, EntityId> Resolved, List<PackageLibraryItem> EmbeddedToCreate, int Downloaded, int Reused)> ResolveLibraryItems(

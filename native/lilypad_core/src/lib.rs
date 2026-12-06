@@ -9,6 +9,7 @@
 //!   cancel tokens through [`lp_cancel_free`].
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
+pub mod collection_link;
 pub mod fingerprint;
 pub mod game_folder;
 pub mod index;
@@ -410,6 +411,32 @@ pub unsafe extern "C" fn lp_game_folder_inspect(
         progress_context,
         out,
         |r: game_folder::InspectRequest, _, _| game_folder::inspect(&r),
+    )
+}
+
+/// Matches the Nexus Mods collections recorded in a setup file with the collection revisions known on this machine,
+/// so imported collections keep their link to Nexus Mods. `request` is a UTF-8 JSON `collection_link::PlanRequest`;
+/// the result is a JSON `collection_link::PlanResult`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_collection_link_plan(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: collection_link::PlanRequest, _, _| collection_link::plan(&r),
     )
 }
 
