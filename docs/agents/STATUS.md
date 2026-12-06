@@ -4,7 +4,7 @@ Shared view of what is done and what is open. Feature PRs only move their own li
 [AGENTS.md](../../AGENTS.md#working-in-parallel). Work in progress is tracked by open PRs and
 [handoff notes](handoff/README.md), not in this file.
 
-Last reviewed: 2026-12-04.
+Last reviewed: 2026-12-06.
 
 ## Done
 
@@ -15,6 +15,8 @@ Last reviewed: 2026-12-04.
 | Lilypad app icon | #3 |
 | One-file setup export/import (`.lilypad`): UI buttons on loadout cards, CLI `loadout export / import / inspect-export` | #5 |
 | Port System.CommandLine 3.0.0, System.Reactive 7.0.0, and System.Linq.Async 7.0.1 on .NET 9; replaces Dependabot #4 | #8 |
+| Manual preview package build from `main` (unsigned Windows x64 setup, Linux x64 AppImage) and Lilypad packaging metadata; first prerelease `v0.0.1` built from it | #10 |
+| Make backend job cancellation tests deterministic (fixes a Windows CI race) | #11 |
 
 ## Open, in priority order
 
