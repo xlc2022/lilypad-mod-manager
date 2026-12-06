@@ -172,6 +172,37 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_game_folder_inspect", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_game_folder_inspect(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
+        /// <summary>
+        ///  Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
+        ///  result is a JSON `nx::IndexResult`. `progress` is ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_nx_index", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_nx_index(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Extracts files from an Nx archive to disk, checking each against its hash. `request` is a UTF-8 JSON
+        ///  `nx::ExtractRequest`; the result is a JSON `nx::ExtractResult`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_nx_extract", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_nx_extract(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Reads files from an Nx archive into memory, checking each against its hash. `request` is a UTF-8 JSON
+        ///  `nx::ReadRequest`. Unlike the other calls, the result is **raw bytes**: the files' contents one after the other,
+        ///  in the order asked. `progress` is ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_nx_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_nx_read(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> _progress, void* _progress_context, LpBuffer* @out);
+
 
     }
 

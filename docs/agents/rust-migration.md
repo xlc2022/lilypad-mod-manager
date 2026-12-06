@@ -5,7 +5,9 @@ same-setup fingerprint); both merged in #18. On 2026-12-06 the owner asked for s
 PRs, and said no `.lpd` files exist yet, so step 3 needs no compatibility with the current format. Step 2
 merged in #21 and step 3 in #22 (setup files are now `.lpd`, format version 2). On 2026-12-06 the owner chose
 step 5 next (Steam library detection), skipping step 4 for now: PR "Find Steam games with the Rust library"
-(handoff note [`handoff/rust-steam.md`](handoff/rust-steam.md)).
+(handoff note [`handoff/rust-steam.md`](handoff/rust-steam.md)), merged in #26. On 2026-12-06 the owner
+chose step 6 (Nx file store) next. It is split in two PRs: reading first ("Read the file store with the Rust
+library", handoff note [`handoff/rust-nx.md`](handoff/rust-nx.md)), then writing.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has

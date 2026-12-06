@@ -68,6 +68,24 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_hash_files);
 
     /// <summary>
+    /// Reads Nx archive tables of contents. See <c>nx::IndexRequest</c> and <c>nx::IndexResult</c>.
+    /// </summary>
+    public static byte[] NxIndex(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_nx_index);
+
+    /// <summary>
+    /// Extracts files from an Nx archive to disk. See <c>nx::ExtractRequest</c>.
+    /// </summary>
+    public static byte[] NxExtract(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
+        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_nx_extract);
+
+    /// <summary>
+    /// Reads files from an Nx archive into memory; returns their raw contents one after the other. See <c>nx::ReadRequest</c>.
+    /// </summary>
+    public static byte[] NxRead(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_nx_read);
+
+    /// <summary>
     /// Finds Steam and its games. See <c>steam::FindRequest</c> and <c>steam::FindResult</c>.
     /// </summary>
     public static byte[] SteamFind(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)

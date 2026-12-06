@@ -76,6 +76,14 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
     };
 
     [Fact]
+    public void TheAppUsesTheRustCodeByDefault()
+    {
+        // The app's file system comes from AddFileSystem(), which is a FileSystem but not FileSystem.Shared.
+        var locator = new SteamLocator(ServiceProvider.GetServices<IGameData>(), ServiceProvider.GetRequiredService<ILoggerFactory>(), ServiceProvider.GetRequiredService<IFileSystem>(), registry: null);
+        locator.UsesNative.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task FindsTheSameGamesAsGameFinder()
     {
         var (fileSystem, steam) = FakeSteam();

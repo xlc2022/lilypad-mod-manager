@@ -26,6 +26,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="NexusMods.Paths" />
+    </ItemGroup>
+
+    <ItemGroup>
         <InternalsVisibleTo Include="NexusMods.Native.Tests" />
     </ItemGroup>
 </Project>
