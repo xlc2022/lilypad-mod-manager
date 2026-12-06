@@ -1,7 +1,7 @@
 # Rust foundation and same-setup fingerprint
 
 - **Branch:** `claude/project-thread-td01uz` (agent tooling's name)
-- **PR:** see the open PR titled "Add the Rust core library and the same-setup fingerprint"
+- **PR:** #18 (ready)
 - **Status item:** Open item 2 (same-setup fingerprint) and steps 0 and 1 of [the Rust plan](../rust-migration.md)
 - **Last updated:** 2026-12-06
 
