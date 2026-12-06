@@ -80,6 +80,11 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   GameFinder's Steam handler is still the fallback for non-real file systems, native failures, or
   `LILYPAD_MANAGED_STEAM=1`. Steam's text `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`;
   reuse it rather than writing another parser.
+- The file store (`NxFileStore`) lists and reads its Nx archives through the Rust library
+  (`native/lilypad_core/src/nx.rs`), which checks every file against its stored hash. Writing archives,
+  `GetFileStream` and garbage-collection repacking still use `NexusMods.Archives.Nx`, which is also the fallback
+  (native library missing, non-real file system, or `LILYPAD_MANAGED_FILESTORE=1`). Archives already on users'
+  machines must keep reading: never change the Nx reader without the parity tests in `NxFileStoreNativeTests`.
 - `.lpd` setup files are read and written only by the Rust library (`native/lilypad_core/src/package.rs`,
   wrapped by `NexusMods.Native.Packaging.NativePackage`); there is no .NET fallback. The C# side (`Portability/`)
   builds the manifest and decides which files go in. Changing what is stored means bumping
