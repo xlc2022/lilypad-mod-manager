@@ -10,6 +10,7 @@
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
 pub mod fingerprint;
+pub mod index;
 
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -152,6 +153,77 @@ pub unsafe extern "C" fn lp_fingerprint_scan(
         };
         match fingerprint::scan(&request, flag, &report) {
             Ok(manifest) => serde_json::to_vec(&manifest).map_err(|e| (LP_ERROR, e.to_string())),
+            Err(fingerprint::ScanError::Cancelled) => Err((LP_CANCELLED, String::new())),
+            Err(e) => Err((LP_ERROR, e.to_string())),
+        }
+    })
+}
+
+/// Lists every file under the requested folders with its size and modification time, for a game folder rescan.
+///
+/// `request` is a UTF-8 JSON `index::ListRequest`; the result is a JSON `index::Listing`. `cancel` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_index_list(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    out: *mut LpBuffer,
+) -> i32 {
+    let request = slice(request, request_len);
+    let cancel = cancel.as_ref();
+    guarded(out, move || {
+        let request: index::ListRequest =
+            serde_json::from_slice(request).map_err(|e| (LP_ERROR, format!("bad request: {e}")))?;
+        let never = AtomicBool::new(false);
+        let flag = cancel.map(|c| &c.flag).unwrap_or(&never);
+        match index::list(&request, flag) {
+            Ok(listing) => serde_json::to_vec(&listing).map_err(|e| (LP_ERROR, e.to_string())),
+            Err(fingerprint::ScanError::Cancelled) => Err((LP_CANCELLED, String::new())),
+            Err(e) => Err((LP_ERROR, e.to_string())),
+        }
+    })
+}
+
+/// Hashes many files at once (fully, or with the app's minimal hash), for a game folder rescan.
+///
+/// `request` is a UTF-8 JSON `index::HashRequest`; the result is a JSON `index::HashResults` with one entry per path,
+/// in order. `cancel` and `progress` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_hash_files(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    let request = slice(request, request_len);
+    let cancel = cancel.as_ref();
+    let context = progress_context as usize;
+    guarded(out, move || {
+        let request: index::HashRequest =
+            serde_json::from_slice(request).map_err(|e| (LP_ERROR, format!("bad request: {e}")))?;
+        let never = AtomicBool::new(false);
+        let flag = cancel.map(|c| &c.flag).unwrap_or(&never);
+        let report = move |p: fingerprint::Progress| {
+            if let Some(callback) = progress {
+                callback(
+                    context as *mut c_void,
+                    p.files_done,
+                    p.files_total,
+                    p.bytes_done,
+                    p.bytes_total,
+                );
+            }
+        };
+        match index::hash_files(&request, flag, &report) {
+            Ok(results) => serde_json::to_vec(&results).map_err(|e| (LP_ERROR, e.to_string())),
             Err(fingerprint::ScanError::Cancelled) => Err((LP_CANCELLED, String::new())),
             Err(e) => Err((LP_ERROR, e.to_string())),
         }
