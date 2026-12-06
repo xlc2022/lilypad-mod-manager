@@ -1,7 +1,7 @@
 # Read and write setup files with the Rust library (Rust plan step 3)
 
 - **Branch:** `claude/project-thread-td01uz` (agent tooling's name)
-- **PR:** (to be opened after #21 merges)
+- **PR:** #22
 - **Status item:** Housekeeping, Rust migration step 3
 - **Last updated:** 2026-12-06
 
