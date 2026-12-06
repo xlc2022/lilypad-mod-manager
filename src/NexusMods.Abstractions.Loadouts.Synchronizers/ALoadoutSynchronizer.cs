@@ -599,6 +599,9 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             .Select(file => file.Path)
             .ToHashSet();
 
+        foreach (var localFile in LocalGameFile.FindByGame(loadout.Db, loadout.InstallationId))
+            versionFiles.Add(localFile.Path);
+
         // Find all files in the overrides that match a path in the new files
         var toDelete = from grp in LoadoutItem.FindByLoadout(loadout.Db, loadout).OfTypeLoadoutItemGroup().OfTypeLoadoutOverridesGroup()
             from item in grp.AsLoadoutItemGroup().Children.OfTypeLoadoutItemWithTargetPath()
@@ -1390,6 +1393,49 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 SourceItemType = LoadoutSourceItemType.Game,
             };
             desiredState.Add(gameFile.Path, syncNode);
+        }
+
+        // Game files the user confirmed on a version the hash database doesn't know. Without these, a reset
+        // would delete genuine game files.
+        foreach (var localFile in LocalGameFile.FindByGame(metadata.Db, metadata))
+        {
+            GamePath path = localFile.Path;
+            if (desiredState.ContainsKey(path)) continue;
+
+            desiredState.Add(path, new SyncNode
+            {
+                Loadout = new SyncNodePart
+                {
+                    Hash = localFile.Hash,
+                    Size = localFile.Size,
+                    LastModifiedTicks = 0,
+                },
+                SourceItemType = LoadoutSourceItemType.Game,
+            });
+        }
+
+        // If the hash database doesn't know this version, files it can't match may still be genuine game files.
+        // Put back everything that was in the game folder before the app first managed it, instead of deleting it.
+        if (!_fileHashService.IsKnownVersion((installation.LocatorResult.Store, locatorIds)) &&
+            metadata.Contains(Sdk.Games.GameInstallMetadata.InitialDiskStateTransaction))
+        {
+            var initialState = ((ILoadoutSynchronizer)this).GetDiskStateForGameAsOf(metadata, TxId.From(metadata.InitialDiskStateTransaction.Id.Value));
+            foreach (var (path, part) in initialState)
+            {
+                if (path.LocationId != LocationId.Game) continue;
+                if (desiredState.ContainsKey(path)) continue;
+
+                desiredState.Add(path, new SyncNode
+                {
+                    Loadout = new SyncNodePart
+                    {
+                        Hash = part.Hash,
+                        Size = part.Size,
+                        LastModifiedTicks = 0,
+                    },
+                    SourceItemType = LoadoutSourceItemType.Game,
+                });
+            }
         }
 
         // Merge the states into a tree. Passing in the current state as the current and previous state. 

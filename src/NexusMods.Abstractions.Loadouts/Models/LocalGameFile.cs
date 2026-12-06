@@ -1,0 +1,44 @@
+using JetBrains.Annotations;
+using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.MnemonicDB.Abstractions.Attributes;
+using NexusMods.MnemonicDB.Abstractions.Models;
+using NexusMods.Sdk.Games;
+using NexusMods.Sdk.Hashes;
+
+namespace NexusMods.Abstractions.Loadouts;
+
+/// <summary>
+/// A file the user confirmed is part of the original game install.
+/// </summary>
+/// <remarks>
+/// The known-versions file hash database is no longer updated, so a store patch released after it was built
+/// has files the app cannot recognise. When the user confirms that a game folder is a fresh install, its
+/// unrecognised files are recorded here and treated like game files from the hash database: they are not
+/// External Changes, and resetting the folder to its original state keeps them.
+/// Files from the hash database win over these for the same path.
+/// </remarks>
+[PublicAPI]
+public partial class LocalGameFile : IModelDefinition
+{
+    private const string Namespace = "NexusMods.Loadouts.LocalGameFile";
+
+    /// <summary>
+    /// The path of the file, with the owning game installation as the parent.
+    /// </summary>
+    public static readonly GamePathParentAttribute Path = new(Namespace, nameof(Path));
+
+    /// <summary>
+    /// The hash of the file when the user confirmed it.
+    /// </summary>
+    public static readonly HashAttribute Hash = new(Namespace, nameof(Hash));
+
+    /// <summary>
+    /// The size of the file (in bytes).
+    /// </summary>
+    public static readonly SizeAttribute Size = new(Namespace, nameof(Size));
+
+    /// <summary>
+    /// The owning game installation.
+    /// </summary>
+    public static readonly ReferenceAttribute<Sdk.Games.GameInstallMetadata> Game = new(Namespace, nameof(Game));
+}

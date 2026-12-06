@@ -41,6 +41,13 @@ public interface IFileHashesService
     public IEnumerable<GameFileRecord> GetGameFiles(LocatorIdsWithGameStore locatorIdsWithGameStore);
 
     /// <summary>
+    /// Whether the database knows the files of this exact store version: every locator ID resolves to a known
+    /// manifest or build. When this is false, <see cref="GetGameFiles"/> returns only part of the game's files
+    /// (or none), so files on disk that aren't in it may still be genuine game files.
+    /// </summary>
+    public bool IsKnownVersion(LocatorIdsWithGameStore locatorIdsWithGameStore);
+
+    /// <summary>
     /// Tries to get a vanity version based on the locator IDs.
     /// </summary>
     public bool TryGetVanityVersion(LocatorIdsWithGameStore locatorIdsWithGameStore, out VanityVersion version);

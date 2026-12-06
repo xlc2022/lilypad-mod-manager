@@ -17,6 +17,7 @@ Last reviewed: 2026-12-06.
 | Port System.CommandLine 3.0.0, System.Reactive 7.0.0, and System.Linq.Async 7.0.1 on .NET 9; replaces Dependabot #4 | #8 |
 | Manual preview package build from `main` (unsigned Windows x64 setup, Linux x64 AppImage) and Lilypad packaging metadata; first prerelease `v0.0.1` built from it | #10 |
 | Make backend job cancellation tests deterministic (fixes a Windows CI race) | #11 |
+| Recognise game versions newer than the frozen file hash database (ask "fresh install?", never offer Clean folder on unknown versions) | #15 |
 
 ## Open, in priority order
 

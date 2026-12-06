@@ -21,6 +21,11 @@ namespace NexusMods.StandardGameLocators.TestHelpers;
 
 public class StubbedFileHasherService : IFileHashesService
 {
+    /// <summary>
+    /// Locator ID of a store version the stubbed hash database doesn't know.
+    /// </summary>
+    public static readonly LocatorId UnknownVersionLocatorId = LocatorId.From("UnknownStoreVersion");
+
     private readonly IServiceProvider _provider;
     private DatomStore _datomStore;
     private Connection _connection;
@@ -130,8 +135,11 @@ public class StubbedFileHasherService : IFileHashesService
             if (firstLocatorId == "3976631895")
                 fileIds = _versionFiles[LocatorId.From("StubbedGameState.zip")];
         }
-        
-        foreach (var fileId in fileIds!)
+
+        if (fileIds is null)
+            yield break;
+
+        foreach (var fileId in fileIds)
         {
             var file = PathHashRelation.Load(Current, fileId);
             yield return new GameFileRecord
@@ -145,6 +153,13 @@ public class StubbedFileHasherService : IFileHashesService
     }
 
     public IDb Current => _current!;
+
+    public bool IsKnownVersion(LocatorIdsWithGameStore locatorIdsWithGameStore)
+    {
+        var (_, locatorIds) = locatorIdsWithGameStore;
+        if (locatorIds.Length == 0) return false;
+        return locatorIds.All(id => _versionFiles.ContainsKey(id) || id == "3976631895");
+    }
 
     public bool TryGetVanityVersion(LocatorIdsWithGameStore locatorIdsWithGameStore, out VanityVersion version)
     {
@@ -168,6 +183,13 @@ public class StubbedFileHasherService : IFileHashesService
         {
             version = VanityVersion.From("1.0.Stubbed");
             return true;
+        }
+
+        // A store version released after the hash database was built
+        if (locatorId == UnknownVersionLocatorId)
+        {
+            version = VanityVersion.DefaultValue;
+            return false;
         }
 
         throw new NotSupportedException($"Unknown locator metadata: {locatorId}");
