@@ -68,6 +68,18 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_hash_files);
 
     /// <summary>
+    /// Finds Steam and its games. See <c>steam::FindRequest</c> and <c>steam::FindResult</c>.
+    /// </summary>
+    public static byte[] SteamFind(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_steam_find);
+
+    /// <summary>
+    /// Reads a game's Steam launch options. See <c>steam::LaunchOptionsRequest</c>.
+    /// </summary>
+    public static byte[] SteamLaunchOptions(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_steam_launch_options);
+
+    /// <summary>
     /// Writes a <c>.lpd</c> setup file. See <c>package::WriteRequest</c> and <c>package::WriteResult</c>.
     /// </summary>
     public static byte[] PackageWrite(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
