@@ -18,6 +18,12 @@ public interface IGameWidgetViewModel : IViewModelInterface
     public ReactiveCommand<Unit, Unit> AddGameCommand { get; set; }
     public ReactiveCommand<Unit, Unit> ViewGameCommand { get; set; }
     public ReactiveCommand<Unit, Unit> RemoveAllLoadoutsCommand { get; set; }
+
+    /// <summary>
+    /// Whether the game comes from a folder the user added, which <see cref="ForgetFolderCommand"/> can forget again.
+    /// </summary>
+    public bool IsAddedFolder { get; set; }
+    public ReactiveCommand<Unit, Unit> ForgetFolderCommand { get; set; }
     public IObservable<bool> IsManagedObservable { get; set; }
     public GameWidgetState State { get; set; }
 }

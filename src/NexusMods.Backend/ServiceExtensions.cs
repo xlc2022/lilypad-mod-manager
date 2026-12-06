@@ -72,8 +72,10 @@ public static class ServiceExtensions
             .AddSingleton<IGameRegistry, GameRegistry>()
             .AddGameInstallMetadataModel()
             .AddSettings<GameLocatorSettings>()
-            .AddSingleton<IGameLocator, ManuallyAddedLocator>()
-            .AddManuallyAddedGameModel();
+            .AddSingleton<GameFolderLocator>()
+            .AddSingleton<IGameLocator>(provider => provider.GetRequiredService<GameFolderLocator>())
+            .AddSingleton<IGameFolderService, GameFolderService>()
+            .AddGameFolderModel();
     }
 
     public static IServiceCollection AddOSInterop(this IServiceCollection serviceCollection, IOSInformation? os = null)

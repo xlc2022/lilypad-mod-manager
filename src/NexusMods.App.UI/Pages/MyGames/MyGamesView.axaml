@@ -80,6 +80,20 @@
 
                     </controls:EmptyState>
 
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,16,0,0">
+                        <controls:StandardButton x:Name="AddGameFromFolderButton"
+                                                 Text="Add a game from a folder"
+                                                 LeftIcon="{x:Static icons:IconValues.FolderOpen}"
+                                                 ShowIcon="Left"
+                                                 Type="Tertiary"
+                                                 Fill="Weak"
+                                                 VerticalAlignment="Center" />
+                        <TextBlock Text="For a copy of a game that isn't listed above."
+                                   Theme="{StaticResource BodyMDNormalTheme}"
+                                   Foreground="{StaticResource NeutralSubduedBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
                     <!-- </Border> -->
                 </StackPanel>
             </Border>

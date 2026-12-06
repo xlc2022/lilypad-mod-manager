@@ -10,6 +10,7 @@
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
 pub mod fingerprint;
+pub mod game_folder;
 pub mod index;
 pub mod package;
 pub mod steam;
@@ -381,6 +382,32 @@ pub unsafe extern "C" fn lp_steam_launch_options(
         progress_context,
         out,
         |r: steam::LaunchOptionsRequest, _, _| steam::launch_options(&r),
+    )
+}
+
+/// Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".
+/// `request` is a UTF-8 JSON `game_folder::InspectRequest`; the result is a JSON `game_folder::Inspection`. `cancel`
+/// and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_game_folder_inspect(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: game_folder::InspectRequest, _, _| game_folder::inspect(&r),
     )
 }
 

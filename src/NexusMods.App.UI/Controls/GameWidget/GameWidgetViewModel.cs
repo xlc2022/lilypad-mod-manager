@@ -25,6 +25,7 @@ public class GameWidgetViewModel : AViewModel<IGameWidgetViewModel>, IGameWidget
         AddGameCommand = ReactiveCommand.Create(() => { });
         ViewGameCommand = ReactiveCommand.Create(() => { });
         RemoveAllLoadoutsCommand = ReactiveCommand.Create(() => { });
+        ForgetFolderCommand = ReactiveCommand.Create(() => { });
 
         _image = this
             .WhenAnyValue(vm => vm.Installation)
@@ -113,6 +114,8 @@ public class GameWidgetViewModel : AViewModel<IGameWidgetViewModel>, IGameWidget
             return IconValues.EA;
         else if (store == GameStore.XboxGamePass)
             return IconValues.Xbox;
+        else if (store == GameStore.ManuallyAdded)
+            return IconValues.Folder;
 
         return IconValues.Help;
     }
@@ -132,6 +135,10 @@ public class GameWidgetViewModel : AViewModel<IGameWidgetViewModel>, IGameWidget
     [Reactive] public ReactiveCommand<Unit, Unit> ViewGameCommand { get; set; }
 
     [Reactive] public ReactiveCommand<Unit, Unit> RemoveAllLoadoutsCommand { get; set; }
+
+    [Reactive] public bool IsAddedFolder { get; set; }
+
+    [Reactive] public ReactiveCommand<Unit, Unit> ForgetFolderCommand { get; set; }
     
     public IObservable<bool> IsManagedObservable { get; set; } = Observable.Return(false);
 

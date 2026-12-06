@@ -137,6 +137,9 @@ public class StubbedFileHasherService : IFileHashesService
     {
         var (_, locatorIds) = locatorIdsWithGameStore;
 
+        // A folder the user added that names no store has no ids, and no list of original files
+        if (locatorIds.Length == 0) yield break;
+
         var firstLocatorId = locatorIds.First();
         if (!_versionFiles.TryGetValue(firstLocatorId, out var fileIds))
         {
@@ -172,6 +175,12 @@ public class StubbedFileHasherService : IFileHashesService
     public bool TryGetVanityVersion(LocatorIdsWithGameStore locatorIdsWithGameStore, out VanityVersion version)
     {
         var (_, locatorIds) = locatorIdsWithGameStore;
+
+        if (locatorIds.Length == 0)
+        {
+            version = VanityVersion.DefaultValue;
+            return false;
+        }
 
         var locatorId = locatorIds.First();
         if (locatorId == "StubbedGameState.zip")

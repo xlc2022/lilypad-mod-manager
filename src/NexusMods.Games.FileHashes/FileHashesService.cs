@@ -428,6 +428,11 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
                 }
             }
         }
+        else if (gameStore == GameStore.ManuallyAdded)
+        {
+            // A folder the user added that names no store: there is no list of its original files.
+            yield break;
+        }
         else
         {
             throw new NotSupportedException("No way to get game files for: " + gameStore);
@@ -639,6 +644,9 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
         {
             return versionDefinition.EpicGameStoreBuilds.Select(build => LocatorId.From(build.ManifestHash.Value)).ToArray();
         }
+
+        // A folder the user added that names no store has no version ids
+        if (gameStore == GameStore.ManuallyAdded) return [];
 
         throw new NotSupportedException("No way to get common IDs for: " + gameStore);
     }
