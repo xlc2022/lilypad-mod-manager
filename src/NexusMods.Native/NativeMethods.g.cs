@@ -78,6 +78,29 @@ namespace NexusMods.Native
         internal static extern int lp_fingerprint_scan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Lists every file under the requested folders with its size and modification time, for a game folder rescan.
+        ///
+        ///  `request` is a UTF-8 JSON `index::ListRequest`; the result is a JSON `index::Listing`. `cancel` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_index_list", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_index_list(byte* request, nuint request_len, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
+        ///  Hashes many files at once (fully, or with the app's minimal hash), for a game folder rescan.
+        ///
+        ///  `request` is a UTF-8 JSON `index::HashRequest`; the result is a JSON `index::HashResults` with one entry per path,
+        ///  in order. `cancel` and `progress` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_hash_files", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_hash_files(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Compares two manifests (UTF-8 JSON) and writes the differences (JSON, see `fingerprint::Comparison`) to `out`.
         ///
         ///  # Safety

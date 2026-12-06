@@ -24,7 +24,7 @@ const FINGERPRINT_DOMAIN: &[u8] = b"lilypad-fingerprint-v1\0";
 /// .NET `DateTime` ticks (100 ns since 0001-01-01) at the Unix epoch.
 const DOTNET_TICKS_AT_UNIX_EPOCH: i64 = 621_355_968_000_000_000;
 
-const READ_BUFFER_SIZE: usize = 1 << 20;
+pub(crate) const READ_BUFFER_SIZE: usize = 1 << 20;
 
 /// What to scan.
 #[derive(Debug, Deserialize)]
@@ -164,7 +164,7 @@ fn parse_hex(hash: &str) -> Option<u64> {
     u64::from_str_radix(hash, 16).ok()
 }
 
-fn to_dotnet_ticks(time: SystemTime) -> i64 {
+pub(crate) fn to_dotnet_ticks(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(after) => {
             DOTNET_TICKS_AT_UNIX_EPOCH
@@ -204,7 +204,7 @@ struct Candidate {
     modified: Option<i64>,
 }
 
-fn relative_path(root: &Path, full: &Path) -> Result<String, String> {
+pub(crate) fn relative_path(root: &Path, full: &Path) -> Result<String, String> {
     let rel = full
         .strip_prefix(root)
         .map_err(|_| "outside its root".to_string())?;
@@ -222,7 +222,11 @@ fn relative_path(root: &Path, full: &Path) -> Result<String, String> {
     Ok(out)
 }
 
-fn hash_file(path: &Path, cancel: &AtomicBool, bytes_done: &AtomicU64) -> Result<u64, String> {
+pub(crate) fn hash_file(
+    path: &Path,
+    cancel: &AtomicBool,
+    bytes_done: &AtomicU64,
+) -> Result<u64, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let mut hasher = Xxh3::new();
     let mut buffer = vec![0u8; READ_BUFFER_SIZE];

@@ -3,6 +3,7 @@
         <ProjectReference Include="..\NexusMods.Abstractions.Games.FileHashes\NexusMods.Abstractions.Games.FileHashes.csproj" />
         <ProjectReference Include="..\NexusMods.Abstractions.Games\NexusMods.Abstractions.Games.csproj" />
         <ProjectReference Include="..\NexusMods.Abstractions.Loadouts.Synchronizers\NexusMods.Abstractions.Loadouts.Synchronizers.csproj" />
+        <ProjectReference Include="..\NexusMods.Native\NexusMods.Native.csproj" />
         <ProjectReference Include="..\NexusMods.Sdk\NexusMods.Sdk.csproj" />
         <ProjectReference Include="..\NexusMods.UI.Sdk\NexusMods.UI.Sdk.csproj" />
     </ItemGroup>
@@ -25,6 +26,7 @@
     <ItemGroup>
         <InternalsVisibleTo Include="NexusMods.Backend.Tests"/>
         <InternalsVisibleTo Include="NexusMods.CrossPlatform.Tests"/>
+        <InternalsVisibleTo Include="NexusMods.DataModel.Synchronizer.Tests"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -48,6 +48,38 @@ public static unsafe class LilypadCore
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     /// <exception cref="NativeCallException">The scan failed.</exception>
     public static byte[] FingerprintScan(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
+        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_fingerprint_scan);
+
+    /// <summary>
+    /// Lists every file in some folders with size and modification time, as JSON. See <c>index::ListRequest</c> and
+    /// <c>index::Listing</c> in the Rust code.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    /// <exception cref="NativeCallException">The listing failed.</exception>
+    public static byte[] IndexList(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &IndexListAdapter);
+
+    /// <summary>
+    /// Hashes many files at once, as JSON. See <c>index::HashRequest</c> and <c>index::HashResults</c> in the Rust code.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    /// <exception cref="NativeCallException">The request was invalid.</exception>
+    public static byte[] HashFiles(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
+        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_hash_files);
+
+    private static int IndexListAdapter(
+        byte* request, nuint requestLen, LpCancel* cancel,
+        delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
+        => NativeMethods.lp_index_list(request, requestLen, cancel, output);
+
+    /// <summary>
+    /// Calls a native function that takes a JSON request, a cancel token and a progress callback, and returns JSON.
+    /// </summary>
+    private static byte[] Invoke(
+        ReadOnlySpan<byte> requestJson,
+        Action<NativeProgress>? progress,
+        CancellationToken cancellationToken,
+        delegate*<byte*, nuint, LpCancel*, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void>, void*, LpBuffer*, int> function)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -61,7 +93,7 @@ public static unsafe class LilypadCore
             {
                 fixed (byte* request = requestJson)
                 {
-                    code = NativeMethods.lp_fingerprint_scan(
+                    code = function(
                         request,
                         (nuint)requestJson.Length,
                         cancel,

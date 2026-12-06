@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <ItemGroup>
       <ProjectReference Include="..\..\src\NexusMods.Native\NexusMods.Native.csproj" />
+      <ProjectReference Include="..\..\src\NexusMods.Sdk\NexusMods.Sdk.csproj" />
     </ItemGroup>
 
     <ItemGroup>
