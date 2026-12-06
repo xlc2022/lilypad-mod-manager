@@ -81,10 +81,12 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `LILYPAD_MANAGED_STEAM=1`. Steam's text `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`;
   reuse it rather than writing another parser.
 - The file store (`NxFileStore`) lists and reads its Nx archives through the Rust library
-  (`native/lilypad_core/src/nx.rs`), which checks every file against its stored hash. Writing archives,
-  `GetFileStream` and garbage-collection repacking still use `NexusMods.Archives.Nx`, which is also the fallback
+  (`native/lilypad_core/src/nx.rs`), which checks every file against its stored hash. New archives are written by
+  `native/lilypad_core/src/nx_write.rs` (checks every input against its hash first). `GetFileStream` and
+  garbage-collection repacking still use `NexusMods.Archives.Nx`, which is also the fallback
   (native library missing, non-real file system, or `LILYPAD_MANAGED_FILESTORE=1`). Archives already on users'
-  machines must keep reading: never change the Nx reader without the parity tests in `NxFileStoreNativeTests`.
+  machines must keep reading, and the .NET library must read what Rust writes: never change either side without
+  the parity tests in `NxFileStoreNativeTests`.
 - Decide "is this the real disk?" with `NexusMods.Native.FileSystems.RealDisk.Is(fs)`, never
   `ReferenceEquals(fs, FileSystem.Shared)`: the app's `IFileSystem` comes from `AddFileSystem()`, a different instance,
   so a reference check quietly turns every native path off in the real app while tests still pass.
