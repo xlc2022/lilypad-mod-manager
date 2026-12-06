@@ -82,13 +82,13 @@ jobs:
       artifactUrl: ${{ steps.upload.outputs.artifact-url }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.Target || github.sha }}
           submodules: "recursive"
           
       - name: Setup .NET 9.x
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         id: stepid
         with:
           dotnet-version: '9.x'
@@ -154,7 +154,7 @@ jobs:
 
       - name: Upload
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.setOutputs.outputs.artifactName }}
           path: ${{ steps.transformInputs.outputs.projectDir }}/Deploy/OUT/*.zip
@@ -169,7 +169,7 @@ jobs:
       artifactUrl: ${{ steps.upload.outputs.artifact-url }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.Target || github.sha }}
           submodules: "recursive"
@@ -186,7 +186,7 @@ jobs:
           echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
           
       - name: Setup .NET 9.x
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         id: stepid
         with:
           dotnet-version: '9.x'
@@ -258,7 +258,7 @@ jobs:
 
       - name: Upload
         id: upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.setOutputs.outputs.artifactName }}
           path: ${{ steps.transformInputs.outputs.projectDir }}/Deploy/OUT/*.exe
