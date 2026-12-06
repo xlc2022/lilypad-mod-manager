@@ -40,8 +40,20 @@
             <Panel Grid.Row="1" >
 
                 <!-- DetectedGame -->
-                <StackPanel x:Name="DetectedGameStackPanel"
-                            IsVisible="False">
+                <DockPanel x:Name="DetectedGameStackPanel"
+                           IsVisible="False">
+
+                    <!-- only for a game added from a folder -->
+                    <controls:StandardButton x:Name="ForgetFolderButton"
+                                             DockPanel.Dock="Right"
+                                             Margin="6 0 0 0"
+                                             IsVisible="False"
+                                             LeftIcon="{x:Static icons:IconValues.Close}"
+                                             ShowLabel="False"
+                                             ShowIcon="Left"
+                                             Type="Tertiary"
+                                             Fill="Weak"
+                                             ToolTip.Tip="Forget this folder. Nothing on disk is changed." />
 
                     <controls:StandardButton x:Name="AddGameButton"
                                              HorizontalAlignment="Stretch"
@@ -50,7 +62,7 @@
                                              ShowIcon="Left"
                                              Type="Primary"
                                              Fill="Strong" />
-                </StackPanel>
+                </DockPanel>
 
                 <!-- AddingGame -->
                 <StackPanel x:Name="AddingGameStackPanel"

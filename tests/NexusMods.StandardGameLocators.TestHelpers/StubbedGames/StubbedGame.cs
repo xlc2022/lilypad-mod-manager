@@ -77,16 +77,14 @@ public class StubbedGame : IGame, IGameData<StubbedGame>
     {
         var tmpFileManager = provider.GetRequiredService<TemporaryFileManager>();
         var game = provider.GetRequiredService<StubbedGame>();
-        var version = Interlocked.Increment(ref NextId);
         var path = tmpFileManager.CreateFolder();
 
         {
             using var tx = provider.GetRequiredService<IConnection>().BeginTransaction();
-            _ = new ManuallyAddedGame.New(tx)
+            _ = new GameFolder.New(tx)
             {
                 Path = path.ToString(),
-                Version = Version.Parse($"1.{version}.0.0").ToString(),
-                GameId = NexusModsGameId.Value,
+                Game = GameId,
             };
             await tx.Commit();
         }
@@ -94,6 +92,7 @@ public class StubbedGame : IGame, IGameData<StubbedGame>
         await AddTestFiles(path, provider);
 
         var gameRegistry = provider.GetRequiredService<IGameRegistry>();
+        gameRegistry.ClearCache();
         var install = gameRegistry.LocateGameInstallations().First(g => g.Game is StubbedGame && g.LocatorResult.Path == path);
 
         return install;

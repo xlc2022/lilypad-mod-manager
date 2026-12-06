@@ -179,7 +179,7 @@ internal class SteamLocator : IGameLocator
         }
     }
 
-    private class NativeLinuxCompatibilityDataProvider : ILinuxCompatabilityDataProvider
+    internal class NativeLinuxCompatibilityDataProvider : ILinuxCompatabilityDataProvider
     {
         private readonly ILogger _logger;
         private readonly string _steamPath;

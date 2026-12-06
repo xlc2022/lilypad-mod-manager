@@ -20,6 +20,7 @@ Last reviewed: 2026-12-06.
 | Recognise game versions newer than the frozen file hash database (ask "fresh install?", never offer Clean folder on unknown versions) | #15 |
 | Check game files with Steam (QR sign-in) when adding a game and after Steam patches | #17 |
 | Rust core library (`native/`, steps 0 and 1 of the Rust plan) and the same-setup fingerprint: stored in exports, "check setup" button on loadout cards, CLI `loadout fingerprint / compare-export` | #18 |
+| Add a game from a folder (My Games button, CLI `game add-folder / check-folder / folders / forget-folder`); replaces upstream's unused "manually added game" hack | #25 |
 
 ## Open, in priority order
 

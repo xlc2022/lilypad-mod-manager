@@ -15,6 +15,11 @@ public interface IAvaloniaInterop
     Task<AbsolutePath[]> OpenFilePickerAsync(FilePickerOpenOptions filePickerOpenOptions);
 
     /// <summary>
+    /// Asks for a folder. Returns null if the user cancelled.
+    /// </summary>
+    Task<AbsolutePath?> OpenFolderPickerAsync(FolderPickerOpenOptions folderPickerOpenOptions);
+
+    /// <summary>
     /// Asks where to save a file. Returns null if the user cancelled.
     /// </summary>
     Task<AbsolutePath?> SaveFilePickerAsync(FilePickerSaveOptions filePickerSaveOptions);
@@ -76,6 +81,16 @@ internal class AvaloniaInterop : IAvaloniaInterop
         {
             return [];
         }
+    }
+
+    public async Task<AbsolutePath?> OpenFolderPickerAsync(FolderPickerOpenOptions folderPickerOpenOptions)
+    {
+        var storageProvider = _storageProvider;
+        if (storageProvider is null) throw new InvalidOperationException("No storage provider registered!");
+
+        var folders = await storageProvider.OpenFolderPickerAsync(folderPickerOpenOptions);
+        var path = folders.Select(folder => folder.TryGetLocalPath()).FirstOrDefault(path => path is not null);
+        return path is null ? null : FileSystem.Shared.FromUnsanitizedFullPath(path);
     }
 
     public async Task<AbsolutePath?> SaveFilePickerAsync(FilePickerSaveOptions filePickerSaveOptions)

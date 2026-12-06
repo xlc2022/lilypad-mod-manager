@@ -61,6 +61,12 @@ public partial class GameWidget : ReactiveUserControl<IGameWidgetViewModel>
                 this.BindCommand(ViewModel, vm => vm.RemoveAllLoadoutsCommand, v => v.RemoveGameButton)
                     .DisposeWith(d);
 
+                this.BindCommand(ViewModel, vm => vm.ForgetFolderCommand, v => v.ForgetFolderButton)
+                    .DisposeWith(d);
+
+                this.OneWayBind(ViewModel, vm => vm.IsAddedFolder, v => v.ForgetFolderButton.IsVisible)
+                    .DisposeWith(d);
+
                 this.BindCommand(ViewModel, vm => vm.ViewGameCommand, v => v.ViewGameButton)
                     .DisposeWith(d);
             }

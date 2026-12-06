@@ -88,6 +88,13 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - Decide "is this the real disk?" with `NexusMods.Native.FileSystems.RealDisk.Is(fs)`, never
   `ReferenceEquals(fs, FileSystem.Shared)`: the app's `IFileSystem` comes from `AddFileSystem()`, a different instance,
   so a reference check quietly turns every native path off in the real app while tests still pass.
+- A game the locators don't find can be added from a folder (My Games page, or CLI `game add-folder`,
+  `game check-folder`, `game folders`, `game forget-folder`). `IGameFolderService` / `GameFolderLocator` in
+  `NexusMods.Backend` keep only the game id and path (`GameFolder` model); the store, depot manifest ids and Proton
+  prefix are read from the folder on every start by `native/lilypad_core/src/game_folder.rs`. A folder that names
+  no store gets the store `GameStore.ManuallyAdded`, which has no version ids and no original file list. The app
+  keeps one installation per game and store, so an added folder is hidden when a store locator finds the same
+  copy.
 - `.lpd` setup files are read and written only by the Rust library (`native/lilypad_core/src/package.rs`,
   wrapped by `NexusMods.Native.Packaging.NativePackage`); there is no .NET fallback. The C# side (`Portability/`)
   builds the manifest and decides which files go in. Changing what is stored means bumping

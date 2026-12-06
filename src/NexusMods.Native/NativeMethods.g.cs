@@ -162,6 +162,17 @@ namespace NexusMods.Native
         internal static extern int lp_steam_launch_options(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".
+        ///  `request` is a UTF-8 JSON `game_folder::InspectRequest`; the result is a JSON `game_folder::Inspection`. `cancel`
+        ///  and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_game_folder_inspect", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_game_folder_inspect(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
         ///  result is a JSON `nx::IndexResult`. `progress` is ignored.
         ///

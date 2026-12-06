@@ -3,8 +3,8 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0xA72F878411D9C300
-   - Total attributes: 237
+   - Fingerprint: 0x2ADA9709EB83DDA3
+   - Total attributes: 236
    - Total namespaces: 76
    
 ## Attributes
@@ -68,6 +68,8 @@ models in the app, then validate the tests to update this file.
 | NexusMods.GC.BackedUpFile/GameInstall                                              | Reference               | False   | False | False     | 
 | NexusMods.GC.BackedUpFile/Hash                                                     | UInt64                  | False   | False | False     | 
 | NexusMods.Games.FOMOD.EmptyDirectory/EmptyDirectory                                | UInt8                   | False   | False | False     | 
+| NexusMods.Games.GameFolder/Game                                                    | UInt64                  | True    | False | False     | 
+| NexusMods.Games.GameFolder/Path                                                    | Utf8                    | True    | False | False     | 
 | NexusMods.Games.RedEngine.Cyberpunk2077.RedModInfoFile/Name                        | Utf8                    | False   | False | False     | 
 | NexusMods.Games.RedEngine.Cyberpunk2077.RedModInfoFile/Version                     | Utf8                    | False   | False | False     | 
 | NexusMods.Games.RedEngine.Cyberpunk2077.RedModSortOrder/Marker                     | Null                    | False   | False | False     | 
@@ -230,9 +232,6 @@ models in the app, then validate the tests to update this file.
 | NexusMods.Resources.PersistedResource/Data                                         | Blob                    | False   | False | False     | 
 | NexusMods.Resources.PersistedResource/ExpiresAt                                    | Int64                   | False   | False | False     | 
 | NexusMods.Resources.PersistedResource/ResourceIdentifierHash                       | UInt64                  | False   | False | False     | 
-| NexusMods.StandardGameLocators.ManuallyAddedGame/GameId                            | UInt32                  | True    | False | False     | 
-| NexusMods.StandardGameLocators.ManuallyAddedGame/Path                              | Utf8                    | True    | False | False     | 
-| NexusMods.StandardGameLocators.ManuallyAddedGame/Version                           | Utf8                    | False   | False | False     | 
 | NexusMods.StardewValley.SMAPILoadoutItem/ModDatabase                               | Reference               | False   | False | False     | 
 | NexusMods.StardewValley.SMAPILoadoutItem/Version                                   | Utf8                    | False   | False | False     | 
 | NexusMods.StardewValley.SMAPIManifestLoadoutFile/ManifestFile                      | Null                    | True    | False | False     | 
