@@ -96,6 +96,29 @@ public static class NativeNx
         return result;
     }
 
+    /// <summary>
+    /// Writes an archive to <paramref name="output"/> holding <paramref name="files"/>, with the .NET packer's
+    /// default settings. Every file is checked against its hash; on failure nothing is left behind.
+    /// </summary>
+    /// <param name="output">The archive to create.</param>
+    /// <param name="files">Each file's hash, where to read it, and the name to store.</param>
+    /// <param name="progress">Progress, called from worker threads.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <exception cref="NativeCallException">A file couldn't be read, doesn't match its hash, or the archive couldn't be written.</exception>
+    public static void Write(
+        string output,
+        IEnumerable<(ulong Hash, string Source, string Name)> files,
+        Action<NativeProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new WriteRequest(output, files.Select(f => new WriteFile(f.Hash.ToString("x16"), f.Source, f.Name)).ToArray());
+        LilypadCore.NxWrite(JsonSerializer.SerializeToUtf8Bytes(request, SetupFingerprint.JsonOptions), progress, cancellationToken);
+    }
+
+    private record WriteFile(string Hash, string Source, string Name);
+
+    private record WriteRequest(string Output, IReadOnlyList<WriteFile> Files);
+
     private record IndexRequest(IReadOnlyList<string> Archives);
 
     private record NativeEntry(ulong Hash, ulong DecompressedSize, uint DecompressedBlockOffset, uint FilePathIndex, uint FirstBlockIndex);

@@ -203,6 +203,16 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_nx_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_nx_read(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> _progress, void* _progress_context, LpBuffer* @out);
 
+        /// <summary>
+        ///  Writes an Nx archive (for the file store). `request` is a UTF-8 JSON `nx_write::WriteRequest`; the result is a
+        ///  JSON `nx_write::WriteResult`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_nx_write", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_nx_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
 
     }
 
