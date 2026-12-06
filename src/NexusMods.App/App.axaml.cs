@@ -57,6 +57,10 @@ public class App : Application
             var reactiveWindow = _provider.GetRequiredService<MainWindow>();
             reactiveWindow.ViewModel = _provider.GetRequiredService<MainWindowViewModel>();
             desktop.MainWindow = reactiveWindow;
+
+            // Lilypad: close Avalonia's DBus connection while the UI dispatcher still runs.
+            // See DBusShutdownWorkaround for the crash this prevents.
+            desktop.Exit += (_, _) => DBusShutdownWorkaround.CloseAvaloniaDBusConnection(logger);
         }
 
         base.OnFrameworkInitializationCompleted();
