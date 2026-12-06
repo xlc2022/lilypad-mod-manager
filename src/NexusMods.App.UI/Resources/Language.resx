@@ -1369,10 +1369,46 @@ Keep the downloaded files in your library in case you want to retry the installa
         <value>Setup imported</value>
     </data>
     <data name="LoadoutImport_DoneDescription" xml:space="preserve">
-        <value>Imported as loadout “{0}”. Apply it to build the game folder.</value>
+        <value>Imported as loadout “{0}”. Apply it to build the game folder, then use the check button on its card to confirm it matches the machine it came from.</value>
     </data>
     <data name="LoadoutImport_FailedTitle" xml:space="preserve">
         <value>Import failed</value>
+    </data>
+    <data name="LoadoutCard_CompareSetupToolTip" xml:space="preserve">
+        <value>Check that this game folder matches a setup file</value>
+    </data>
+    <data name="LoadoutExport_FingerprintNote" xml:space="preserve">
+        <value> The file also records this game folder's setup fingerprint, so other machines can check that they run the same files.</value>
+    </data>
+    <data name="LoadoutCompare_PickerTitle" xml:space="preserve">
+        <value>Compare with setup file</value>
+    </data>
+    <data name="LoadoutCompare_SameTitle" xml:space="preserve">
+        <value>Same setup</value>
+    </data>
+    <data name="LoadoutCompare_SameDescription" xml:space="preserve">
+        <value>This game folder has exactly the same files as the machine that exported {0}.</value>
+    </data>
+    <data name="LoadoutCompare_DifferentTitle" xml:space="preserve">
+        <value>Setup differs</value>
+    </data>
+    <data name="LoadoutCompare_DifferentDescription" xml:space="preserve">
+        <value>This game folder differs from the machine that exported {0}: {1} files missing, {2} extra, {3} changed. You can still play; the differences are listed below.</value>
+    </data>
+    <data name="LoadoutCompare_NoFingerprintTitle" xml:space="preserve">
+        <value>No fingerprint in this file</value>
+    </data>
+    <data name="LoadoutCompare_NoFingerprintDescription" xml:space="preserve">
+        <value>{0} has no setup fingerprint. Export it again from a machine where this loadout is applied.</value>
+    </data>
+    <data name="LoadoutCompare_NotAppliedTitle" xml:space="preserve">
+        <value>Apply this loadout first</value>
+    </data>
+    <data name="LoadoutCompare_NotAppliedDescription" xml:space="preserve">
+        <value>The game folder shows another loadout right now. Apply “{0}”, then check again.</value>
+    </data>
+    <data name="LoadoutCompare_FailedTitle" xml:space="preserve">
+        <value>Check failed</value>
     </data>
 
 </root>

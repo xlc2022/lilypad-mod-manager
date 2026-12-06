@@ -12,6 +12,8 @@ namespace NexusMods.Collections.Portability;
 /// and where each mod came from.</item>
 /// <item><c>blobs/&lt;hash&gt;</c>: the contents of every file that can't be downloaded again,
 /// such as your own edits, generated files and mods that weren't downloaded from Nexus Mods.</item>
+/// <item><c>fingerprint.json</c> (optional): the same-setup fingerprint of the exporting machine's game folder,
+/// so another machine can check that it runs the same files. See <see cref="SetupFingerprintService"/>.</item>
 /// </list>
 /// Mods downloaded from Nexus Mods are not stored in the package. They are downloaded again on import.
 /// </summary>
@@ -30,6 +32,7 @@ public static class LoadoutPackage
 
     internal const string ManifestEntryName = "manifest.json";
     internal const string BlobFolder = "blobs/";
+    internal const string FingerprintEntryName = "fingerprint.json";
 
     internal static string BlobEntryName(ulong hash) => $"{BlobFolder}{hash:x16}";
 
@@ -70,6 +73,12 @@ public record LoadoutPackageManifest
 
     /// <summary>Game version on the exporting machine, if known.</summary>
     public string? GameVersion { get; init; }
+
+    /// <summary>
+    /// Same-setup fingerprint of the exporting machine's game folder (16 hex digits), if it was computed.
+    /// The full file list is in <c>fingerprint.json</c>. Older packages don't have it.
+    /// </summary>
+    public string? Fingerprint { get; init; }
 
     /// <summary>Store build ids of the game on the exporting machine (e.g. Steam depot manifest ids).</summary>
     public required string[] LocatorIds { get; init; }

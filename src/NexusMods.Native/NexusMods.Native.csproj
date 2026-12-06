@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <Import Project="$([MSBuild]::GetPathOfFileAbove('NuGet.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+    <!--
+        .NET side of the Rust library in /native (see docs/agents/rust-migration.md).
+        Building this project runs `cargo build` and copies the library next to the app, so `dotnet build`,
+        `dotnet test` and `dotnet publish` need a Rust toolchain on the PATH (rustup reads native/rust-toolchain.toml).
+        Set LilypadSkipNativeBuild=true to use a library that is already in native/target/release.
+    -->
+    <PropertyGroup>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <LilypadNativeDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../native/'))</LilypadNativeDir>
+        <LilypadNativeFileName Condition="$([MSBuild]::IsOSPlatform('Windows'))">lilypad_core.dll</LilypadNativeFileName>
+        <LilypadNativeFileName Condition="$([MSBuild]::IsOSPlatform('OSX'))">liblilypad_core.dylib</LilypadNativeFileName>
+        <LilypadNativeFileName Condition="'$(LilypadNativeFileName)' == ''">liblilypad_core.so</LilypadNativeFileName>
+        <LilypadNativeFile>$(LilypadNativeDir)target/release/$(LilypadNativeFileName)</LilypadNativeFile>
+    </PropertyGroup>
+
+    <Target Name="LilypadBuildNative" BeforeTargets="BeforeBuild" Condition="'$(LilypadSkipNativeBuild)' != 'true'">
+        <Exec Command="cargo build --release --locked -p lilypad_core" WorkingDirectory="$(LilypadNativeDir)" />
+    </Target>
+
+    <ItemGroup>
+        <None Include="$(LilypadNativeFile)" Link="$(LilypadNativeFileName)" Visible="false"
+              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="NexusMods.Native.Tests" />
+    </ItemGroup>
+</Project>

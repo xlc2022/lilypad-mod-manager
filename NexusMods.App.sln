@@ -246,6 +246,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexusMods.Backend.Tests", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexusMods.StandardGameLocators.TestHelpers", "tests\NexusMods.StandardGameLocators.TestHelpers\NexusMods.StandardGameLocators.TestHelpers.csproj", "{148215FF-2949-426F-AE4C-57A80A8E5AFF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexusMods.Native", "src\NexusMods.Native\NexusMods.Native.csproj", "{B08425DF-C989-4980-8589-24629EF17969}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NexusMods.Native.Tests", "tests\NexusMods.Native.Tests\NexusMods.Native.Tests.csproj", "{195DD69F-25AC-4D7B-9594-39A1BED116AF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -636,6 +640,14 @@ Global
 		{148215FF-2949-426F-AE4C-57A80A8E5AFF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{148215FF-2949-426F-AE4C-57A80A8E5AFF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{148215FF-2949-426F-AE4C-57A80A8E5AFF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B08425DF-C989-4980-8589-24629EF17969}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B08425DF-C989-4980-8589-24629EF17969}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B08425DF-C989-4980-8589-24629EF17969}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B08425DF-C989-4980-8589-24629EF17969}.Release|Any CPU.Build.0 = Release|Any CPU
+		{195DD69F-25AC-4D7B-9594-39A1BED116AF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{195DD69F-25AC-4D7B-9594-39A1BED116AF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{195DD69F-25AC-4D7B-9594-39A1BED116AF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{195DD69F-25AC-4D7B-9594-39A1BED116AF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -749,6 +761,8 @@ Global
 		{8E8D0E1E-598D-459C-8624-DA1F8F4127D3} = {05B06AC1-7F2B-492F-983E-5BC63CDBF20D}
 		{9BA054EF-E912-49AB-8889-AE807713BD74} = {52AF9D62-7D5B-4AD0-BA12-86F2AA67428B}
 		{148215FF-2949-426F-AE4C-57A80A8E5AFF} = {52AF9D62-7D5B-4AD0-BA12-86F2AA67428B}
+		{B08425DF-C989-4980-8589-24629EF17969} = {E7BAE287-D505-4D6D-A090-665A64309B2D}
+		{195DD69F-25AC-4D7B-9594-39A1BED116AF} = {52AF9D62-7D5B-4AD0-BA12-86F2AA67428B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {9F9F8352-34DD-42C0-8564-EE9AF34A3501}

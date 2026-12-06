@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["lilypad_core"]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-only"
+rust-version = "1.85"
+
+[profile.release]
+# Keep panics as unwinds so the FFI layer can catch them and return an error to .NET.
+panic = "unwind"
+lto = "thin"
+codegen-units = 4
+strip = "symbols"

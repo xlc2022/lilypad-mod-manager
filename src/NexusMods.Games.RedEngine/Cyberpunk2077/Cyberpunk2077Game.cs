@@ -18,8 +18,27 @@ using NexusMods.Sdk.IO;
 namespace NexusMods.Games.RedEngine.Cyberpunk2077;
 
 [UsedImplicitly]
-public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>
+public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetupFingerprintExcludes
 {
+    /// <summary>
+    /// Files the game, REDmod, redscript and Cyber Engine Tweaks write on each machine. They differ between machines
+    /// that run the same mods, so the same-setup fingerprint leaves them out.
+    /// </summary>
+    public IReadOnlyList<string> SetupFingerprintExcludes { get; } =
+    [
+        "Game/**/*.log",
+        "Game/**/*.dmp",
+        "Game/r6/logs/**",
+        "Game/red4ext/logs/**",
+        // REDmod deploy output and the compiled redscript bundle (rebuilt on each machine)
+        "Game/r6/cache/modded/**",
+        "Game/r6/cache/final.redscripts*",
+        // Cyber Engine Tweaks' per-machine state
+        "Game/bin/x64/plugins/cyber_engine_tweaks/*.json",
+        "Game/bin/x64/plugins/cyber_engine_tweaks/*.ini",
+        "Game/bin/x64/plugins/cyber_engine_tweaks/*.sqlite3",
+    ];
+
     public static GameId GameId { get; } = GameId.From("RedEngine.Cyberpunk2077");
     public static string DisplayName => "Cyberpunk 2077";
     public static Optional<Sdk.NexusModsApi.NexusModsGameId> NexusModsGameId => Sdk.NexusModsApi.NexusModsGameId.From(3333);

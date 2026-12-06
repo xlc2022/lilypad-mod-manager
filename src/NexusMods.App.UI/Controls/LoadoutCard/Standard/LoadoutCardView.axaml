@@ -33,6 +33,13 @@
                                                  ToolTip.Tip="{x:Static resources:Language.LoadoutCard_DeleteLoadoutToolTip}"
                                                  DockPanel.Dock="Right"/>
 
+                        <controls:StandardButton x:Name="CompareSetupButton"
+                                                 ShowLabel="False"
+                                                 ShowIcon="Left"
+                                                 LeftIcon="{x:Static icons:IconValues.CheckCircleOutline}"
+                                                 ToolTip.Tip="{x:Static resources:Language.LoadoutCard_CompareSetupToolTip}"
+                                                 DockPanel.Dock="Right"/>
+
                         <controls:StandardButton x:Name="ExportButton"
                                                  ShowLabel="False"
                                                  ShowIcon="Left"

@@ -111,6 +111,12 @@ public partial class LoadoutCardView : ReactiveUserControl<ILoadoutCardViewModel
                         view => view.ExportButton)
                     .DisposeWith(d);
 
+                // Compare with setup file command
+                this.BindCommand(ViewModel,
+                        vm => vm.CompareSetupCommand,
+                        view => view.CompareSetupButton)
+                    .DisposeWith(d);
+
                 // Delete loadout command
                 this.BindCommand(ViewModel,
                         vm => vm.DeleteLoadoutCommand,

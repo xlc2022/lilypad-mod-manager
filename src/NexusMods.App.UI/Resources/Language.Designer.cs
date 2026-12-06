@@ -3928,5 +3928,113 @@ namespace NexusMods.App.UI.Resources {
                 return ResourceManager.GetString("LoadoutImport_FailedTitle", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Check that this game folder matches a setup file.
+        /// </summary>
+        public static string LoadoutCard_CompareSetupToolTip {
+            get {
+                return ResourceManager.GetString("LoadoutCard_CompareSetupToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to  The file also records this game folder's setup fingerprint, so other machines can check that they.
+        /// </summary>
+        public static string LoadoutExport_FingerprintNote {
+            get {
+                return ResourceManager.GetString("LoadoutExport_FingerprintNote", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Compare with setup file.
+        /// </summary>
+        public static string LoadoutCompare_PickerTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_PickerTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Same setup.
+        /// </summary>
+        public static string LoadoutCompare_SameTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_SameTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This game folder has exactly the same files as the machine that exported {0}..
+        /// </summary>
+        public static string LoadoutCompare_SameDescription {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_SameDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Setup differs.
+        /// </summary>
+        public static string LoadoutCompare_DifferentTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_DifferentTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This game folder differs from the machine that exported {0}: {1} files missing, {2} extra, {3}.
+        /// </summary>
+        public static string LoadoutCompare_DifferentDescription {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_DifferentDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No fingerprint in this file.
+        /// </summary>
+        public static string LoadoutCompare_NoFingerprintTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_NoFingerprintTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no setup fingerprint. Export it again from a machine where this loadout is applied..
+        /// </summary>
+        public static string LoadoutCompare_NoFingerprintDescription {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_NoFingerprintDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Apply this loadout first.
+        /// </summary>
+        public static string LoadoutCompare_NotAppliedTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_NotAppliedTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The game folder shows another loadout right now. Apply “{0}”, then check again..
+        /// </summary>
+        public static string LoadoutCompare_NotAppliedDescription {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_NotAppliedDescription", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Check failed.
+        /// </summary>
+        public static string LoadoutCompare_FailedTitle {
+            get {
+                return ResourceManager.GetString("LoadoutCompare_FailedTitle", resourceCulture);
+            }
+        }
     }
 }

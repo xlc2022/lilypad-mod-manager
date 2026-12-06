@@ -57,6 +57,7 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
         );
         
         ExportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ExportLoadout(loadout, serviceProvider));
+        CompareSetupCommand = ReactiveCommand.CreateFromTask(() => CompareSetup(loadout, serviceProvider));
 
         this.WhenActivated(d =>
         {
@@ -130,6 +131,7 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
     public ReactiveCommand<Unit, Unit> CloneLoadoutCommand { get; } 
     public ReactiveCommand<Unit, Unit> DeleteLoadoutCommand { get; }
     public ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }
+    public ReactiveCommand<Unit, Unit> CompareSetupCommand { get; }
     
     [Reactive] public bool IsLastLoadout { get; set; } = true;
     
@@ -197,14 +199,80 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
         {
             var exporter = serviceProvider.GetRequiredService<LoadoutExporter>();
             var result = await Task.Run(() => exporter.Export(loadout.Rebase(), destination.Value));
-            await MessageBoxOkViewModel.Show(serviceProvider,
-                Language.LoadoutExport_DoneTitle,
-                string.Format(Language.LoadoutExport_DoneDescription, result.ModCount, result.Path.FileName, result.DownloadCount));
+            var description = string.Format(Language.LoadoutExport_DoneDescription, result.ModCount, result.Path.FileName, result.DownloadCount);
+            if (result.Fingerprint is not null) description += Language.LoadoutExport_FingerprintNote;
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutExport_DoneTitle, description);
         }
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to export loadout {Name}", loadout.Name);
             await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutExport_FailedTitle, e.Message);
+        }
+    }
+
+    private async Task CompareSetup(Loadout.ReadOnly loadout, IServiceProvider serviceProvider)
+    {
+        loadout = loadout.Rebase();
+        if (!SetupFingerprintService.IsApplied(loadout))
+        {
+            await MessageBoxOkViewModel.Show(serviceProvider,
+                Language.LoadoutCompare_NotAppliedTitle,
+                string.Format(Language.LoadoutCompare_NotAppliedDescription, loadout.Name));
+            return;
+        }
+
+        var avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
+        var paths = await avaloniaInterop.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = Language.LoadoutCompare_PickerTitle,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(Language.LoadoutPortability_FileTypeName) { Patterns = ["*" + LoadoutPackage.Extension] },
+            ],
+        });
+        if (paths.Length == 0) return;
+
+        try
+        {
+            var fingerprintService = serviceProvider.GetRequiredService<SetupFingerprintService>();
+            var result = await Task.Run(() => fingerprintService.CompareWithPackage(loadout, paths[0]));
+            var fileName = paths[0].FileName;
+
+            if (result is null)
+            {
+                await MessageBoxOkViewModel.Show(serviceProvider,
+                    Language.LoadoutCompare_NoFingerprintTitle,
+                    string.Format(Language.LoadoutCompare_NoFingerprintDescription, fileName));
+                return;
+            }
+
+            var comparison = result.Comparison;
+            if (comparison.Same)
+            {
+                await MessageBoxOkViewModel.Show(serviceProvider,
+                    Language.LoadoutCompare_SameTitle,
+                    string.Format(Language.LoadoutCompare_SameDescription, fileName));
+                return;
+            }
+
+            const int maxListed = 100;
+            var lines = comparison.Missing.Select(f => $"- missing: `{f.Path}`")
+                .Concat(comparison.Extra.Select(f => $"- extra: `{f.Path}`"))
+                .Concat(comparison.Changed.Select(f => $"- changed: `{f.Path}`"))
+                .ToList();
+            var details = string.Join("\n", lines.Take(maxListed));
+            if (lines.Count > maxListed) details += $"\n- … and {lines.Count - maxListed} more";
+
+            await MessageBoxOkViewModel.Show(serviceProvider,
+                Language.LoadoutCompare_DifferentTitle,
+                string.Format(Language.LoadoutCompare_DifferentDescription, fileName, comparison.Missing.Count, comparison.Extra.Count, comparison.Changed.Count),
+                details);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to compare loadout {Name} with {Path}", loadout.Name, paths[0]);
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutCompare_FailedTitle, e.Message);
         }
     }
 

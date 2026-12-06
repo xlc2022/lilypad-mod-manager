@@ -38,4 +38,9 @@ public interface ILoadoutCardViewModel : IViewModelInterface
     /// Exports the loadout to a single setup file that another installation can import.
     /// </summary>
     ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }
+
+    /// <summary>
+    /// Checks that the game folder has the same files as the machine a setup file was exported from.
+    /// </summary>
+    ReactiveCommand<Unit, Unit> CompareSetupCommand { get; }
 }

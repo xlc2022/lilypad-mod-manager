@@ -19,6 +19,7 @@ public static class Services
             .AddCollectionVerbs()
             .AddSingleton<CollectionDownloader>()
             .AddSingleton<LoadoutExporter>()
+            .AddSingleton<SetupFingerprintService>()
             .AddSingleton<LoadoutImporter>()
             .AddPortabilityVerbs()
             .AddSettings<DownloadSettings>();
