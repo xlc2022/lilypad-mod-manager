@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::fingerprint::ScanError;
-use crate::vdf;
+use crate::{steam, vdf};
 
 /// How many folders above the picked one are tried as the game's top folder.
 const MAX_LEVELS_UP: usize = 6;
@@ -94,6 +94,8 @@ pub struct SteamInstall {
     pub build_id: Option<String>,
     /// Manifest id of every installed depot, in depot id order.
     pub manifest_ids: Vec<String>,
+    /// Steam id of the account that installed the game (0 if the manifest doesn't say). Its launch options apply.
+    pub last_owner: u64,
     /// The library's `steamapps` folder.
     pub steamapps: String,
     /// The Proton prefix (`compatdata/<id>/pfx`), when it exists.
@@ -234,33 +236,26 @@ fn steam_install(root: &Path, app_ids: &[u32]) -> Option<SteamInstall> {
         let Some(text) = read_small_text(&manifest_path) else {
             continue;
         };
-        let Some(top) = vdf::parse(&text) else {
+        let Some(document) = vdf::parse(&text) else {
             continue;
         };
-        let Some(state) = top.section("AppState") else {
+        let Ok(manifest) = steam::parse_app_manifest(&document) else {
             continue;
         };
 
         // The manifest must be for this folder: a library can hold a stale manifest of a moved game.
-        match state.text("installdir") {
-            Some(install_dir) if install_dir.eq_ignore_ascii_case(folder_name) => {}
-            _ => continue,
+        if manifest.app_id != app_id || !manifest.install_dir.eq_ignore_ascii_case(folder_name) {
+            continue;
         }
 
-        let build_id = state
-            .text("buildid")
+        let build_id = document
+            .section("AppState")
+            .and_then(|state| state.text("buildid"))
             .filter(|value| !value.is_empty())
             .map(str::to_string);
 
-        let mut depots: Vec<(u64, String)> = Vec::new();
-        if let Some(installed) = state.section("InstalledDepots") {
-            for (depot_id, depot) in installed.entries() {
-                if let Some(manifest) = depot.text("manifest") {
-                    depots.push((depot_id.parse().unwrap_or(u64::MAX), manifest.to_string()));
-                }
-            }
-        }
-        depots.sort();
+        let mut depots = manifest.installed_depots;
+        depots.sort_by_key(|depot| depot.depot_id);
 
         let prefix = steamapps
             .join("compatdata")
@@ -270,7 +265,11 @@ fn steam_install(root: &Path, app_ids: &[u32]) -> Option<SteamInstall> {
         return Some(SteamInstall {
             app_id,
             build_id,
-            manifest_ids: depots.into_iter().map(|(_, manifest)| manifest).collect(),
+            manifest_ids: depots
+                .iter()
+                .map(|depot| depot.manifest_id.to_string())
+                .collect(),
+            last_owner: manifest.last_owner,
             steamapps: steamapps.to_string_lossy().into_owned(),
             wine_prefix: prefix
                 .is_dir()
@@ -512,6 +511,7 @@ mod tests {
         let steam = result.matches[0].steam.as_ref().expect("steam install");
         assert_eq!(steam.app_id, 1091500);
         assert_eq!(steam.build_id.as_deref(), Some("17134712"));
+        assert_eq!(steam.last_owner, 76561190000000000);
         assert_eq!(
             steam.manifest_ids,
             vec!["5524772468349393427", "1193044343483785853"]

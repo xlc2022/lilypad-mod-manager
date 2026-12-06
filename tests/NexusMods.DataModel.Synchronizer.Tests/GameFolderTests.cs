@@ -1,9 +1,11 @@
+using System.Runtime.InteropServices;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.RedEngine.Cyberpunk2077;
 using NexusMods.Games.TestFramework;
 using NexusMods.Paths;
+using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using Xunit.Abstractions;
 
@@ -126,6 +128,30 @@ public class GameFolderTests : ACyberpunkIsolatedGameTest<GameFolderTests>
         }
 
         _service.GetAddedFolders().Should().ContainSingle().Which.Installation.Should().BeSameAs(installation);
+    }
+
+    [Fact]
+    public async Task ProtonPrefixOfASteamLibraryFolderIsFoundOnLinux()
+    {
+        var folder = await WriteSteamGame();
+        var prefix = folder.Parent.Parent.Combine("compatdata/1091500/pfx");
+        prefix.CreateDirectory();
+
+        var installation = await _service.Add(CheckSingle(folder));
+        var compatibility = installation.LocatorResult.LinuxCompatabilityDataProvider;
+
+        if (OSInformation.Shared.IsLinux)
+        {
+            compatibility.Should().NotBeNull();
+            compatibility!.WinePrefixDirectoryPath.Should().Be(prefix);
+            installation.LocatorResult.Platform.Should().Be(OSPlatform.Windows, "a game with a Proton prefix is the Windows build");
+            (await compatibility.GetInstalledWinetricksComponents(CancellationToken.None)).Should().BeEmpty();
+            (await compatibility.GetWineDllOverrides(CancellationToken.None)).Should().BeEmpty();
+        }
+        else
+        {
+            compatibility.Should().BeNull();
+        }
     }
 
     [Fact]

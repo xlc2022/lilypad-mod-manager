@@ -45,6 +45,7 @@ public sealed class NativeGameFolderTests : IDisposable
                 "appid"  "1091500"
                 "installdir"  "Cyberpunk 2077"
                 "buildid"  "17134712"
+                "LastOwner"  "76561190000000000"
                 "InstalledDepots"
                 {
                     "1091501" { "manifest" "5524772468349393427" "size" "1" }
@@ -70,6 +71,7 @@ public sealed class NativeGameFolderTests : IDisposable
         match.Steam!.AppId.Should().Be(1091500u);
         match.Steam.BuildId.Should().Be("17134712");
         match.Steam.ManifestIds.Should().Equal("5524772468349393427");
+        match.Steam.LastOwner.Should().Be(76561190000000000UL);
         match.Steam.Steamapps.Should().Be(steamapps);
         match.Steam.WinePrefix.Should().Be(Path.Combine(steamapps, "compatdata", "1091500", "pfx"));
     }

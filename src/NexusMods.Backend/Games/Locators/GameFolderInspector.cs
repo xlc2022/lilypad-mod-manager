@@ -40,11 +40,16 @@ internal sealed class GameFolderInspector
 
     private readonly ILogger _logger;
     private readonly IOSInformation _os;
+    private readonly Func<string?> _findSteamPath;
 
-    public GameFolderInspector(ILogger logger, IOSInformation os)
+    /// <param name="logger">Logger.</param>
+    /// <param name="os">The system the app runs on.</param>
+    /// <param name="findSteamPath">Returns the folder Steam is installed in, or null. Used to read launch options.</param>
+    public GameFolderInspector(ILogger logger, IOSInformation os, Func<string?> findSteamPath)
     {
         _logger = logger;
         _os = os;
+        _findSteamPath = findSteamPath;
     }
 
     /// <summary>
@@ -92,7 +97,15 @@ internal sealed class GameFolderInspector
             // Same as the Steam locator: a game that has a Proton prefix is the Windows build.
             ILinuxCompatabilityDataProvider? compatibility = null;
             if (_os.IsLinux && steam.WinePrefix is not null)
-                compatibility = new WinePrefixDataProvider(fileSystem.FromUnsanitizedFullPath(steam.WinePrefix));
+            {
+                // The DLL overrides mods need are in the Steam launch options, which belong to the Steam installation
+                // and not to the library folder the game is in.
+                var winePrefix = fileSystem.FromUnsanitizedFullPath(steam.WinePrefix);
+                var steamPath = _findSteamPath();
+                compatibility = steamPath is not null
+                    ? new SteamLocator.NativeLinuxCompatibilityDataProvider(_logger, steamPath, steam.LastOwner, steam.AppId, winePrefix)
+                    : new WinePrefixDataProvider(winePrefix);
+            }
 
             return new GameLocatorResult
             {
@@ -248,14 +261,13 @@ internal sealed class GameFolderInspector
     }
 
     /// <summary>
-    /// A Proton prefix found next to a Steam library folder.
+    /// A Proton prefix found next to a Steam library folder, when the Steam installation itself wasn't found.
     /// </summary>
     private sealed class WinePrefixDataProvider(AbsolutePath winePrefixDirectoryPath) : ILinuxCompatabilityDataProvider
     {
         public AbsolutePath WinePrefixDirectoryPath { get; } = winePrefixDirectoryPath;
 
-        // The overrides are in the Steam launch options (localconfig.vdf of the Steam installation), which a
-        // library folder alone doesn't lead to.
+        // The overrides are in the Steam launch options, which can't be read without the Steam installation.
         public ValueTask<ImmutableArray<WineDllOverride>> GetWineDllOverrides(CancellationToken cancellationToken)
             => new(ImmutableArray<WineDllOverride>.Empty);
 

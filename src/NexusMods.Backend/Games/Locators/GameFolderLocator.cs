@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Native.Games;
+using NexusMods.Native.Steam;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
@@ -31,7 +32,7 @@ internal class GameFolderLocator : IGameLocator
         _logger = serviceProvider.GetRequiredService<ILogger<GameFolderLocator>>();
         _connection = serviceProvider.GetRequiredService<IConnection>();
         _fileSystem = serviceProvider.GetRequiredService<IFileSystem>();
-        _inspector = new GameFolderInspector(_logger, serviceProvider.GetService<IOSInformation>() ?? OSInformation.Shared);
+        _inspector = new GameFolderInspector(_logger, serviceProvider.GetService<IOSInformation>() ?? OSInformation.Shared, () => FindSteamPath(serviceProvider));
 
         _registeredGames = new Lazy<FrozenDictionary<GameId, IGameData>>(() => serviceProvider
             .GetServices<IGameData>()
@@ -40,6 +41,27 @@ internal class GameFolderLocator : IGameLocator
     }
 
     internal GameFolderInspector Inspector => _inspector;
+
+    /// <summary>
+    /// Finds the folder Steam is installed in, the way the Steam locator does.
+    /// </summary>
+    private string? FindSteamPath(IServiceProvider serviceProvider)
+    {
+        try
+        {
+            var steamLocator = serviceProvider.GetServices<IGameLocator>().OfType<SteamLocator>().FirstOrDefault();
+            if (steamLocator is null) return null;
+
+            var roots = steamLocator.SteamRoots().Select(root => root.ToNativeSeparators(_fileSystem.OS)).Distinct().ToArray();
+            // app id 0 is no game: only the Steam folder is wanted, not a list of every installed game
+            return NativeSteam.Find(roots, appIds: [0u]).SteamPath;
+        }
+        catch (Exception e)
+        {
+            _logger.LogDebug("Couldn't find the Steam installation, so launch options of added Steam folders aren't read: {Reason}", e.Message);
+            return null;
+        }
+    }
 
     internal IEnumerable<IGameData> RegisteredGames => _registeredGames.Value.Values;
 

@@ -34,10 +34,11 @@ public enum GameFolderPlatform
 /// <param name="AppId">The Steam app id.</param>
 /// <param name="BuildId">The installed build, if the app manifest names it.</param>
 /// <param name="ManifestIds">Manifest id of every installed depot.</param>
+/// <param name="LastOwner">Steam id of the account that installed the game, or 0.</param>
 /// <param name="Steamapps">The library's <c>steamapps</c> folder.</param>
 /// <param name="WinePrefix">The Proton prefix of the game, when it exists.</param>
 [PublicAPI]
-public record GameFolderSteamInstall(uint AppId, string? BuildId, IReadOnlyList<string> ManifestIds, string Steamapps, string? WinePrefix);
+public record GameFolderSteamInstall(uint AppId, string? BuildId, IReadOnlyList<string> ManifestIds, ulong LastOwner, string Steamapps, string? WinePrefix);
 
 /// <summary>
 /// A game folder installed by GOG.
