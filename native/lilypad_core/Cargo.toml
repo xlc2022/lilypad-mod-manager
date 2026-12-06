@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "lilypad-fingerprint"
-path = "src/bin/lilypad-fingerprint.rs"
+path = "src/fingerprint_cli.rs"
 
 [dependencies]
 globset = "0.4"
