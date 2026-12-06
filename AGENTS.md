@@ -144,9 +144,13 @@ Agents running in a sandbox without the `dot.net` installer have used:
 
 - **No AI attribution anywhere.** No `Co-Authored-By`, `Claude-Session` or similar trailers in commits, no
   "Generated with ..." lines or attribution headers in PR bodies, comments or docs.
-- Commit as the owner: `Li <127464386+xlc2022@users.noreply.github.com>`. Sandboxes often default to another
-  identity, so set `git config user.name` / `user.email` in every clone and worktree before the first commit
-  (merge commits included).
+- Agents other than Lyrica commit as the owner: `Li <127464386+xlc2022@users.noreply.github.com>`.
+  For all work done by Lyrica, use `lyrica-lilypad <354893210+lyrica-lilypad@users.noreply.github.com>`
+  as both author and committer, including on merge commits Lyrica creates. This applies to new commits only;
+  do not rewrite published history to change the identity.
+  Set `git config user.name` / `user.email` in every clone and worktree before the first commit. Environment
+  variables can override Git config, so verify both with `git var GIT_AUTHOR_IDENT` and
+  `git var GIT_COMMITTER_IDENT` before committing.
 - Never push to `main`. Work on a branch and open a PR against `main`. The owner has approved merging green
   PRs; merge with a merge commit (not squash), only when CI is green.
 - Keep PRs to one goal. Write the PR body for the owner, who reads it in plain language: what changed for the

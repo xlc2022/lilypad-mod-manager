@@ -1,7 +1,7 @@
 # Document Lyrica's Git identity
 
 - **Branch:** `lilypad/lyrica-git-identity`
-- **PR:** Draft claim on this branch
+- **PR:** #32
 - **Status item:** none (repository guidance)
 - **Last updated:** 2026-12-06
 
@@ -18,12 +18,14 @@ committer, including merge commits Lyrica creates. Keep the owner identity for o
 ## State
 
 - No overlapping claim: PR #31 touches packaging CI and its own handoff, not `AGENTS.md`.
+- Updated `AGENTS.md`; the scope and whitespace check is `git diff --check origin/main...HEAD`.
 - Verified the effective author and committer with `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT`.
-- This first push claims the work; the policy edit is next.
+- CI and merge are pending.
 
 ## Next steps
 
-1. Update the commit rule in `AGENTS.md`, review the diff, and update this note before requesting review.
+1. Review and merge with a merge commit once CI is green. Remove this temporary handoff when the work lands
+   or in the next PR.
 
 ## Files and areas touched
 
