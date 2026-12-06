@@ -1,7 +1,7 @@
 # Recognise game versions the hash database doesn't know
 
 - **Branch:** `claude/project-thread-fhqvlb`
-- **PR:** see the open PR from this branch
+- **PR:** #15
 - **Status item:** none (bug found by the owner on a fresh Steam install, v0.0.1)
 - **Last updated:** 2026-12-06
 
