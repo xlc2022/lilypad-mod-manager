@@ -8,6 +8,7 @@ on:
       - ".github/workflows/clean_environment_tests.yaml"
       - "src/**"
       - "tests/**"
+      - "native/**"
       - "**.props"
       - "**.targets"
   pull_request:
@@ -16,6 +17,7 @@ on:
       - ".github/workflows/clean_environment_tests.yaml"
       - "src/**"
       - "tests/**"
+      - "native/**"
       - "**.props"
       - "**.targets"
     types: [ opened, synchronize, reopened, ready_for_review ]
@@ -51,6 +53,22 @@ jobs:
       - name: Pin .NET 9 SDK
         run: dotnet new globaljson --sdk-version ${{ steps.setup-dotnet.outputs.dotnet-version }} --force
 
+      # The native library (native/, Rust) is built by `dotnet build`. rustup is on the runners; this installs the
+      # toolchain pinned in native/rust-toolchain.toml.
+      - name: Install Rust toolchain
+        working-directory: native
+        run: rustup toolchain install
+
+      - name: Rust checks
+        working-directory: native
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --release --locked --all-targets -- -D warnings
+          cargo test --release --locked
+          # build.rs regenerates the C# bindings; they must be committed
+          git diff --exit-code -- ../src/NexusMods.Native/NativeMethods.g.cs
+
       - name: Build
         run: dotnet build NexusMods.App.sln -c Release
 
@@ -59,3 +77,14 @@ jobs:
           dotnet test NexusMods.App.sln -c Release --no-build
           --filter "RequiresNetworking!=True&FlakeyTest!=True"
           --blame-hang-timeout 20m
+
+  # Every Rust crate shipped in the app must have a GPL-3.0-compatible licence.
+  rust-licenses:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: native/Cargo.toml
+          command: check licenses

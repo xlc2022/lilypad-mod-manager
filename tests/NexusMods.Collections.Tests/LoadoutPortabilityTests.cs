@@ -115,6 +115,52 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
         zip.Entries.Count(e => e.FullName.StartsWith("blobs/")).Should().Be(manifest.Blobs.Count);
     }
 
+    [Fact]
+    public async Task Export_OfTheAppliedLoadout_StoresAFingerprintThatMatchesThisFolder()
+    {
+        var loadout = await CreateModdedLoadout();
+        SetupFingerprintService.IsApplied(loadout).Should().BeTrue();
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        var exportResult = await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path);
+
+        exportResult.Fingerprint.Should().NotBeNull();
+        (await LoadoutImporter.ReadManifest(package.Path)).Fingerprint.Should().Be(exportResult.Fingerprint);
+        var stored = await SetupFingerprintService.ReadFromPackage(package.Path);
+        stored.Should().NotBeNull();
+        stored!.Files.Should().Contain(f => f.Path == "bin/x64/plugins/cyber_engine_tweaks/mods/my_tweak/init.lua");
+
+        var service = ServiceProvider.GetRequiredService<SetupFingerprintService>();
+        var same = await service.CompareWithPackage(loadout, package.Path);
+        same!.Comparison.Same.Should().BeTrue();
+
+        // Files the game writes on its own (logs) don't count; anything else does, and is reported, not refused.
+        var gameFolder = GameInstallation.Locations[LocationId.Game].Path;
+        gameFolder.Combine("r6/logs/redscript_rCURRENT.log").Parent.CreateDirectory();
+        await gameFolder.Combine("r6/logs/redscript_rCURRENT.log").WriteAllTextAsync("log");
+        (await service.CompareWithPackage(loadout, package.Path))!.Comparison.Same.Should().BeTrue();
+
+        gameFolder.Combine("archive/pc/mod/extra.archive").Parent.CreateDirectory();
+        await gameFolder.Combine("archive/pc/mod/extra.archive").WriteAllTextAsync("not in the export");
+        var different = await service.CompareWithPackage(loadout, package.Path);
+        different!.Comparison.Same.Should().BeFalse();
+        different.Comparison.Extra.Select(f => f.Path).Should().Equal("archive/pc/mod/extra.archive");
+        different.Comparison.Missing.Should().BeEmpty();
+        different.Comparison.Changed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Export_WithoutFingerprint_HasNoFingerprintEntry()
+    {
+        var loadout = await CreateModdedLoadout();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        var exportResult = await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        exportResult.Fingerprint.Should().BeNull();
+        (await SetupFingerprintService.ReadFromPackage(package.Path)).Should().BeNull();
+        (await ServiceProvider.GetRequiredService<SetupFingerprintService>().CompareWithPackage(loadout, package.Path)).Should().BeNull();
+    }
+
     /// <summary>
     /// A loadout with two REDmod archives (so it has a load order), one disabled mod and one hand-made mod.
     /// </summary>

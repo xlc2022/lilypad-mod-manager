@@ -1,0 +1,137 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using JetBrains.Annotations;
+
+namespace NexusMods.Native;
+
+/// <summary>
+/// Progress of a native job.
+/// </summary>
+[PublicAPI]
+public readonly record struct NativeProgress(ulong FilesDone, ulong FilesTotal, ulong BytesDone, ulong BytesTotal);
+
+/// <summary>
+/// Safe wrappers around the functions of the Rust library (<c>native/lilypad_core</c>).
+/// </summary>
+/// <remarks>
+/// Calls are blocking; run them on a worker thread. Results and requests are JSON (UTF-8 bytes).
+/// </remarks>
+[PublicAPI]
+public static unsafe class LilypadCore
+{
+    private const int Ok = 0;
+    private const int Error = 1;
+    private const int Cancelled = 2;
+    private const int Panic = 3;
+
+    /// <summary>
+    /// Version of the loaded native library.
+    /// </summary>
+    public static string Version => Marshal.PtrToStringUTF8((nint)NativeMethods.lp_version()) ?? "";
+
+    /// <summary>
+    /// xxHash3-64 (seed 0) of <paramref name="data"/>, computed by the native library.
+    /// </summary>
+    public static ulong XxHash3(ReadOnlySpan<byte> data)
+    {
+        fixed (byte* ptr = data)
+        {
+            return NativeMethods.lp_xxh3_64(ptr, (nuint)data.Length);
+        }
+    }
+
+    /// <summary>
+    /// Scans folders and returns their manifest as JSON. See <c>fingerprint::ScanRequest</c> and
+    /// <c>fingerprint::Manifest</c> in the Rust code.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    /// <exception cref="NativeCallException">The scan failed.</exception>
+    public static byte[] FingerprintScan(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var cancel = NativeMethods.lp_cancel_new();
+        var progressHandle = progress is null ? default : GCHandle.Alloc(progress);
+        try
+        {
+            int code;
+            LpBuffer output;
+            using (cancellationToken.Register(static state => NativeMethods.lp_cancel_set((LpCancel*)(nint)state!), (nint)cancel))
+            {
+                fixed (byte* request = requestJson)
+                {
+                    code = NativeMethods.lp_fingerprint_scan(
+                        request,
+                        (nuint)requestJson.Length,
+                        cancel,
+                        progress is null ? null : &OnProgress,
+                        progress is null ? null : (void*)GCHandle.ToIntPtr(progressHandle),
+                        &output);
+                }
+            }
+
+            return TakeResult(code, output, cancellationToken);
+        }
+        finally
+        {
+            // The registration above is disposed first, so nothing can set the token after it is freed.
+            NativeMethods.lp_cancel_free(cancel);
+            if (progressHandle.IsAllocated) progressHandle.Free();
+        }
+    }
+
+    /// <summary>
+    /// Compares two manifests (JSON) and returns the differences as JSON. See <c>fingerprint::Comparison</c>.
+    /// </summary>
+    /// <exception cref="NativeCallException">A manifest could not be read.</exception>
+    public static byte[] FingerprintCompare(ReadOnlySpan<byte> expectedJson, ReadOnlySpan<byte> actualJson)
+    {
+        LpBuffer output;
+        int code;
+        fixed (byte* expected = expectedJson)
+        fixed (byte* actual = actualJson)
+        {
+            code = NativeMethods.lp_fingerprint_compare(expected, (nuint)expectedJson.Length, actual, (nuint)actualJson.Length, &output);
+        }
+
+        return TakeResult(code, output, CancellationToken.None);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnProgress(void* context, ulong filesDone, ulong filesTotal, ulong bytesDone, ulong bytesTotal)
+    {
+        // Called on native worker threads. An exception here would crash the process, so swallow it.
+        try
+        {
+            var callback = (Action<NativeProgress>?)GCHandle.FromIntPtr((nint)context).Target;
+            callback?.Invoke(new NativeProgress(filesDone, filesTotal, bytesDone, bytesTotal));
+        }
+        catch
+        {
+            // ignored: progress is informational
+        }
+    }
+
+    private static byte[] TakeResult(int code, LpBuffer output, CancellationToken cancellationToken)
+    {
+        byte[] bytes;
+        try
+        {
+            bytes = output.ptr is null ? [] : new ReadOnlySpan<byte>(output.ptr, checked((int)output.len)).ToArray();
+        }
+        finally
+        {
+            NativeMethods.lp_buffer_free(output);
+        }
+
+        return code switch
+        {
+            Ok => bytes,
+            Cancelled => throw new OperationCanceledException(cancellationToken),
+            Error => throw new NativeCallException(Encoding.UTF8.GetString(bytes)),
+            Panic => throw new NativeCallException(Encoding.UTF8.GetString(bytes)),
+            _ => throw new NativeCallException($"native call returned unknown status {code}"),
+        };
+    }
+}

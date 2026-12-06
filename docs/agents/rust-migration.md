@@ -1,6 +1,8 @@
 # Stepwise Rust migration plan
 
-Status: **proposed**, waiting for the owner to approve step 0. Written 2026-12-06.
+Status: the owner approved the plan on 2026-12-06 and chose to do steps 0 and 1 together (foundation plus the
+same-setup fingerprint, handoff note [`handoff/rust-fingerprint.md`](handoff/rust-fingerprint.md)). Steps 2 and
+later are not started.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has
@@ -76,9 +78,8 @@ owner prefers to maintain. Each step measures what it actually changed.
   Zlib, MPL-2.0 …). `unrar` is not GPL-compatible, which matters for step 4.
 - Builds stay native per OS (Linux runner builds the `.so`, Windows runner builds the `.dll`). No
   cross-compiling. macOS is not a target, so no `osx-x64` build.
-- AppImage: one extra `.so` of a few MB. It links only against glibc. Built on `ubuntu-latest` its minimum glibc
-  is that runner's (2.39 today), which is fine for the owner's NixOS (2.42); pin the Linux build job to an older
-  Ubuntu if wider support is ever needed. Windows installer: one extra `.dll`, statically linked CRT
+- AppImage: one extra `.so` of about 2 MB, next to the app. It links only against glibc (needs 2.34 or newer, as
+  built on 2026-12-06) and `libgcc_s`, both of which .NET needs anyway; the owner's NixOS has glibc 2.42. Windows installer: one extra `.dll`, statically linked CRT
   (`+crt-static`) so no VC++ redistributable is needed.
 - A clean build gains roughly 1 to 2 minutes the first time (Cargo), seconds when cached.
 

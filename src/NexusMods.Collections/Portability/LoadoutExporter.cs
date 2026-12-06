@@ -12,6 +12,7 @@ using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Native.Fingerprint;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
@@ -32,6 +33,13 @@ public record LoadoutExportOptions
     /// The package is much larger, but importing it needs no downloads.
     /// </summary>
     public bool EmbedAllFiles { get; init; }
+
+    /// <summary>
+    /// Store the same-setup fingerprint of the game folder, when the loadout is the one applied to it, so another
+    /// machine can check that it runs the same files. Scanning reads every file that changed since the app last
+    /// looked at the game folder.
+    /// </summary>
+    public bool IncludeFingerprint { get; init; } = true;
 }
 
 /// <summary>
@@ -44,7 +52,8 @@ public record LoadoutExportResult(
     int FileCount,
     int DownloadCount,
     int EmbeddedBlobCount,
-    Size EmbeddedSize);
+    Size EmbeddedSize,
+    string? Fingerprint = null);
 
 /// <summary>
 /// Writes a loadout to a single portable file. See <see cref="LoadoutPackage"/>.
@@ -54,6 +63,7 @@ public class LoadoutExporter
 {
     private readonly ILogger _logger;
     private readonly IFileStore _fileStore;
+    private readonly SetupFingerprintService _fingerprintService;
 
     /// <summary>
     /// Constructor.
@@ -62,6 +72,7 @@ public class LoadoutExporter
     {
         _logger = serviceProvider.GetRequiredService<ILogger<LoadoutExporter>>();
         _fileStore = serviceProvider.GetRequiredService<IFileStore>();
+        _fingerprintService = serviceProvider.GetRequiredService<SetupFingerprintService>();
     }
 
     /// <summary>
@@ -201,7 +212,23 @@ public class LoadoutExporter
             Collections = collections,
         };
 
-        // 6. Write the package. Write to a temporary file first so a failed export never leaves a half-written package.
+        // 6. Same-setup fingerprint of the game folder. Only meaningful when the folder shows this loadout.
+        //    A failure here never stops the export.
+        FingerprintManifest? fingerprint = null;
+        if (options.IncludeFingerprint && SetupFingerprintService.IsApplied(loadout))
+        {
+            try
+            {
+                fingerprint = await _fingerprintService.ScanGameFolder(loadout, cancellationToken: cancellationToken);
+                manifest = manifest with { Fingerprint = fingerprint.Fingerprint };
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogWarning(e, "Couldn't compute the setup fingerprint; exporting without it");
+            }
+        }
+
+        // 7. Write the package. Write to a temporary file first so a failed export never leaves a half-written package.
         var tempPath = destination.Parent.Combine(destination.FileName + ".tmp");
         var embeddedSize = Size.Zero;
         var blobs = new List<PackageBlob>();
@@ -224,6 +251,13 @@ public class LoadoutExporter
 
                 manifest = manifest with { Blobs = blobs };
 
+                if (fingerprint is not null)
+                {
+                    var fingerprintEntry = zip.CreateEntry(LoadoutPackage.FingerprintEntryName, CompressionLevel.Optimal);
+                    await using var fingerprintStream = fingerprintEntry.Open();
+                    await JsonSerializer.SerializeAsync(fingerprintStream, fingerprint, SetupFingerprint.JsonOptions, cancellationToken);
+                }
+
                 var manifestEntry = zip.CreateEntry(LoadoutPackage.ManifestEntryName, CompressionLevel.Optimal);
                 await using var manifestStream = manifestEntry.Open();
                 await JsonSerializer.SerializeAsync(manifestStream, manifest, LoadoutPackage.JsonOptions, cancellationToken);
@@ -243,7 +277,7 @@ public class LoadoutExporter
             "Exported loadout `{Name}` to `{Path}`: {Mods} mods, {Files} files, {Downloads} downloads, {Blobs} stored files ({Size})",
             loadout.Name, destination, modCount, fileCount, downloads, blobs.Count, embeddedSize);
 
-        return new LoadoutExportResult(destination, modCount, fileCount, downloads, blobs.Count, embeddedSize);
+        return new LoadoutExportResult(destination, modCount, fileCount, downloads, blobs.Count, embeddedSize, fingerprint?.Fingerprint);
     }
 
     /// <summary>

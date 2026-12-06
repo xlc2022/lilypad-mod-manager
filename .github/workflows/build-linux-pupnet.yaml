@@ -79,6 +79,12 @@ jobs:
       # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
       - name: Pin .NET 9 SDK
         run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
+
+      # The native library (native/, Rust) is built by `dotnet build`. rustup is on the runners; this installs the
+      # toolchain pinned in native/rust-toolchain.toml.
+      - name: Install Rust toolchain
+        working-directory: native
+        run: rustup toolchain install
           
       - name: Print debug info
         run: dotnet --info          
@@ -147,6 +153,12 @@ jobs:
       # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
       - name: Pin .NET 9 SDK
         run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
+
+      # The native library (native/, Rust) is built by `dotnet build`. rustup is on the runners; this installs the
+      # toolchain pinned in native/rust-toolchain.toml.
+      - name: Install Rust toolchain
+        working-directory: native
+        run: rustup toolchain install
 
       - name: Print debug info
         run: dotnet --info          
