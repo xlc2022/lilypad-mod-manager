@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Reactive.Disposables;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DynamicData;
 using DynamicData.Binding;
@@ -68,11 +69,18 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
     private readonly ILoadoutManager _loadoutManager;
     private readonly ILogger _logger;
     private readonly IGameRegistry _gameRegistry;
+    private readonly IGameFolderService _gameFolderService;
+    private readonly IAvaloniaInterop _avaloniaInterop;
+    private readonly ExperimentalSettings _experimentalSettings;
+
+    // The games shown as cards. A list that can change, because a game can be added from a folder while the page is open.
+    private readonly SourceList<GameInstallation> _installations = new();
 
     private ReadOnlyObservableCollection<IViewModelInterface> _supportedGames = new([]);
     private ReadOnlyObservableCollection<IGameWidgetViewModel> _installedGames = new([]);
 
     public ReactiveCommand<Unit, Unit> OpenRoadmapCommand { get; }
+    public ReactiveCommand<Unit, Unit> AddGameFromFolderCommand { get; }
     public ReadOnlyObservableCollection<IGameWidgetViewModel> InstalledGames => _installedGames;
     public ReadOnlyObservableCollection<IViewModelInterface> SupportedGames => _supportedGames;
 
@@ -98,6 +106,9 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         _connection = conn;
         _loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
         _gameRegistry = gameRegistry;
+        _gameFolderService = serviceProvider.GetRequiredService<IGameFolderService>();
+        _avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
+        _experimentalSettings = experimentalSettings;
         _logger = logger;
 
         TabTitle = Language.MyGames;
@@ -113,20 +124,20 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
             osInterop.OpenUri(uri);
         });
 
+        AddGameFromFolderCommand = ReactiveCommand.CreateFromTask(AddGameFromFolder);
+
         this.WhenActivated(d =>
             {
-                gameRegistry.LocateGameInstallations()
-                    .Where(game =>
-                    {
-                        if (experimentalSettings.EnableAllGames) return true;
-                        return experimentalSettings.SupportedGames.Contains(game.Game.GameId);
-                    })
-                    .ToReadOnlyObservableCollection()
-                    .ToObservableChangeSet()
+                RefreshInstallations();
+
+                _installations.Connect()
                     .Transform(installation =>
                         {
                             var vm = _serviceProvider.GetRequiredService<IGameWidgetViewModel>();
                             vm.Installation = installation;
+
+                            vm.IsAddedFolder = _gameFolderService.IsAddedFolder(installation);
+                            vm.ForgetFolderCommand = ReactiveCommand.CreateFromTask(async () => await ForgetFolder(installation));
 
                             vm.AddGameCommand = ReactiveCommand.CreateFromTask(async () => await AddGameHandler(installation, vm));
 
@@ -225,6 +236,121 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                 });
             }
         );
+    }
+
+    private bool IsSupported(IGameData game)
+    {
+        return _experimentalSettings.EnableAllGames || _experimentalSettings.SupportedGames.Contains(game.GameId);
+    }
+
+    /// <summary>
+    /// Makes the cards match the games the app knows now. Games that didn't change keep their card.
+    /// </summary>
+    private void RefreshInstallations()
+    {
+        var current = _gameRegistry.LocateGameInstallations().Where(installation => IsSupported(installation.Game)).ToArray();
+
+        _installations.Edit(list =>
+        {
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                if (!current.Contains(list[i])) list.RemoveAt(i);
+            }
+
+            foreach (var installation in current)
+            {
+                if (!list.Contains(installation)) list.Add(installation);
+            }
+        });
+    }
+
+    private async Task AddGameFromFolder()
+    {
+        var folder = await _avaloniaInterop.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the folder the game is installed in",
+            AllowMultiple = false,
+        });
+        if (folder is null) return;
+
+        List<string> lines = [];
+        var added = 0;
+        try
+        {
+            var check = await Task.Run(() => _gameFolderService.Check(folder.Value));
+            var candidates = check.Candidates.Where(candidate => IsSupported(candidate.Game)).ToArray();
+
+            foreach (var candidate in candidates)
+            {
+                var name = candidate.Game.DisplayName;
+                if (candidate.Existing is not null)
+                {
+                    lines.Add($"**{name}** in `{candidate.Path}` is already in your games.");
+                    continue;
+                }
+
+                try
+                {
+                    var installation = await Task.Run(async () => await _gameFolderService.Add(candidate));
+                    added++;
+
+                    var store = installation.LocatorResult.Store;
+                    var source = store == GameStore.ManuallyAdded
+                        ? "The folder doesn’t say which store installed it, so the app can’t look up its version. When you add the game, you’ll be asked whether the folder is a fresh install."
+                        : $"It is a {store} copy.";
+                    lines.Add($"Found **{name}** in `{installation.LocatorResult.Path}`. {source}");
+                }
+                catch (GameFolderException e)
+                {
+                    lines.Add(e.Message);
+                }
+            }
+
+            if (candidates.Length == 0)
+            {
+                var supported = _serviceProvider.GetServices<IGameData>().Where(IsSupported).Select(game => game.DisplayName).Order().ToArray();
+                lines.Add($"We couldn’t find a supported game in `{folder.Value}`, in the folders above it, or in the folders directly inside it.");
+                lines.Add($"Choose the folder the game is installed in. Supported: {string.Join(", ", supported)}.");
+            }
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to add a game from the folder `{Folder}`", folder.Value);
+            lines.Add($"Something went wrong while checking `{folder.Value}`: {e.Message}");
+        }
+
+        RefreshInstallations();
+
+        if (added > 0) lines.Add("It is now in your games. Press **Add game** on its card to start modding it.");
+        await ShowMessage(added > 0 ? "Game found" : "No game added", string.Join("\n\n", lines));
+    }
+
+    private async Task ForgetFolder(GameInstallation installation)
+    {
+        try
+        {
+            await Task.Run(async () => await _gameFolderService.Forget(installation.LocatorResult.Path));
+        }
+        catch (GameFolderException e)
+        {
+            await ShowMessage("Can't forget this folder", e.Message);
+        }
+
+        RefreshInstallations();
+    }
+
+    private async Task ShowMessage(string title, string markdown)
+    {
+        var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
+        markdownVm.Contents = markdown;
+
+        var dialog = DialogFactory.CreateStandardDialog(
+            title: title,
+            new StandardDialogParameters { Markdown = markdownVm },
+            buttonDefinitions: [new DialogButtonDefinition("OK", ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)]
+        );
+
+        await _windowManager.ShowDialog(dialog, DialogWindowType.Modal);
     }
 
     private OneOf<None, CreateLoadoutJob, UnmanageGameJob> GetJobRunningForGameInstallation(GameInstallation installation)

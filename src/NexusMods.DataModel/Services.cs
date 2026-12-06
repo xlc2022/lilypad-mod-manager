@@ -115,6 +115,7 @@ public static class Services
 
         // Verbs
         coll.AddLoadoutManagementVerbs()
+            .AddGameFolderVerbs()
             .AddImportExportVerbs()
             .AddToolVerbs();
 

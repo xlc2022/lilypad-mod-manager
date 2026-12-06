@@ -85,6 +85,14 @@ public static unsafe class LilypadCore
     public static byte[] PackageExtract(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_package_extract);
 
+    /// <summary>
+    /// Checks which games a folder holds and which store installed them. See <c>game_folder::InspectRequest</c> and
+    /// <c>game_folder::Inspection</c> in the Rust code.
+    /// </summary>
+    /// <exception cref="NativeCallException">The request was invalid.</exception>
+    public static byte[] GameFolderInspect(ReadOnlySpan<byte> requestJson)
+        => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_game_folder_inspect);
+
     private static int IndexListAdapter(
         byte* request, nuint requestLen, LpCancel* cancel,
         delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
