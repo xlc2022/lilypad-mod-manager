@@ -13,7 +13,7 @@ Last reviewed: 2026-12-06.
 | Rebrand to Lilypad Mod Manager, remove telemetry, clean up READMEs | #1 |
 | Trim CI to Linux + Windows build/test and PR builds; commit `games.json` with a weekly refresh; pin .NET 9 in CI; fix game-test teardown crash | #2 |
 | Lilypad app icon | #3 |
-| One-file setup export/import (`.lilypad`): UI buttons on loadout cards, CLI `loadout export / import / inspect-export` | #5 |
+| One-file setup export/import (`.lpd`): UI buttons on loadout cards, CLI `loadout export / import / inspect-export` | #5 |
 | Port System.CommandLine 3.0.0, System.Reactive 7.0.0, and System.Linq.Async 7.0.1 on .NET 9; replaces Dependabot #4 | #8 |
 | Manual preview package build from `main` (unsigned Windows x64 setup, Linux x64 AppImage) and Lilypad packaging metadata; first prerelease `v0.0.1` built from it | #10 |
 | Make backend job cancellation tests deterministic (fixes a Windows CI race) | #11 |
@@ -40,7 +40,7 @@ Last reviewed: 2026-12-06.
 
 ## Housekeeping
 
-- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18). Step 2
-  (game folder indexing in Rust) is next once the owner has tried the fingerprint check.
+- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18), step 2
+  (game folder rescans in Rust) done (#21). Step 3 (`.lpd` container in Rust) is in progress.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.

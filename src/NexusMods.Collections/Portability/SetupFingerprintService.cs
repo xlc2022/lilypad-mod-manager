@@ -1,4 +1,4 @@
-using System.IO.Compression;
+using System.Text;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -100,15 +100,8 @@ public class SetupFingerprintService
     /// </summary>
     public static async Task<FingerprintManifest?> ReadFromPackage(AbsolutePath package, CancellationToken cancellationToken = default)
     {
-        await using var stream = package.Read();
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        var entry = zip.GetEntry(LoadoutPackage.FingerprintEntryName);
-        if (entry is null) return null;
-
-        await using var entryStream = entry.Open();
-        using var buffer = new MemoryStream();
-        await entryStream.CopyToAsync(buffer, cancellationToken);
-        return SetupFingerprint.ReadManifest(buffer.ToArray());
+        var contents = await Task.Run(() => LoadoutPackage.ReadContents(package, cancellationToken), cancellationToken);
+        return contents.Fingerprint is null ? null : SetupFingerprint.ReadManifest(Encoding.UTF8.GetBytes(contents.Fingerprint));
     }
 
     /// <summary>

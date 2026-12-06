@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text.Json;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +12,7 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
 using NexusMods.Native.Fingerprint;
+using NexusMods.Native.Packaging;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
@@ -64,6 +64,7 @@ public class LoadoutExporter
     private readonly ILogger _logger;
     private readonly IFileStore _fileStore;
     private readonly SetupFingerprintService _fingerprintService;
+    private readonly TemporaryFileManager _temporaryFileManager;
 
     /// <summary>
     /// Constructor.
@@ -73,6 +74,7 @@ public class LoadoutExporter
         _logger = serviceProvider.GetRequiredService<ILogger<LoadoutExporter>>();
         _fileStore = serviceProvider.GetRequiredService<IFileStore>();
         _fingerprintService = serviceProvider.GetRequiredService<SetupFingerprintService>();
+        _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();
     }
 
     /// <summary>
@@ -228,46 +230,37 @@ public class LoadoutExporter
             }
         }
 
-        // 7. Write the package. Write to a temporary file first so a failed export never leaves a half-written package.
-        var tempPath = destination.Parent.Combine(destination.FileName + ".tmp");
+        // 7. Write the package with the native library. It needs each stored file on disk, so copy them out of the
+        //    file store into a temporary folder first. The library checks every file against its hash and only
+        //    creates the package once it is complete.
         var embeddedSize = Size.Zero;
         var blobs = new List<PackageBlob>();
-        try
+        await using (var folder = _temporaryFileManager.CreateFolder())
         {
-            await using (var output = tempPath.Open(FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            using (var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: false))
+            var sources = blobHashes
+                .OrderBy(h => h.Value)
+                .Select(hash => (Hash: hash, Path: folder.Path.Combine(NativePackage.Hex(hash.Value))))
+                .ToArray();
+            if (sources.Length > 0)
+                await _fileStore.ExtractFiles(sources.Select(s => (s.Hash, s.Path)), cancellationToken);
+
+            foreach (var (hash, path) in sources)
             {
-                foreach (var hash in blobHashes.OrderBy(h => h.Value))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var entry = zip.CreateEntry(LoadoutPackage.BlobEntryName(hash.Value), CompressionLevel.Fastest);
-                    await using var entryStream = entry.Open();
-                    await using var source = await _fileStore.GetFileStream(hash, cancellationToken);
-                    await source.CopyToAsync(entryStream, cancellationToken);
-                    var size = Size.FromLong(source.Length);
-                    embeddedSize += size;
-                    blobs.Add(new PackageBlob(hash.Value, size.Value));
-                }
-
-                manifest = manifest with { Blobs = blobs };
-
-                if (fingerprint is not null)
-                {
-                    var fingerprintEntry = zip.CreateEntry(LoadoutPackage.FingerprintEntryName, CompressionLevel.Optimal);
-                    await using var fingerprintStream = fingerprintEntry.Open();
-                    await JsonSerializer.SerializeAsync(fingerprintStream, fingerprint, SetupFingerprint.JsonOptions, cancellationToken);
-                }
-
-                var manifestEntry = zip.CreateEntry(LoadoutPackage.ManifestEntryName, CompressionLevel.Optimal);
-                await using var manifestStream = manifestEntry.Open();
-                await JsonSerializer.SerializeAsync(manifestStream, manifest, LoadoutPackage.JsonOptions, cancellationToken);
+                var size = path.FileInfo.Size;
+                embeddedSize += size;
+                blobs.Add(new PackageBlob(hash.Value, size.Value));
             }
 
-            await tempPath.MoveToAsync(destination, overwrite: true, cancellationToken);
-        }
-        finally
-        {
-            if (tempPath.FileExists) tempPath.Delete();
+            manifest = manifest with { Blobs = blobs };
+            var manifestJson = JsonSerializer.Serialize(manifest, LoadoutPackage.JsonOptions);
+            var fingerprintJson = fingerprint is null ? null : JsonSerializer.Serialize(fingerprint, SetupFingerprint.JsonOptions);
+
+            await Task.Run(() => NativePackage.Write(
+                destination.ToNativeSeparators(destination.FileSystem.OS),
+                manifestJson,
+                fingerprintJson,
+                sources.Select(s => (s.Hash.Value, s.Path.ToNativeSeparators(s.Path.FileSystem.OS))),
+                cancellationToken: cancellationToken), cancellationToken);
         }
 
         var modCount = loadoutEntityIds.Count(id => LibraryLinkedLoadoutItem.Load(db, id).IsValid());

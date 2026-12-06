@@ -1,4 +1,4 @@
-using System.IO.Compression;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.GC;
@@ -11,6 +11,7 @@ using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
+using NexusMods.Native.Packaging;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Library;
@@ -110,9 +111,38 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
         manifest.GameId.Should().Be(GameInstallation.Game.NexusModsGameId.Value.Value);
         manifest.FormatVersion.Should().Be(LoadoutPackage.CurrentFormatVersion);
 
-        await using var stream = package.Path.Read();
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        zip.Entries.Count(e => e.FullName.StartsWith("blobs/")).Should().Be(manifest.Blobs.Count);
+        var contents = NativePackage.Read(package.Path.ToString());
+        contents.Blobs.Should().BeEquivalentTo(manifest.Blobs.Select(b => new PackageBlobInfo(b.Hash, b.Size)));
+        manifest.Blobs.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Import_RejectsFilesThatArentSetupFiles()
+    {
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await package.Path.WriteAllTextAsync("not a setup file");
+
+        var act = () => LoadoutImporter.ReadManifest(package.Path);
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Fact]
+    public async Task Import_RejectsOtherFormatVersions()
+    {
+        var loadout = await CreateModdedLoadout();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+        var manifest = await LoadoutImporter.ReadManifest(package.Path);
+
+        foreach (var version in new[] { 1, LoadoutPackage.CurrentFormatVersion + 1 })
+        {
+            await using var other = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+            var json = JsonSerializer.Serialize(manifest with { FormatVersion = version, Blobs = [] }, LoadoutPackage.JsonOptions);
+            NativePackage.Write(other.Path.ToString(), json, null, []);
+
+            var act = () => LoadoutImporter.ReadManifest(other.Path);
+            (await act.Should().ThrowAsync<InvalidDataException>()).WithMessage("*version*");
+        }
     }
 
     [Fact]

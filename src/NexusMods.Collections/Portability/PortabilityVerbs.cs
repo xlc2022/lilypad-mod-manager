@@ -21,7 +21,7 @@ internal static class PortabilityVerbs
     private static async Task<int> Export(
         [Injected] IRenderer renderer,
         [Option("l", "loadout", "Loadout to export")] Loadout.ReadOnly loadout,
-        [Option("o", "output", "Setup file to write (.lilypad)")] AbsolutePath output,
+        [Option("o", "output", "Setup file to write (.lpd)")] AbsolutePath output,
         [Option("e", "embed-all", "Store every mod in the file, so importing it needs no downloads", true)] bool embedAll,
         [Injected] LoadoutExporter exporter,
         [Injected] CancellationToken token)
@@ -35,7 +35,7 @@ internal static class PortabilityVerbs
     [Verb("loadout import", "Imports a setup file as a new loadout")]
     private static async Task<int> Import(
         [Injected] IRenderer renderer,
-        [Option("i", "input", "Setup file to import (.lilypad)")] AbsolutePath input,
+        [Option("i", "input", "Setup file to import (.lpd)")] AbsolutePath input,
         [Option("n", "name", "Name of the new loadout", true)] string? name,
         [Injected] LoadoutImporter importer,
         [Injected] CancellationToken token)
@@ -71,7 +71,7 @@ internal static class PortabilityVerbs
     [Verb("loadout inspect-export", "Shows what a setup file contains, without importing it")]
     private static async Task<int> Inspect(
         [Injected] IRenderer renderer,
-        [Option("i", "input", "Setup file to inspect (.lilypad)")] AbsolutePath input,
+        [Option("i", "input", "Setup file to inspect (.lpd)")] AbsolutePath input,
         [Injected] CancellationToken token)
     {
         var manifest = await LoadoutImporter.ReadManifest(input, token);
@@ -122,7 +122,7 @@ internal static class PortabilityVerbs
     private static async Task<int> CompareExport(
         [Injected] IRenderer renderer,
         [Option("l", "loadout", "Loadout whose game folder to check")] Loadout.ReadOnly loadout,
-        [Option("i", "input", "Setup file (.lilypad) to compare with")] AbsolutePath input,
+        [Option("i", "input", "Setup file (.lpd) to compare with")] AbsolutePath input,
         [Injected] SetupFingerprintService fingerprintService,
         [Injected] CancellationToken token)
     {

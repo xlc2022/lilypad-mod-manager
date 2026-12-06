@@ -11,6 +11,7 @@
 
 pub mod fingerprint;
 pub mod index;
+pub mod package;
 
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -230,6 +231,82 @@ pub unsafe extern "C" fn lp_hash_files(
     })
 }
 
+/// Writes a `.lpd` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
+/// `package::WriteResult`. `cancel` and `progress` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_package_write(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: package::WriteRequest, flag, report| package::write(&r, flag, report),
+    )
+}
+
+/// Reads a `.lpd` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
+/// `package::ReadRequest`; the result is a JSON `package::PackageContents`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_package_read(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: package::ReadRequest, _, _| package::read(&r),
+    )
+}
+
+/// Extracts stored files from a `.lpd` setup file into a folder, checking each against its hash. `request` is a
+/// UTF-8 JSON `package::ExtractRequest`; the result is a JSON `package::ExtractResult`. `cancel` and `progress` may
+/// be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_package_extract(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: package::ExtractRequest, flag, report| package::extract(&r, flag, report),
+    )
+}
+
 /// Compares two manifests (UTF-8 JSON) and writes the differences (JSON, see `fingerprint::Comparison`) to `out`.
 ///
 /// # Safety
@@ -251,6 +328,52 @@ pub unsafe extern "C" fn lp_fingerprint_compare(
             .map_err(|e| (LP_ERROR, format!("bad actual manifest: {e}")))?;
         serde_json::to_vec(&fingerprint::compare(&expected, &actual))
             .map_err(|e| (LP_ERROR, e.to_string()))
+    })
+}
+
+/// Shared body of the JSON-in, JSON-out jobs: parse the request, run `job` with the cancel flag and a progress
+/// reporter, and serialize its result.
+unsafe fn json_job<Req, Res>(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+    job: impl FnOnce(
+        Req,
+        &AtomicBool,
+        &(dyn Fn(fingerprint::Progress) + Sync),
+    ) -> Result<Res, fingerprint::ScanError>,
+) -> i32
+where
+    Req: serde::de::DeserializeOwned,
+    Res: serde::Serialize,
+{
+    let request = slice(request, request_len);
+    let cancel = cancel.as_ref();
+    let context = progress_context as usize;
+    guarded(out, move || {
+        let request: Req =
+            serde_json::from_slice(request).map_err(|e| (LP_ERROR, format!("bad request: {e}")))?;
+        let never = AtomicBool::new(false);
+        let flag = cancel.map(|c| &c.flag).unwrap_or(&never);
+        let report = move |p: fingerprint::Progress| {
+            if let Some(callback) = progress {
+                callback(
+                    context as *mut c_void,
+                    p.files_done,
+                    p.files_total,
+                    p.bytes_done,
+                    p.bytes_total,
+                );
+            }
+        };
+        match job(request, flag, &report) {
+            Ok(result) => serde_json::to_vec(&result).map_err(|e| (LP_ERROR, e.to_string())),
+            Err(fingerprint::ScanError::Cancelled) => Err((LP_CANCELLED, String::new())),
+            Err(e) => Err((LP_ERROR, e.to_string())),
+        }
     })
 }
 
