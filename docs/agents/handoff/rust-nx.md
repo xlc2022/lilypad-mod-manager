@@ -22,6 +22,10 @@ against its stored hash. Part 2 (separate PR) moves writing archives to Rust.
 - Still .NET: `BackupFiles` (writing), `GetFileStream` (random-access stream), GC repacking.
 - Fallback to .NET only when the native library can't be loaded, the archive folders aren't on the real file
   system, or `LILYPAD_MANAGED_FILESTORE=1`. Damaged-data errors are not retried with .NET on purpose.
+- Also fixed here: the "real disk?" check compared with `FileSystem.Shared`, but the app's file system is a
+  different `FileSystem` instance from `AddFileSystem()`. So the Rust folder rescans (PR 21), Steam detection
+  (PR 26) and this reader never ran in the real app, only in tests. `RealDisk.Is` replaces the check everywhere,
+  with tests that the app's defaults are the Rust paths.
 
 ## State
 
@@ -30,7 +34,8 @@ against its stored hash. Part 2 (separate PR) moves writing archives to Rust.
   the app's own `BackupFiles` (53 files: solid, stored, chunked up to 5 MiB) and checks index, extract-to-disk,
   extract-to-memory and `Load` are byte-for-byte the same for both readers; plus a damaged archive. DataModel,
   GC, Synchronizer, Collections and RedEngine test projects pass.
-- Not verified: the owner's real archives (many GB) and speed on them.
+- Not verified: the owner's real archives, and Rust rescans and Steam detection in the real app (they are now
+  switched on for the first time) (many GB) and speed on them.
 
 ## Next steps
 

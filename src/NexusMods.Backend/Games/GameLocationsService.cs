@@ -17,6 +17,7 @@ using NexusMods.Native.Indexing;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Hashes;
+using NexusMods.Native.FileSystems;
 
 namespace NexusMods.Backend.Games;
 
@@ -215,7 +216,7 @@ internal class GameLocationsService : IGameLocationsService
     /// indexed by the .NET code.
     /// </summary>
     internal static bool CanIndexNatively(IEnumerable<KeyValuePair<LocationId, AbsolutePath>> locations)
-        => locations.All(kv => ReferenceEquals(kv.Value.FileSystem, FileSystem.Shared));
+        => locations.All(kv => RealDisk.Is(kv.Value.FileSystem));
 
     private static string NativePath(AbsolutePath path) => path.ToNativeSeparators(path.FileSystem.OS);
 

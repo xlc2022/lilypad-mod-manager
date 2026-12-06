@@ -22,6 +22,7 @@ using NexusMods.Sdk.Threading;
 using System.Diagnostics;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.IO;
+using NexusMods.Native.FileSystems;
 
 namespace NexusMods.DataModel;
 
@@ -75,7 +76,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         }
 
         _logger = logger;
-        _useNative = ReferenceEquals(fileSystem, FileSystem.Shared) && Environment.GetEnvironmentVariable(ManagedFileStoreEnvironmentVariable) != "1";
+        _useNative = RealDisk.Is(fileSystem) && Environment.GetEnvironmentVariable(ManagedFileStoreEnvironmentVariable) != "1";
         ReloadCaches();
     }
 

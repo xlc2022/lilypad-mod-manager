@@ -85,6 +85,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `GetFileStream` and garbage-collection repacking still use `NexusMods.Archives.Nx`, which is also the fallback
   (native library missing, non-real file system, or `LILYPAD_MANAGED_FILESTORE=1`). Archives already on users'
   machines must keep reading: never change the Nx reader without the parity tests in `NxFileStoreNativeTests`.
+- Decide "is this the real disk?" with `NexusMods.Native.FileSystems.RealDisk.Is(fs)`, never
+  `ReferenceEquals(fs, FileSystem.Shared)`: the app's `IFileSystem` comes from `AddFileSystem()`, a different instance,
+  so a reference check quietly turns every native path off in the real app while tests still pass.
 - `.lpd` setup files are read and written only by the Rust library (`native/lilypad_core/src/package.rs`,
   wrapped by `NexusMods.Native.Packaging.NativePackage`); there is no .NET fallback. The C# side (`Portability/`)
   builds the manifest and decides which files go in. Changing what is stored means bumping

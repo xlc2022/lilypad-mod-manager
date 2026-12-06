@@ -50,6 +50,13 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
     }
 
     [Fact]
+    public void TheAppUsesTheRustReaderByDefault()
+    {
+        // The app's file system comes from AddFileSystem(), which is a FileSystem but not FileSystem.Shared.
+        Store.UseNative.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task RustAndDotNetReadTheSameArchives()
     {
         var files = await Backup(Contents());

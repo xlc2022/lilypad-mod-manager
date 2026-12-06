@@ -9,6 +9,7 @@ using NexusMods.Native.Steam;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
+using NexusMods.Native.FileSystems;
 
 namespace NexusMods.Backend.Games.Locators;
 
@@ -29,6 +30,9 @@ internal class SteamLocator : IGameLocator
     private readonly IFileSystem _fileSystem;
     private readonly GameFinder.RegistryUtils.IRegistry? _registry;
     private readonly bool _useNative;
+
+    /// <summary>Whether Steam is read by the Rust library.</summary>
+    internal bool UsesNative => _useNative;
     private readonly FrozenDictionary<uint, IGameData> _registeredGames;
 
     private static readonly GameStore Store = GameStore.Steam;
@@ -42,7 +46,7 @@ internal class SteamLocator : IGameLocator
         _logger = loggerFactory.CreateLogger<SteamLocator>();
         _fileSystem = fileSystem;
         _registry = registry;
-        _useNative = useNative ?? (ReferenceEquals(fileSystem, FileSystem.Shared) && Environment.GetEnvironmentVariable(ManagedSteamEnvironmentVariable) != "1");
+        _useNative = useNative ?? (RealDisk.Is(fileSystem) && Environment.GetEnvironmentVariable(ManagedSteamEnvironmentVariable) != "1");
 
         _handler = new SteamHandler(
             fileSystem: fileSystem,
