@@ -74,6 +74,22 @@ public class Program
         var services = host.Services;
         _logger = services.GetRequiredService<ILogger<Program>>();
 
+        // Lilypad: an exception that nothing catches (for example on a worker thread) ends the process.
+        // .NET only prints it to stderr, which is easy to lose when the app is started from a launcher,
+        // so write it to the log file as well before the process goes down.
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            try
+            {
+                LogMessages.UnhandledException(_logger, eventArgs.ExceptionObject as Exception, eventArgs.ExceptionObject?.GetType(), eventArgs.IsTerminating);
+                NLog.LogManager.Flush(TimeSpan.FromSeconds(5));
+            }
+            catch
+            {
+                // Never let logging hide the original crash.
+            }
+        };
+
         if (trackingSettings.EnableTracking)
         {
             Tracker.SetTracker(services.GetService<IEventTracker>());

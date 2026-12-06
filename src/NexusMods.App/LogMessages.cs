@@ -60,4 +60,16 @@ internal static partial class LogMessages
         ILogger logger,
         Exception e
     );
+
+    [LoggerMessage(
+        EventId = 5, EventName = nameof(UnhandledException),
+        Level = LogLevel.Critical,
+        Message = "Unhandled exception of type `{exceptionType}`, process terminating: `{isTerminating}`"
+    )]
+    public static partial void UnhandledException(
+        ILogger logger,
+        Exception? e,
+        Type? exceptionType,
+        bool isTerminating
+    );
 }
