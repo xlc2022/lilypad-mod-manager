@@ -96,8 +96,8 @@ Agents running in a sandbox without the `dot.net` installer have used:
   `RequiresNetworking`. CI does not run them. Collection install tests for real collections fall in this group.
 - Nothing in CI launches a real Cyberpunk 2077. Behaviour on real Windows/Linux machines must be checked by the
   owner; say so in the PR when a change needs it.
-- Known intermittent: the Library `DownloadsService` lifetime test on Windows. A single failure there is not
-  your change; rerun once before investigating.
+- The Library `DownloadsService` lifetime test used to fail intermittently (a completed download could keep the
+  inner HTTP job's last status). Fixed in #17; if it fails again, treat it as a real bug.
 
 ## Rules for every change
 

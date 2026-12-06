@@ -80,9 +80,10 @@ public sealed class DownloadsService : IDownloadsService, IDisposable
                                     if (existingItem.HasValue)
                                     {
                                         var completedDownload = existingItem.Value;
-                                        MarkJobAsCompleted(completedDownload);
-                                        // Clean up observable subscriptions
+                                        // Clean up observable subscriptions first, so a late update from the inner
+                                        // HTTP job can't overwrite the completed state set below
                                         completedDownload.Subscriptions?.Dispose();
+                                        MarkJobAsCompleted(completedDownload);
                                     }
                                 }
                                 else
@@ -257,6 +258,11 @@ public sealed class DownloadsService : IDownloadsService, IDisposable
 
     private static void MarkJobAsCompleted(DownloadInfo downloadInfo)
     {
+        // The status comes from the inner HTTP job, whose 'Completed' update can arrive after this outer job was
+        // removed and its subscriptions disposed. The outer job completing means the download is done.
+        downloadInfo.SetStatus(JobStatus.Completed);
+        downloadInfo.SetProgress(Percent.CreateClamped(1.0));
+
         // Reset transient properties that are only relevant for active downloads
         downloadInfo.SetTransferRate(Size.From(0));
         
