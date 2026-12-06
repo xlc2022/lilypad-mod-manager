@@ -40,7 +40,7 @@ Last reviewed: 2026-12-06.
 
 ## Housekeeping
 
-- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18). Step 2
-  (game folder indexing in Rust) is next once the owner has tried the fingerprint check.
+- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18), step 2
+  (game folder rescans in Rust) done (#21). Step 3 (`.lilypad` container in Rust) is in progress.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
