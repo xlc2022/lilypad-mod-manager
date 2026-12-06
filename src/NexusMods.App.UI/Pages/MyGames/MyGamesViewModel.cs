@@ -34,6 +34,8 @@ using NexusMods.App.UI.Extensions;
 using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Pages.LibraryPage;
 using NexusMods.App.UI.Settings;
+using NexusMods.App.UI.Steam;
+using NexusMods.Abstractions.Steam;
 using NexusMods.Collections;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Paths;
@@ -64,6 +66,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
     private readonly IServiceProvider _serviceProvider;
     private readonly ISynchronizerService _syncService;
     private readonly ILoadoutManager _loadoutManager;
+    private readonly ILogger _logger;
     private readonly IGameRegistry _gameRegistry;
 
     private ReadOnlyObservableCollection<IViewModelInterface> _supportedGames = new([]);
@@ -95,6 +98,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         _connection = conn;
         _loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
         _gameRegistry = gameRegistry;
+        _logger = logger;
 
         TabTitle = Language.MyGames;
         TabIcon = IconValues.GamepadOutline;
@@ -256,8 +260,21 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         vm.State = GameWidgetState.AddingGame;
 
         // The file hash database is no longer updated, so a store patch released after it was built isn't in it.
-        // Then the app can't tell genuine game files from anything else in the folder, so ask the user.
+        // Then the app can't tell genuine game files from anything else in the folder: ask the store, or the user.
         var isVersionKnown = await Task.Run(async () => await _loadoutManager.IsGameVersionKnown(installation));
+        if (!isVersionKnown)
+        {
+            var storeCheck = await CheckGameFilesWithStore(installation);
+            if (storeCheck == StoreCheckOutcome.Cancelled)
+            {
+                vm.State = GameWidgetState.DetectedGame;
+                return;
+            }
+
+            // Files the store confirmed are as good as files from the hash database
+            isVersionKnown = storeCheck == StoreCheckOutcome.Confirmed;
+        }
+
         if (!isVersionKnown)
         {
             var (cancel, hasOtherFiles, freshInstall) = (ButtonDefinitionId.Cancel, ButtonDefinitionId.From("hasOtherFiles"), ButtonDefinitionId.Accept);
@@ -383,6 +400,76 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         );
         
         return (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
+    }
+
+    private enum StoreCheckOutcome { NotChecked, Confirmed, Cancelled }
+
+    /// <summary>
+    /// Asks the game store which files belong to the installed version, signing in first if the user agrees.
+    /// </summary>
+    private async Task<StoreCheckOutcome> CheckGameFilesWithStore(GameInstallation installation)
+    {
+        var verifier = _serviceProvider.GetService<IStoreGameFileVerifier>();
+        if (verifier is null || !verifier.Supports(installation)) return StoreCheckOutcome.NotChecked;
+
+        var store = installation.LocatorResult.Store;
+        if (!await verifier.IsSignedIn())
+        {
+            var (cancel, notNow, signIn) = (ButtonDefinitionId.Cancel, ButtonDefinitionId.From("notNow"), ButtonDefinitionId.Accept);
+
+            var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
+            markdownVm.Contents = $"""
+                Your copy of {installation.Game.DisplayName} is a version that isn’t in our list of known game versions, usually because {store} updated the game after the list was last made.
+
+                We can ask {store} for the list of files in your version, so we know exactly which files are original. This needs you to sign in to {store} once by scanning a QR code with the {store} mobile app. Later {store} updates are then checked automatically.
+                """;
+
+            var dialog = DialogFactory.CreateStandardDialog(
+                title: $"Check your {installation.Game.DisplayName} files with {store}?",
+                new StandardDialogParameters { Markdown = markdownVm },
+                buttonDefinitions:
+                [
+                    new DialogButtonDefinition("Cancel", cancel),
+                    new DialogButtonDefinition("Not now", notNow, ButtonAction.Reject),
+                    new DialogButtonDefinition($"Sign in to {store}", signIn, ButtonAction.Accept, ButtonStyling.Primary),
+                ]
+            );
+
+            var answer = (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
+            if (answer == notNow) return StoreCheckOutcome.NotChecked;
+            if (answer != signIn) return StoreCheckOutcome.Cancelled;
+        }
+
+        using var signInCancellation = new CancellationTokenSource();
+        (_serviceProvider.GetService<IAuthInterventionHandler>() as SteamQrCodeAuthHandler)?.BeginSignIn(signInCancellation);
+
+        try
+        {
+            var result = await Task.Run(async () => await verifier.VerifyAndRecord(installation, cancellationToken: signInCancellation.Token));
+            return result.MatchingFiles > 0 ? StoreCheckOutcome.Confirmed : StoreCheckOutcome.NotChecked;
+        }
+        catch (OperationCanceledException)
+        {
+            return StoreCheckOutcome.NotChecked;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Failed to check the files of {Game} with {Store}", installation.Game.DisplayName, store);
+
+            var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
+            markdownVm.Contents = $"""
+                We couldn’t get the list of files from {store}: {e.Message}
+
+                Next, you can tell us whether the folder is a fresh install instead.
+                """;
+            var dialog = DialogFactory.CreateStandardDialog(
+                title: $"Couldn't check with {store}",
+                new StandardDialogParameters { Markdown = markdownVm },
+                buttonDefinitions: [new DialogButtonDefinition("OK", ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)]
+            );
+            await _windowManager.ShowDialog(dialog, DialogWindowType.Modal);
+            return StoreCheckOutcome.NotChecked;
+        }
     }
 
     private async Task<ButtonDefinitionId> ShowUnknownGameVersionDialog(

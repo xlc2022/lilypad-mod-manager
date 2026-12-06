@@ -22,9 +22,17 @@ namespace NexusMods.StandardGameLocators.TestHelpers;
 public class StubbedFileHasherService : IFileHashesService
 {
     /// <summary>
-    /// Locator ID of a store version the stubbed hash database doesn't know.
+    /// Locator ID of a store version the stubbed hash database doesn't know. Numeric, so it also works as a Steam
+    /// manifest ID.
     /// </summary>
-    public static readonly LocatorId UnknownVersionLocatorId = LocatorId.From("UnknownStoreVersion");
+    public static readonly LocatorId UnknownVersionLocatorId = LocatorId.From("900000001");
+
+    /// <summary>
+    /// A second unknown store version, for a store update from <see cref="UnknownVersionLocatorId"/>.
+    /// </summary>
+    public static readonly LocatorId UnknownUpdatedVersionLocatorId = LocatorId.From("900000002");
+
+    private static bool IsUnknownVersion(LocatorId id) => id == UnknownVersionLocatorId || id == UnknownUpdatedVersionLocatorId;
 
     private readonly IServiceProvider _provider;
     private DatomStore _datomStore;
@@ -186,7 +194,7 @@ public class StubbedFileHasherService : IFileHashesService
         }
 
         // A store version released after the hash database was built
-        if (locatorId == UnknownVersionLocatorId)
+        if (IsUnknownVersion(locatorId))
         {
             version = VanityVersion.DefaultValue;
             return false;

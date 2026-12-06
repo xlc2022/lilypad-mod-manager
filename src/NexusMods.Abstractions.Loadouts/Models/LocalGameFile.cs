@@ -38,6 +38,12 @@ public partial class LocalGameFile : IModelDefinition
     public static readonly SizeAttribute Size = new(Namespace, nameof(Size));
 
     /// <summary>
+    /// The SHA-1 the game store lists for this file, when the store confirmed it rather than the user.
+    /// Lets a later check skip reading files whose content hasn't changed.
+    /// </summary>
+    public static readonly Sha1Attribute StoreSha1 = new(Namespace, nameof(StoreSha1)) { IsOptional = true };
+
+    /// <summary>
     /// The owning game installation.
     /// </summary>
     public static readonly ReferenceAttribute<Sdk.Games.GameInstallMetadata> Game = new(Namespace, nameof(Game));

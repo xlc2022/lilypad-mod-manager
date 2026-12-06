@@ -169,10 +169,35 @@ public class Session : ISteamSession
             _logger.LogInformation("No saved auth data, logging in via QR code.");
             var authSession = await _steamClient.Authentication.BeginAuthSessionViaQRAsync(new AuthSessionDetails());
 
-            authSession.ChallengeURLChanged = () => { _handler.ShowQRCode(new Uri(authSession.ChallengeURL, UriKind.Absolute), CancellationToken.None); };
+            // Each shown QR code gets a token that is cancelled when the code is replaced or the login ends,
+            // so the handler can hide it (see IAuthInterventionHandler.ShowQRCode)
+            var qrCodeCts = new CancellationTokenSource();
+            authSession.ChallengeURLChanged = () =>
+            {
+                var previous = Interlocked.Exchange(ref qrCodeCts, new CancellationTokenSource());
+                previous.Cancel();
+                _handler.ShowQRCode(new Uri(authSession.ChallengeURL, UriKind.Absolute), qrCodeCts.Token);
+            };
 
-            _handler.ShowQRCode(new Uri(authSession.ChallengeURL, UriKind.Absolute), CancellationToken.None);
-            var pollResponse = await authSession.PollingWaitForResultAsync();
+            _handler.ShowQRCode(new Uri(authSession.ChallengeURL, UriKind.Absolute), qrCodeCts.Token);
+
+            AuthPollResult pollResponse;
+            try
+            {
+                pollResponse = await authSession.PollingWaitForResultAsync(_loginCancellation.Token);
+            }
+            catch (Exception e)
+            {
+                // Let the next Connect start over with a fresh QR code
+                _logger.LogInformation(e, "Steam QR code login did not complete");
+                _isConnected = false;
+                _steamClient.Disconnect();
+                return;
+            }
+            finally
+            {
+                qrCodeCts.Cancel();
+            }
 
             await _authStorage.SaveAsync(new AuthData
             {
@@ -197,10 +222,25 @@ public class Session : ISteamSession
         return arg => Task.Run(async () => await action(arg));
     }
 
+    /// <summary>
+    /// Cancelled when a caller gives up waiting for a QR code login, so the login stops polling.
+    /// </summary>
+    private CancellationTokenSource _loginCancellation = new();
+
     /// <inheritdoc />
     public async Task Connect(CancellationToken token)
     {
-        await ConnectedAsync(token);
+        try
+        {
+            await ConnectedAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !_isLoggedOn)
+        {
+            // Stop a pending QR code login, which also hides the code
+            var previous = Interlocked.Exchange(ref _loginCancellation, new CancellationTokenSource());
+            await previous.CancelAsync();
+            throw;
+        }
     }
 
     public async Task<ProductInfo> GetProductInfoAsync(AppId appId, CancellationToken cancellationToken = default)
