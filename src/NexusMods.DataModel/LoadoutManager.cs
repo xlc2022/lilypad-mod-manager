@@ -72,6 +72,56 @@ internal partial class LoadoutManager : ILoadoutManager
         return metadata;
     }
 
+    public async ValueTask<bool> IsGameVersionKnown(GameInstallation installation)
+    {
+        await _fileHashesService.GetFileHashesDb();
+        var locatorIds = installation.LocatorResult.LocatorIds.Distinct().ToArray();
+        return _fileHashesService.IsKnownVersion((installation.LocatorResult.Store, locatorIds));
+    }
+
+    public async ValueTask<int> RecordCurrentFilesAsGameFiles(GameInstallation installation)
+    {
+        await _fileHashesService.GetFileHashesDb();
+        await ManageInstallation(installation);
+
+        var synchronizer = installation.GetGame().Synchronizer;
+        var metadata = await synchronizer.ReindexState(installation);
+
+        var locatorIds = installation.LocatorResult.LocatorIds.Distinct().ToArray();
+        var knownPaths = _fileHashesService
+            .GetGameFiles((installation.LocatorResult.Store, locatorIds))
+            .Select(file => file.Path)
+            .ToHashSet();
+
+        using var tx = _connection.BeginTransaction();
+
+        foreach (var existing in LocalGameFile.FindByGame(metadata.Db, metadata))
+            tx.Delete(existing, recursive: false);
+
+        var count = 0;
+        foreach (var entry in DiskStateEntry.FindByGame(metadata.Db, metadata))
+        {
+            GamePath path = entry.Path;
+
+            // Only the game folder: other locations (settings, saves) are never part of a store install
+            if (path.LocationId != LocationId.Game) continue;
+            if (knownPaths.Contains(path)) continue;
+
+            _ = new LocalGameFile.New(tx)
+            {
+                Path = path.ToGamePathParentTuple(metadata.Id),
+                Hash = entry.Hash,
+                Size = entry.Size,
+                GameId = metadata.Id,
+            };
+            count++;
+        }
+
+        await tx.Commit();
+        _logger.LogInformation("Recorded {Count} files as original game files of {Game}, whose store version the file hash database doesn't know", count, installation.Game.DisplayName);
+        return count;
+    }
+
     public IJobTask<CreateLoadoutJob, Loadout.ReadOnly> CreateLoadout(GameInstallation installation, string? suggestedName = null)
     {
         return _jobMonitor.Begin(new CreateLoadoutJob(installation), async ctx =>
@@ -348,6 +398,12 @@ internal partial class LoadoutManager : ILoadoutManager
             foreach (var entry in DiskStateEntry.FindByGame(metadata.Db, metadata))
             {
                 tx.Delete(entry, recursive: false);
+            }
+
+            // The user confirms these again if the game is managed again, as the folder may have changed by then
+            foreach (var localFile in LocalGameFile.FindByGame(metadata.Db, metadata))
+            {
+                tx.Delete(localFile, recursive: false);
             }
 
             if (metadata.Contains(GameInstallMetadata.LastSyncedLoadoutId))

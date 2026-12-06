@@ -3,9 +3,9 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0x03E30ECD79A64605
-   - Total attributes: 232
-   - Total namespaces: 75
+   - Fingerprint: 0x7283084FC9911D20
+   - Total attributes: 236
+   - Total namespaces: 76
    
 ## Attributes
 | AttributeId                                                                        | Type                    | Indexed | Many  | NoHistory | 
@@ -121,6 +121,10 @@ models in the app, then validate the tests to update this file.
 | NexusMods.Loadouts.LoadoutItemWithTargetPath/TargetPath                            | Tuple3_Ref_UShort_Utf8I | True    | False | False     | 
 | NexusMods.Loadouts.LoadoutOverridesGroup/OverridesFor                              | Reference               | False   | False | False     | 
 | NexusMods.Loadouts.LoadoutSnapshot/Snapshot                                        | Reference               | False   | True  | False     | 
+| NexusMods.Loadouts.LocalGameFile/Game                                              | Reference               | False   | False | False     | 
+| NexusMods.Loadouts.LocalGameFile/Hash                                              | UInt64                  | False   | False | False     | 
+| NexusMods.Loadouts.LocalGameFile/Path                                              | Tuple3_Ref_UShort_Utf8I | False   | False | False     | 
+| NexusMods.Loadouts.LocalGameFile/Size                                              | UInt64                  | False   | False | False     | 
 | NexusMods.Loadouts.SortOrder/Loadout                                               | Reference               | True    | False | False     | 
 | NexusMods.Loadouts.SortOrder/ParentEntity                                          | UInt128                 | True    | False | False     | 
 | NexusMods.Loadouts.SortOrder/SortOrderTypeId                                       | UInt128                 | False   | False | False     | 

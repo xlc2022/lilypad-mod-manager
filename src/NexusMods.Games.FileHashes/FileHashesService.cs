@@ -435,6 +435,48 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     }
 
     /// <inheritdoc />
+    public bool IsKnownVersion(LocatorIdsWithGameStore locatorIdsWithGameStore)
+    {
+        var (gameStore, locatorIds) = locatorIdsWithGameStore;
+        if (locatorIds.Length == 0) return false;
+
+        if (gameStore == GameStore.Steam)
+        {
+            foreach (var id in locatorIds)
+            {
+                if (!ulong.TryParse(id.Value, out var parsedId)) return false;
+                if (!SteamManifest.FindByManifestId(Current, ManifestId.From(parsedId)).Any()) return false;
+            }
+
+            return true;
+        }
+
+        if (gameStore == GameStore.GOG)
+        {
+            // GOG locator IDs are a build ID plus DLC product IDs, so a known build is enough
+            foreach (var id in locatorIds)
+            {
+                if (!ulong.TryParse(id.Value, out var parsedId)) continue;
+                if (GogBuild.FindByBuildId(Current, BuildId.From(parsedId)).Any()) return true;
+            }
+
+            return false;
+        }
+
+        if (gameStore == GameStore.EGS)
+        {
+            foreach (var id in locatorIds)
+            {
+                if (!EpicGameStoreBuild.FindByManifestHash(Current, ManifestHash.FromUnsanitized(id.Value)).Any()) return false;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
     public IDb Current => _currentDb?.Db ?? throw new InvalidOperationException("No database connected");
 
     /// <inheritdoc />

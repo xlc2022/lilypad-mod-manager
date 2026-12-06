@@ -254,6 +254,26 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         if (GetJobRunningForGameInstallation(installation).IsT1) return;
 
         vm.State = GameWidgetState.AddingGame;
+
+        // The file hash database is no longer updated, so a store patch released after it was built isn't in it.
+        // Then the app can't tell genuine game files from anything else in the folder, so ask the user.
+        var isVersionKnown = await Task.Run(async () => await _loadoutManager.IsGameVersionKnown(installation));
+        if (!isVersionKnown)
+        {
+            var (cancel, hasOtherFiles, freshInstall) = (ButtonDefinitionId.Cancel, ButtonDefinitionId.From("hasOtherFiles"), ButtonDefinitionId.Accept);
+            var answer = await ShowUnknownGameVersionDialog(cancel, hasOtherFiles, freshInstall, installation);
+
+            if (answer == freshInstall)
+            {
+                await Task.Run(async () => await _loadoutManager.RecordCurrentFilesAsGameFiles(installation));
+            }
+            else if (answer != hasOtherFiles)
+            {
+                vm.State = GameWidgetState.DetectedGame;
+                return;
+            }
+        }
+
         var loadout = await Task.Run(async () => await ManageGame(installation));
         
         // Check if there are external changes
@@ -268,7 +288,8 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                 doNothing,
                 clean,
                 changeEntries,
-                installation
+                installation,
+                canClean: isVersionKnown
             );
             
             if (result == revert)
@@ -281,7 +302,8 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                 Tracking.AddEvent(Events.Game.RevertManageOnDirty, new EventMetadata(name: $"{installation.Game.DisplayName} - {installation.LocatorResult.Store}"));
                 return;
             }
-            if (result == clean)
+            // Never clean on an unknown version: the files it would delete may be genuine game files
+            if (result == clean && isVersionKnown)
             {
                 vm.State = GameWidgetState.AddingGame;
                 await CleanGameFolder(installation, loadout);
@@ -312,32 +334,88 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         ButtonDefinitionId doNothing,
         ButtonDefinitionId clean,
         LoadoutItemWithTargetPath.ReadOnly[] changeEntries,
-        GameInstallation installation)
+        GameInstallation installation,
+        bool canClean)
     {
         var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
-        markdownVm.Contents = $"""
+        markdownVm.Contents = canClean
+            ? $"""
             We found {changeEntries.Length} files in the game folder that aren’t part of a clean install. To avoid conflicts with mods, **we recommend starting with a clean folder**.
             #### Important
             If you keep existing files (not recommended):
             - The existing files will be placed in **External Changes**.
             - Files in External Changes **override any mods you install later**.
             - If you stop managing this game or uninstall the app, those **files will be permanently removed**.
+            """
+            : $"""
+            We found {changeEntries.Length} files in the game folder that we can’t match to this version of the game. Because this game version isn’t in our list of known versions, some of them may be genuine game files, so we won’t offer to delete them.
+            #### Important
+            If you keep existing files:
+            - The existing files will be placed in **External Changes**.
+            - Files in External Changes **override any mods you install later**.
+            - If you stop managing this game or uninstall the app, those **files will be permanently removed**.
+
+            If this folder is really a fresh install, cancel, then add the game again and choose **It’s a fresh install**.
             """;
-        
+
+        DialogButtonDefinition[] buttons = canClean
+            ?
+            [
+                new DialogButtonDefinition("Cancel", revert),
+                new DialogButtonDefinition("Keep existing files", doNothing, ButtonAction.Reject),
+                new DialogButtonDefinition("Clean folder", clean, ButtonAction.Accept, ButtonStyling.Primary),
+            ]
+            :
+            [
+                new DialogButtonDefinition("Cancel", revert),
+                new DialogButtonDefinition("Keep existing files", doNothing, ButtonAction.Accept, ButtonStyling.Primary),
+            ];
+
         var dialog = DialogFactory.CreateStandardDialog(
-            title: $"Your {installation.Game.DisplayName} folder isn't a clean install",
+            title: canClean
+                ? $"Your {installation.Game.DisplayName} folder isn't a clean install"
+                : $"Some files in your {installation.Game.DisplayName} folder aren't recognised",
+            new StandardDialogParameters()
+            {
+                Markdown = markdownVm,
+            },
+            buttonDefinitions: buttons
+        );
+        
+        return (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
+    }
+
+    private async Task<ButtonDefinitionId> ShowUnknownGameVersionDialog(
+        ButtonDefinitionId cancel,
+        ButtonDefinitionId hasOtherFiles,
+        ButtonDefinitionId freshInstall,
+        GameInstallation installation)
+    {
+        var gameName = installation.Game.DisplayName;
+        var store = installation.LocatorResult.Store;
+
+        var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
+        markdownVm.Contents = $"""
+            Your copy of {gameName} is a version that isn’t in our list of known game versions, usually because {store} updated the game after the list was last made. Without it, we can’t tell which files in the game folder came from {store}.
+            #### Is this a fresh install?
+            - Choose **It’s a fresh install** if you just installed or verified the game in {store} and haven’t added mods or other files to the folder yourself. Everything in the folder is then treated as original game files.
+            - Choose **I’ve added files** if you have. Files we can’t match go into **External Changes**. Nothing is deleted.
+            """;
+
+        var dialog = DialogFactory.CreateStandardDialog(
+            title: $"We don't recognise this version of {gameName}",
             new StandardDialogParameters()
             {
                 Markdown = markdownVm,
             },
             buttonDefinitions:
             [
-                new DialogButtonDefinition("Cancel", revert),
-                new DialogButtonDefinition("Keep existing files", doNothing, ButtonAction.Reject),
-                new DialogButtonDefinition("Clean folder", clean, ButtonAction.Accept, ButtonStyling.Primary),
+                new DialogButtonDefinition("Cancel", cancel),
+                new DialogButtonDefinition("I've added files", hasOtherFiles, ButtonAction.Reject),
+                new DialogButtonDefinition("It's a fresh install", freshInstall, ButtonAction.Accept, ButtonStyling.Primary),
             ]
         );
-        
+
         return (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
     }
     

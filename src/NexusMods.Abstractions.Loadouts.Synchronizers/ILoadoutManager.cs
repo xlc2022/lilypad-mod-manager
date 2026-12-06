@@ -21,6 +21,19 @@ public interface ILoadoutManager
     ValueTask<GameInstallMetadata.ReadOnly> ManageInstallation(GameInstallation installation);
 
     /// <summary>
+    /// Whether the file hash database knows the exact store version of this installation. When it doesn't,
+    /// the app can't tell genuine game files from other files in the game folder.
+    /// </summary>
+    ValueTask<bool> IsGameVersionKnown(GameInstallation installation);
+
+    /// <summary>
+    /// Records every file currently in the game folder that the file hash database doesn't know as an original
+    /// game file of this installation (see <see cref="LocalGameFile"/>). Call this only when the user confirmed the
+    /// folder is a fresh install. Replaces any earlier record. Returns how many files were recorded.
+    /// </summary>
+    ValueTask<int> RecordCurrentFilesAsGameFiles(GameInstallation installation);
+
+    /// <summary>
     /// Creates a loadout for a game, managing the game if it has not previously been managed.
     /// </summary>
     IJobTask<CreateLoadoutJob, Loadout.ReadOnly> CreateLoadout(GameInstallation installation, string? suggestedName = null);
