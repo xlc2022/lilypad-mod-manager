@@ -230,6 +230,12 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
         // Bring the load orders up to date, then move one REDmod so the order isn't the default one.
         var sortOrderManager = InitAndGetSortOrderManager();
         await sortOrderManager.UpdateLoadOrders(loadout.LoadoutId);
+
+        // Each collection has its own load order, which the manager also fills in the background. Bring those up
+        // to date too, or the export can catch one half-filled and the import fills in the rest.
+        foreach (var collection in CollectionGroup.All(Connection.Db).Where(x => x.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId == loadout.LoadoutId))
+            await sortOrderManager.UpdateLoadOrders(loadout.LoadoutId, collection.CollectionGroupId);
+
         var variety = ServiceProvider.GetRequiredService<RedModSortOrderVariety>();
         var sortOrderId = variety.GetSortOrderIdFor(OneOf<LoadoutId, CollectionGroupId>.FromT0(loadout.LoadoutId)).Value;
         var items = variety.GetSortOrderItems(sortOrderId, Connection.Db).OrderBy(x => x.SortIndex).ToArray();

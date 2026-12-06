@@ -13,6 +13,7 @@ pub mod fingerprint;
 pub mod game_folder;
 pub mod index;
 pub mod package;
+pub mod steam;
 pub mod vdf;
 
 use std::ffi::c_void;
@@ -331,6 +332,57 @@ pub unsafe extern "C" fn lp_fingerprint_compare(
         serde_json::to_vec(&fingerprint::compare(&expected, &actual))
             .map_err(|e| (LP_ERROR, e.to_string()))
     })
+}
+
+/// Finds Steam, its library folders and the games installed in them. `request` is a UTF-8 JSON
+/// `steam::FindRequest`; the result is a JSON `steam::FindResult`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_find(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: steam::FindRequest, _, _| steam::find(&r),
+    )
+}
+
+/// Reads a game's Steam launch options for one account. `request` is a UTF-8 JSON
+/// `steam::LaunchOptionsRequest`; the result is a JSON `steam::LaunchOptionsResult`. `cancel` and `progress` are
+/// ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_launch_options(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: steam::LaunchOptionsRequest, _, _| steam::launch_options(&r),
+    )
 }
 
 /// Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".

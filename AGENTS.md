@@ -76,6 +76,10 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - Game folder rescans (`GameLocationsService`) read the disk through the Rust library. The original .NET code is
   still there: it runs for games on a non-real file system (in-memory tests, Wine prefix overlays), when the native
   call fails, or when the environment variable `LILYPAD_MANAGED_INDEXING=1` is set.
+- Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
+  GameFinder's Steam handler is still the fallback for non-real file systems, native failures, or
+  `LILYPAD_MANAGED_STEAM=1`. Steam's text `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`;
+  reuse it rather than writing another parser.
 - `.lpd` setup files are read and written only by the Rust library (`native/lilypad_core/src/package.rs`,
   wrapped by `NexusMods.Native.Packaging.NativePackage`); there is no .NET fallback. The C# side (`Portability/`)
   builds the manifest and decides which files go in. Changing what is stored means bumping
