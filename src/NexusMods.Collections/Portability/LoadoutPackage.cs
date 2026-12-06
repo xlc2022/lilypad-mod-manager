@@ -1,11 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JetBrains.Annotations;
+using NexusMods.Native;
+using NexusMods.Native.Packaging;
+using NexusMods.Paths;
 
 namespace NexusMods.Collections.Portability;
 
 /// <summary>
-/// A loadout package is a single file (a zip archive) that holds everything needed to rebuild a
+/// A loadout package is a single file (a zip archive, read and written by the Rust library) that holds everything needed to rebuild a
 /// loadout on another installation of the app:
 /// <list type="bullet">
 /// <item><c>manifest.json</c>: the loadout's records (mods, files, load order, conflict rules)
@@ -28,15 +31,65 @@ public static class LoadoutPackage
     /// <summary>
     /// Version of the package format written by this build.
     /// </summary>
-    public const int CurrentFormatVersion = 1;
+    /// <remarks>
+    /// Version 2: the container is read and written by the Rust library (<c>native/lilypad_core/src/package.rs</c>);
+    /// stored files are zstd-compressed and checked against their hashes. Version 1 files are not read.
+    /// </remarks>
+    public const int CurrentFormatVersion = 2;
 
-    internal const string ManifestEntryName = "manifest.json";
-    internal const string BlobFolder = "blobs/";
-    internal const string FingerprintEntryName = "fingerprint.json";
+    /// <summary>
+    /// Reads the contents list of a setup file through the native library.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file isn't a setup file or is damaged.</exception>
+    internal static PackageContents ReadContents(AbsolutePath path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return NativePackage.Read(path.ToNativeSeparators(OSInformation.Shared), cancellationToken);
+        }
+        catch (NativeCallException e)
+        {
+            throw new InvalidDataException(Sentence(e.Message), e);
+        }
+    }
 
-    internal static string BlobEntryName(ulong hash) => $"{BlobFolder}{hash:x16}";
+    /// <summary>
+    /// Reads and checks the manifest of a setup file.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file isn't a setup file, is damaged, or is from another format version.</exception>
+    internal static LoadoutPackageManifest ParseManifest(string json)
+    {
+        LoadoutPackageManifest? manifest;
+        try
+        {
+            manifest = JsonSerializer.Deserialize<LoadoutPackageManifest>(json, JsonOptions);
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException("The setup file's manifest is damaged.", e);
+        }
 
-    internal static readonly JsonSerializerOptions JsonOptions = new()
+        if (manifest is null) throw new InvalidDataException("The setup file's manifest is empty.");
+
+        if (manifest.FormatVersion > CurrentFormatVersion)
+            throw new InvalidDataException($"This setup file was made by a newer version of Lilypad Mod Manager (format {manifest.FormatVersion}). Update the app to import it.");
+        if (manifest.FormatVersion < CurrentFormatVersion)
+            throw new InvalidDataException($"This setup file was made by an early test version of Lilypad Mod Manager (format {manifest.FormatVersion}). Export it again with this version.");
+
+        return manifest;
+    }
+
+    internal static string Sentence(string message)
+    {
+        if (message.Length == 0) return message;
+        message = char.ToUpperInvariant(message[0]) + message[1..];
+        return message.EndsWith('.') ? message : message + ".";
+    }
+
+    /// <summary>
+    /// JSON options for the manifest.
+    /// </summary>
+    public static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

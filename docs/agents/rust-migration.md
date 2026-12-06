@@ -3,7 +3,8 @@
 Status: the owner approved the plan on 2026-12-06 and chose to do steps 0 and 1 together (foundation plus the
 same-setup fingerprint); both merged in #18. On 2026-12-06 the owner asked for steps 2 and 3 next, as separate
 PRs, and said no `.lilypad` files exist yet, so step 3 needs no compatibility with the current format. Step 2 is in
-the PR "Rescan game folders with the Rust library" (handoff note [`handoff/rust-indexing.md`](handoff/rust-indexing.md)).
+the PR "Rescan game folders with the Rust library" (handoff note [`handoff/rust-indexing.md`](handoff/rust-indexing.md)). Step 3 is in the PR "Read and write
+setup files with the Rust library" (handoff note [`handoff/rust-package.md`](handoff/rust-package.md)).
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has

@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text.Json;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +14,8 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Native;
+using NexusMods.Native.Packaging;
 using NexusMods.Networking.NexusWebApi;
 using NexusMods.Paths;
 using NexusMods.Sdk;
@@ -120,24 +121,8 @@ public class LoadoutImporter
     /// </summary>
     public static async Task<LoadoutPackageManifest> ReadManifest(AbsolutePath packagePath, CancellationToken cancellationToken = default)
     {
-        await using var stream = packagePath.Read();
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        return await ReadManifest(zip, cancellationToken);
-    }
-
-    private static async Task<LoadoutPackageManifest> ReadManifest(ZipArchive zip, CancellationToken cancellationToken)
-    {
-        var entry = zip.GetEntry(LoadoutPackage.ManifestEntryName)
-                    ?? throw new InvalidDataException("This file isn't a Lilypad setup file: it has no manifest.");
-
-        await using var entryStream = entry.Open();
-        var manifest = await JsonSerializer.DeserializeAsync<LoadoutPackageManifest>(entryStream, LoadoutPackage.JsonOptions, cancellationToken)
-                       ?? throw new InvalidDataException("The setup file's manifest is empty.");
-
-        if (manifest.FormatVersion > LoadoutPackage.CurrentFormatVersion)
-            throw new InvalidDataException($"This setup file was made by a newer version of Lilypad Mod Manager (format {manifest.FormatVersion}). Update the app to import it.");
-
-        return manifest;
+        var contents = await Task.Run(() => LoadoutPackage.ReadContents(packagePath, cancellationToken), cancellationToken);
+        return LoadoutPackage.ParseManifest(contents.Manifest);
     }
 
     /// <summary>
@@ -164,9 +149,7 @@ public class LoadoutImporter
         options ??= new LoadoutImportOptions();
         var warnings = new List<string>();
 
-        await using var packageStream = packagePath.Read();
-        using var zip = new ZipArchive(packageStream, ZipArchiveMode.Read);
-        var manifest = await ReadManifest(zip, cancellationToken);
+        var manifest = await ReadManifest(packagePath, cancellationToken);
 
         if (installation.Game.NexusModsGameId.Value != manifest.GameId)
             throw new InvalidOperationException($"This setup is for {manifest.GameName}, not {installation.Game.DisplayName}.");
@@ -181,7 +164,7 @@ public class LoadoutImporter
         var (resolvedLibraryItems, embeddedToCreate, downloaded, reused) = await ResolveLibraryItems(manifest, cancellationToken);
 
         // 2. Put the stored file contents into the file store.
-        var restored = await RestoreBlobs(zip, manifest, cancellationToken);
+        var restored = await RestoreBlobs(packagePath, manifest, cancellationToken);
 
         // 3. Make sure every file of the loadout is now available.
         await CheckAllFilesAvailable(manifest, cancellationToken);
@@ -298,7 +281,7 @@ public class LoadoutImporter
         return false;
     }
 
-    private async Task<int> RestoreBlobs(ZipArchive zip, LoadoutPackageManifest manifest, CancellationToken cancellationToken)
+    private async Task<int> RestoreBlobs(AbsolutePath packagePath, LoadoutPackageManifest manifest, CancellationToken cancellationToken)
     {
         var missing = new List<PackageBlob>();
         foreach (var blob in manifest.Blobs)
@@ -308,23 +291,27 @@ public class LoadoutImporter
 
         if (missing.Count == 0) return 0;
 
+        // The native library extracts in parallel and checks every file against its hash.
         await using var folder = _temporaryFileManager.CreateFolder();
-        var entries = new List<ArchivedFileEntry>(missing.Count);
-        foreach (var blob in missing)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var zipEntry = zip.GetEntry(LoadoutPackage.BlobEntryName(blob.Hash))
-                           ?? throw new InvalidDataException($"The setup file is damaged: stored file {Hash.From(blob.Hash)} is missing.");
-
-            var path = folder.Path.Combine(blob.Hash.ToString("x16"));
-            await using (var source = zipEntry.Open())
-            await using (var target = path.Create())
-            {
-                await source.CopyToAsync(target, cancellationToken);
-            }
-
-            entries.Add(new ArchivedFileEntry(new NativeFileStreamFactory(path), Hash.From(blob.Hash), Size.From(blob.Size)));
+            await Task.Run(() => NativePackage.Extract(
+                packagePath.ToNativeSeparators(packagePath.FileSystem.OS),
+                missing.Select(b => b.Hash),
+                folder.Path.ToNativeSeparators(folder.Path.FileSystem.OS),
+                cancellationToken: cancellationToken), cancellationToken);
         }
+        catch (NativeCallException e)
+        {
+            throw new InvalidDataException(LoadoutPackage.Sentence(e.Message), e);
+        }
+
+        var entries = missing
+            .Select(blob => new ArchivedFileEntry(
+                new NativeFileStreamFactory(folder.Path.Combine(NativePackage.Hex(blob.Hash))),
+                Hash.From(blob.Hash),
+                Size.From(blob.Size)))
+            .ToArray();
 
         await _fileStore.BackupFiles(entries, deduplicate: true, cancellationToken);
         return missing.Count;

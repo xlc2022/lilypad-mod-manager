@@ -101,6 +101,37 @@ namespace NexusMods.Native
         internal static extern int lp_hash_files(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Writes a `.lilypad` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
+        ///  `package::WriteResult`. `cancel` and `progress` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_package_write", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_package_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Reads a `.lilypad` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
+        ///  `package::ReadRequest`; the result is a JSON `package::PackageContents`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_package_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_package_read(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Extracts stored files from a `.lilypad` setup file into a folder, checking each against its hash. `request` is a
+        ///  UTF-8 JSON `package::ExtractRequest`; the result is a JSON `package::ExtractResult`. `cancel` and `progress` may
+        ///  be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_package_extract", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_package_extract(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Compares two manifests (UTF-8 JSON) and writes the differences (JSON, see `fingerprint::Comparison`) to `out`.
         ///
         ///  # Safety
