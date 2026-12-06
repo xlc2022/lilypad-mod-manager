@@ -1,7 +1,7 @@
 # Find Steam games with the Rust library (Rust plan step 5)
 
 - **Branch:** `claude/project-thread-td01uz` (agent tooling's name)
-- **PR:** (draft, number added after opening)
+- **PR:** #26
 - **Status item:** Housekeeping, Rust migration step 5
 - **Last updated:** 2026-12-06
 
