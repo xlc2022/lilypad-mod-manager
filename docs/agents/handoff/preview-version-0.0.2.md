@@ -1,7 +1,7 @@
 # Build preview packages as v0.0.2
 
 - **Branch:** `lilypad/preview-version-0.0.2`
-- **PR:** Draft claim pending
+- **PR:** #31 (draft claim; mark ready to trigger packaging)
 - **Status item:** None; release preparation
 - **Last updated:** 2026-12-06
 
@@ -15,7 +15,7 @@ The manual packaging workflow has no version input. Change only the version it p
 
 ## State
 
-- Both workflow calls now pass `0.0.2`. No application code changed.
+- Both workflow calls now pass `0.0.2`. No application code changed. Local YAML parsing and the version-only workflow diff passed.
 - PR packaging, the Windows/Linux test matrix, and post-merge release builds are not yet verified.
 
 ## Next steps
