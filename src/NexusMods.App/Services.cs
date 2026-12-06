@@ -8,6 +8,8 @@ using NexusMods.Abstractions.Telemetry;
 using NexusMods.App.Commandline;
 using NexusMods.App.UI;
 using NexusMods.App.UI.Settings;
+using NexusMods.App.UI.Steam;
+using NexusMods.Abstractions.Steam;
 using NexusMods.Backend;
 using NexusMods.Backend.Games.Locators;
 using NexusMods.CLI;
@@ -104,6 +106,7 @@ public static class Services
                 .AddCleanupVerbs()
                 .AddStatusVerbs()
                 .AddSteamCli()
+                .AddSingleton<IAuthInterventionHandler, SteamQrCodeAuthHandler>()
                 .AddGOG()
                 .AddFileHashes()
                 .AddGitHubApi();

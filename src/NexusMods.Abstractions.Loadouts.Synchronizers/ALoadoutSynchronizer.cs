@@ -588,7 +588,69 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             tx.Add(loadout, Loadout.LocatorIds, id);
 
         var result = await tx.Commit();
-        return loadout.Rebase(result.Db);
+        loadout = loadout.Rebase(result.Db);
+
+        // The store patched the game to a version the hash database doesn't know. Ask the store which files are
+        // the new original files, so the patched files don't end up in External Changes.
+        if (!_fileHashService.IsKnownVersion((gameLocatorResult.Store, newLocatorIds)))
+            await RecordStoreUpdate(loadout.InstallationInstance, newLocatorIds);
+
+        return loadout;
+    }
+
+    private async Task RecordStoreUpdate(GameInstallation installation, LocatorId[] newLocatorIds)
+    {
+        var verifier = _serviceProvider.GetService<IStoreGameFileVerifier>();
+
+        // Never ask the user to sign in from here: this runs in the background
+        if (verifier is not null && verifier.Supports(installation) && await verifier.IsSignedIn())
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                await verifier.VerifyAndRecord(installation, newLocatorIds, timeout.Token);
+                return;
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning(e, "Failed to check the updated files of {Game} with its store", installation.Game.DisplayName);
+            }
+        }
+        else
+        {
+            Logger.LogInformation("Can't ask the store of {Game} which files its update changed", installation.Game.DisplayName);
+        }
+
+        // Without the store's list, a recorded game file that changed during the update was almost certainly
+        // changed by the update. Record the new content: dropping the record would make the sync delete the file,
+        // and keeping the old content would make it try to put back content that isn't backed up.
+        var metadata = await ReindexState(installation);
+        var diskState = GetDiskState(metadata);
+
+        using var tx = Connection.BeginTransaction();
+        var changed = 0;
+        foreach (var localFile in LocalGameFile.FindByGame(metadata.Db, metadata))
+        {
+            if (!diskState.TryGetValue(localFile.Path, out var disk))
+            {
+                // Removed by the update
+                tx.Delete(localFile, recursive: false);
+                changed++;
+                continue;
+            }
+
+            if (disk.Hash == localFile.Hash) continue;
+
+            tx.Add(localFile, LocalGameFile.Hash, disk.Hash);
+            tx.Add(localFile, LocalGameFile.Size, disk.Size);
+            if (localFile.Contains(LocalGameFile.StoreSha1))
+                tx.Retract(localFile, LocalGameFile.StoreSha1, LocalGameFile.StoreSha1.Get(localFile));
+            changed++;
+        }
+
+        if (changed == 0) return;
+        await tx.Commit();
+        Logger.LogInformation("Updated {Count} recorded original files of {Game} that its update changed or removed", changed, installation.Game.DisplayName);
     }
 
     private async ValueTask<Loadout.ReadOnly> ReprocessOverrides(Loadout.ReadOnly loadout)
@@ -1414,9 +1476,12 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             });
         }
 
-        // If the hash database doesn't know this version, files it can't match may still be genuine game files.
-        // Put back everything that was in the game folder before the app first managed it, instead of deleting it.
-        if (!_fileHashService.IsKnownVersion((installation.LocatorResult.Store, locatorIds)) &&
+        // If neither the hash database nor the store confirmed this version's files, files we can't match may still
+        // be genuine game files. Put back everything that was in the game folder before the app first managed it,
+        // instead of deleting it.
+        var storeConfirmedFiles = LocalGameFile.FindByGame(metadata.Db, metadata).Any(file => file.Contains(LocalGameFile.StoreSha1));
+        if (!storeConfirmedFiles &&
+            !_fileHashService.IsKnownVersion((installation.LocatorResult.Store, locatorIds)) &&
             metadata.Contains(Sdk.Games.GameInstallMetadata.InitialDiskStateTransaction))
         {
             var initialState = ((ILoadoutSynchronizer)this).GetDiskStateForGameAsOf(metadata, TxId.From(metadata.InitialDiskStateTransaction.Id.Value));

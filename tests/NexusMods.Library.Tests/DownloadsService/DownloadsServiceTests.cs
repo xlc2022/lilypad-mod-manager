@@ -161,8 +161,9 @@ public class DownloadsServiceTests(
             .Should().BeTrue("job should be in ActiveDownloads when started");
         completedDownloads.Should().BeEmpty("job should not be in CompletedDownloads when started");
         
-        // 3. Complete job - should move to CompletedDownloads only
-        context.CompleteJob();
+        // 3. Complete job - should move to CompletedDownloads only. The outer job finishes before the service
+        //    sees the inner HTTP job's 'Completed' status, which is the order that made this test flaky in CI.
+        context.CompleteOuterJobOnly();
         await context.JobTask.Job.WaitAsync();
         
         // Wait for completion to be processed by collections
@@ -171,6 +172,10 @@ public class DownloadsServiceTests(
         (await SyncHelpers.WaitForCollectionCount(activeDownloads, 0, TimeSpan.FromSeconds(30)))
             .Should().BeTrue("completed job should not be in ActiveDownloads");
         
+        // The inner HTTP job finishing later changes nothing
+        context.HttpCompletionSource.TrySetResult(context.HttpJob.Destination);
+        await context.HttpJobTask.Job.WaitAsync();
+
         // Verify final state
         allDownloads.Should().HaveCount(1, "completed job should remain in AllDownloads");
         completedDownloads.Should().HaveCount(1, "completed job should be in CompletedDownloads");

@@ -139,6 +139,17 @@ public class TestDownloadJobContext
     }
     
     /// <summary>
+    /// Completes only the outer download job, leaving the inner HTTP job running, so the HTTP job's 'Completed'
+    /// status arrives late (or not at all) from the service's point of view.
+    /// </summary>
+    public void CompleteOuterJobOnly()
+    {
+        StatusController.OnNext(JobStatus.Completed);
+        ProgressController.OnNext(1.0);
+        CompletionSource.TrySetResult(NexusJob.Destination);
+    }
+
+    /// <summary>
     /// Simulates job cancellation
     /// </summary>
     public void CancelJob()
