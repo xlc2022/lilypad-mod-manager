@@ -53,6 +53,23 @@
         <PackageReference Include="Spectre.Console" />
     </ItemGroup>
 
+    <!--
+        Lilypad: ship ICU inside the Linux package instead of relying on the system copy.
+        .NET aborts at startup when it can't load libicu, and some setups don't provide one
+        (for example NixOS running the AppImage through appimage-run). The version here must
+        match the package version in Directory.Packages.props, because the runtime loads the
+        files by that exact suffix. Builds without a Linux runtime identifier (dev builds,
+        tests, Windows) keep using the system ICU.
+    -->
+    <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+        <LilypadAppLocalIcuVersion>72.1.0.3</LilypadAppLocalIcuVersion>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(LilypadAppLocalIcuVersion)' != ''">
+        <PackageReference Include="Microsoft.ICU.ICU4C.Runtime.linux-x64" />
+        <RuntimeHostConfigurationOption Include="System.Globalization.AppLocalIcu" Value="$(LilypadAppLocalIcuVersion)" />
+    </ItemGroup>
+
     <ItemGroup>
       <Compile Update="App.axaml.cs">
         <DependentUpon>App.axaml</DependentUpon>
