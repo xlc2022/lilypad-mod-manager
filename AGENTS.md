@@ -60,6 +60,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   Do the same locally, but **do not commit** that change.
 - The CLI uses `System.CommandLine` 3.0.0, which supplies a .NET Standard build for the app's .NET 9 target.
   For CLI package upgrades, run the parser and protocol tests in `NexusMods.CLI.Tests`.
+- Linux `linux-x64` publishes (the AppImage) ship their own ICU (`Microsoft.ICU.ICU4C.Runtime.linux-x64`, loaded
+  through `System.Globalization.AppLocalIcu` in `src/NexusMods.App/NexusMods.App.csproj`). If you bump that package,
+  change the version in the `.csproj` too, or the app aborts at startup.
 - All package versions live in `Directory.Packages.props` (central package management). Never put a
   `Version=` on a `PackageReference` in a `.csproj`.
 
