@@ -23,7 +23,7 @@ public sealed class NativePackageTests : IDisposable
         var big = new byte[300_000];
         new Random(1).NextBytes(big);
         var blobs = new[] { Blob("a", "hello"u8.ToArray()), Blob("b", big), Blob("empty", []) };
-        var output = Path.Combine(_root.FullName, "setup.lilypad");
+        var output = Path.Combine(_root.FullName, "setup.lpd");
 
         var progress = new List<NativeProgress>();
         var written = NativePackage.Write(output, """{"formatVersion":2}""", """{"files":[]}""", blobs, progress.Add);
@@ -35,7 +35,7 @@ public sealed class NativePackageTests : IDisposable
             new PackageBlobInfo(blobs[2].Hash, 0),
         });
         File.Exists(output).Should().BeTrue();
-        File.Exists(Path.Combine(_root.FullName, "setup.lilypad.tmp")).Should().BeFalse();
+        File.Exists(Path.Combine(_root.FullName, "setup.lpd.tmp")).Should().BeFalse();
         progress.Should().NotBeEmpty();
 
         var contents = NativePackage.Read(output);
@@ -54,7 +54,7 @@ public sealed class NativePackageTests : IDisposable
     public void Write_RefusesAFileThatDoesntMatchItsHash()
     {
         var (_, path) = Blob("a", "hello"u8.ToArray());
-        var output = Path.Combine(_root.FullName, "setup.lilypad");
+        var output = Path.Combine(_root.FullName, "setup.lpd");
 
         var act = () => NativePackage.Write(output, "{}", null, [(42UL, path)]);
 
@@ -66,7 +66,7 @@ public sealed class NativePackageTests : IDisposable
     [Fact]
     public void Extract_ReportsMissingFiles()
     {
-        var output = Path.Combine(_root.FullName, "setup.lilypad");
+        var output = Path.Combine(_root.FullName, "setup.lpd");
         NativePackage.Write(output, "{}", null, []);
 
         var act = () => NativePackage.Extract(output, [42UL], Path.Combine(_root.FullName, "out"));
@@ -77,7 +77,7 @@ public sealed class NativePackageTests : IDisposable
     [Fact]
     public void Read_RefusesOtherFiles()
     {
-        var path = Path.Combine(_root.FullName, "not.lilypad");
+        var path = Path.Combine(_root.FullName, "not.lpd");
         File.WriteAllText(path, "not a zip");
 
         var act = () => NativePackage.Read(path);
@@ -91,7 +91,7 @@ public sealed class NativePackageTests : IDisposable
         var big = new byte[8_000_000];
         new Random(2).NextBytes(big);
         var blob = Blob("big", big);
-        var output = Path.Combine(_root.FullName, "setup.lilypad");
+        var output = Path.Combine(_root.FullName, "setup.lpd");
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 

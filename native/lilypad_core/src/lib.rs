@@ -231,7 +231,7 @@ pub unsafe extern "C" fn lp_hash_files(
     })
 }
 
-/// Writes a `.lilypad` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
+/// Writes a `.lpd` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
 /// `package::WriteResult`. `cancel` and `progress` may be null.
 ///
 /// # Safety
@@ -256,7 +256,7 @@ pub unsafe extern "C" fn lp_package_write(
     )
 }
 
-/// Reads a `.lilypad` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
+/// Reads a `.lpd` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
 /// `package::ReadRequest`; the result is a JSON `package::PackageContents`. `cancel` and `progress` are ignored.
 ///
 /// # Safety
@@ -281,7 +281,7 @@ pub unsafe extern "C" fn lp_package_read(
     )
 }
 
-/// Extracts stored files from a `.lilypad` setup file into a folder, checking each against its hash. `request` is a
+/// Extracts stored files from a `.lpd` setup file into a folder, checking each against its hash. `request` is a
 /// UTF-8 JSON `package::ExtractRequest`; the result is a JSON `package::ExtractResult`. `cancel` and `progress` may
 /// be null.
 ///

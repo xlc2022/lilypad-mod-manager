@@ -1,4 +1,4 @@
-//! The `.lilypad` setup file: one zip archive holding a loadout's records and the files that can't be downloaded again.
+//! The `.lpd` setup file: one zip archive holding a loadout's records and the files that can't be downloaded again.
 //!
 //! Layout (format version 2):
 //! - `manifest.json`: the loadout's records, written by the .NET side and stored here as-is (deflate).
@@ -216,7 +216,9 @@ pub fn write(
     blobs.sort_by(|a, b| a.hash.cmp(&b.hash));
 
     let output = PathBuf::from(&request.output);
-    let temp = output.with_extension("lilypad.tmp");
+    let mut temp_name = output.file_name().unwrap_or_default().to_os_string();
+    temp_name.push(".tmp");
+    let temp = output.with_file_name(temp_name);
     let result = write_to(&temp, request, &blobs, bytes_total, cancel, report);
     match result {
         Ok(stored) => {
@@ -466,7 +468,7 @@ mod tests {
         }
 
         fn package(&self) -> PathBuf {
-            self.dir.path().join("setup.lilypad")
+            self.dir.path().join("setup.lpd")
         }
 
         fn write_request(&self) -> WriteRequest {
@@ -497,7 +499,7 @@ mod tests {
         let written = write(&fx.write_request(), &not_cancelled(), &no_report).unwrap();
         assert_eq!(written.blobs.len(), fx.blobs.len());
         assert!(written.package_size > 0);
-        assert!(!fx.package().with_extension("lilypad.tmp").exists());
+        assert!(!fx.package().with_file_name("setup.lpd.tmp").exists());
 
         let contents = read(&ReadRequest {
             path: fx.package().to_string_lossy().into_owned(),
@@ -545,7 +547,7 @@ mod tests {
             "{error}"
         );
         assert!(!fx.package().exists());
-        assert!(!fx.package().with_extension("lilypad.tmp").exists());
+        assert!(!fx.package().with_file_name("setup.lpd.tmp").exists());
     }
 
     #[test]
@@ -564,7 +566,7 @@ mod tests {
     #[test]
     fn reading_something_that_is_not_a_package_fails_cleanly() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nope.lilypad");
+        let path = dir.path().join("nope.lpd");
         fs::write(&path, b"not a zip").unwrap();
         assert!(read(&ReadRequest {
             path: path.to_string_lossy().into_owned()

@@ -20,7 +20,7 @@ public readonly record struct PackageBlobInfo(ulong Hash, ulong Size);
 public record PackageContents(string Manifest, string? Fingerprint, IReadOnlyList<PackageBlobInfo> Blobs);
 
 /// <summary>
-/// The <c>.lilypad</c> setup file container, read and written by the Rust library
+/// The <c>.lpd</c> setup file container, read and written by the Rust library
 /// (<c>native/lilypad_core/src/package.rs</c>). The .NET side decides what goes in it; this only stores and checks it.
 /// </summary>
 /// <remarks>

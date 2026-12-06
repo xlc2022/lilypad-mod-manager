@@ -68,19 +68,19 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_hash_files);
 
     /// <summary>
-    /// Writes a <c>.lilypad</c> setup file. See <c>package::WriteRequest</c> and <c>package::WriteResult</c>.
+    /// Writes a <c>.lpd</c> setup file. See <c>package::WriteRequest</c> and <c>package::WriteResult</c>.
     /// </summary>
     public static byte[] PackageWrite(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_package_write);
 
     /// <summary>
-    /// Reads a <c>.lilypad</c> setup file's manifest and contents list. See <c>package::PackageContents</c>.
+    /// Reads a <c>.lpd</c> setup file's manifest and contents list. See <c>package::PackageContents</c>.
     /// </summary>
     public static byte[] PackageRead(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
         => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_package_read);
 
     /// <summary>
-    /// Extracts stored files from a <c>.lilypad</c> setup file. See <c>package::ExtractRequest</c>.
+    /// Extracts stored files from a <c>.lpd</c> setup file. See <c>package::ExtractRequest</c>.
     /// </summary>
     public static byte[] PackageExtract(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_package_extract);

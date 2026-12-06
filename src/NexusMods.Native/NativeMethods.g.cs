@@ -101,7 +101,7 @@ namespace NexusMods.Native
         internal static extern int lp_hash_files(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
-        ///  Writes a `.lilypad` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
+        ///  Writes a `.lpd` setup file. `request` is a UTF-8 JSON `package::WriteRequest`; the result is a JSON
         ///  `package::WriteResult`. `cancel` and `progress` may be null.
         ///
         ///  # Safety
@@ -111,7 +111,7 @@ namespace NexusMods.Native
         internal static extern int lp_package_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
-        ///  Reads a `.lilypad` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
+        ///  Reads a `.lpd` setup file's manifest, fingerprint and list of stored files. `request` is a UTF-8 JSON
         ///  `package::ReadRequest`; the result is a JSON `package::PackageContents`. `cancel` and `progress` are ignored.
         ///
         ///  # Safety
@@ -121,7 +121,7 @@ namespace NexusMods.Native
         internal static extern int lp_package_read(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
-        ///  Extracts stored files from a `.lilypad` setup file into a folder, checking each against its hash. `request` is a
+        ///  Extracts stored files from a `.lpd` setup file into a folder, checking each against its hash. `request` is a
         ///  UTF-8 JSON `package::ExtractRequest`; the result is a JSON `package::ExtractResult`. `cancel` and `progress` may
         ///  be null.
         ///

@@ -26,7 +26,7 @@ public static class LoadoutPackage
     /// <summary>
     /// File extension of a loadout package.
     /// </summary>
-    public const string Extension = ".lilypad";
+    public const string Extension = ".lpd";
 
     /// <summary>
     /// Version of the package format written by this build.
