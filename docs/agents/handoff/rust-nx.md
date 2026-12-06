@@ -1,7 +1,7 @@
 # Read the file store with the Rust library (Rust plan step 6, part 1)
 
 - **Branch:** `claude/project-thread-td01uz` (agent tooling's name)
-- **PR:** (number added after opening)
+- **PR:** #27
 - **Status item:** Housekeeping, Rust migration step 6
 - **Last updated:** 2026-12-06
 
