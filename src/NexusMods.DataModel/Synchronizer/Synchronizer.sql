@@ -75,6 +75,19 @@ WITH all_files AS
     0 Layer 
   FROM file_hashes.loadout_files(db)
   UNION
+  -- Game files the user confirmed on a fresh install of a version the hash database doesn't know.
+  -- Layer -1 so a hash database entry for the same path wins.
+  SELECT
+    loadout.Id Loadout,
+    NULL Id,
+    {Location: local_file.Path.Item2, Path: local_file.Path.Item3} Path,
+    local_file.Hash,
+    local_file.Size,
+    'Game'::synchronizer.ItemType ItemType,
+    -1 Layer
+  FROM MDB_LOCALGAMEFILE(Db => db) local_file
+  INNER JOIN MDB_LOADOUT(Db => db) loadout ON loadout.Installation = local_file.Game
+  UNION
   -- Loadout files on Layer 1
   SELECT
     loadout_item.Loadout,
