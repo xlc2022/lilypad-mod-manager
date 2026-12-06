@@ -19,6 +19,7 @@ Last reviewed: 2026-12-06.
 | Make backend job cancellation tests deterministic (fixes a Windows CI race) | #11 |
 | Recognise game versions newer than the frozen file hash database (ask "fresh install?", never offer Clean folder on unknown versions) | #15 |
 | Check game files with Steam (QR sign-in) when adding a game and after Steam patches | #17 |
+| Rust core library (`native/`, steps 0 and 1 of the Rust plan) and the same-setup fingerprint: stored in exports, "check setup" button on loadout cards, CLI `loadout fingerprint / compare-export` | #18 |
 
 ## Open, in priority order
 
@@ -27,17 +28,19 @@ Last reviewed: 2026-12-06.
    `LocationId.Saves` in `src/NexusMods.Games.RedEngine/Cyberpunk2077/Cyberpunk2077Game.cs`, kept out to avoid
    deleting saves). Saves live in `%USERPROFILE%/Saved Games/CD Projekt Red/Cyberpunk 2077` on Windows and in
    the Proton prefix on Linux. Any design must never delete or overwrite a save without the user asking.
-2. **Same-setup fingerprint (cross-machine build verification).** A hash of the built game folder (and the
-   loadout it came from) that can be compared between machines and stored with an export. A mismatch
-   **warns, never blocks**.
+2. **Tune the same-setup fingerprint on real machines.** The Cyberpunk exclude list
+   (`Cyberpunk2077Game.SetupFingerprintExcludes`) is a first guess; files the owner sees reported as different
+   for a harmless reason belong there. Possible follow-up: store the expected fingerprint at import so the check
+   runs automatically after the first apply, without picking the setup file again.
 3. **Re-link imported Nexus collections.** Imported collections currently become editable local collections;
    the manifest already records slug and revision so a later version can restore the link for update checks.
 4. **"Embed all mods" option in the export UI.** The CLI has `--embed-all`; the app does not offer it yet.
-5. **Real-machine check of export/import** on the owner's Windows and Linux Cyberpunk installs (needs the
-   owner; agents cannot do this).
+5. **Real-machine check of export/import and the fingerprint check** on the owner's Windows and Linux Cyberpunk
+   installs (needs the owner; agents cannot do this).
 
 ## Housekeeping
 
-- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); step 0 (foundation) awaits the owner's approval.
+- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18). Step 2
+  (game folder indexing in Rust) is next once the owner has tried the fingerprint check.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.

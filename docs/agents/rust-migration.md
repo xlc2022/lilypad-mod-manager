@@ -1,8 +1,7 @@
 # Stepwise Rust migration plan
 
 Status: the owner approved the plan on 2026-12-06 and chose to do steps 0 and 1 together (foundation plus the
-same-setup fingerprint, handoff note [`handoff/rust-fingerprint.md`](handoff/rust-fingerprint.md)). Steps 2 and
-later are not started.
+same-setup fingerprint); both merged in #18. Steps 2 and later are not started.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has
