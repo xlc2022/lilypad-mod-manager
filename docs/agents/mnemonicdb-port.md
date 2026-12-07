@@ -31,9 +31,9 @@ and no on-disk compatibility with `MnemonicDB.rocksdb` to keep. The Rust store u
 Two kinds of RocksDB databases did exist and were converted once, in phase 3, to MnemonicDB's export format
 (`MDBX` version 1, a zip with one `database.mdbx` entry), which the Rust store imports:
 - the **game file hashes database** that Nexus Mods published (`Nexus-Mods/game-hashes`, frozen since
-  2025-09-30). The owner chose (2026-12-07) to host the converted file on a Lilypad release, tag
-  `game-hashes-2025-09-30` (`game_hashes_db.zip` and `manifest.json`); the build embeds it and the app imports
-  it into `<hashes folder>/<id>/lilypad.db`;
+  2025-09-30). The owner chose (2026-12-07) to keep the converted file in this repository,
+  `src/NexusMods.Games.FileHashes/Resources/` (`game_hashes_db.zip` and `manifest.json`); the build embeds it,
+  the app checks the `main` copy of `manifest.json` for a newer one, and imports it into `<hashes folder>/<id>/lilypad.db`;
 - the **test fixtures** under `tests/NexusMods.DataModel.Tests/Resources/databases` and
   `tests/NexusMods.DataModel.SchemaVersions.Tests/Resources/Databases`, converted as they were (no migrations
   run), so the legacy-database tests still run every migration on real data, now on the Rust engine.

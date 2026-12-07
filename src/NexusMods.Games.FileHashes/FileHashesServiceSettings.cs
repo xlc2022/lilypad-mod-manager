@@ -20,14 +20,14 @@ public record FileHashesServiceSettings : ISettings
     public TimeSpan HashDatabaseUpdateInterval { get; init; } = TimeSpan.FromMinutes(30);
     
     /// <summary>
-    /// The URL to the Github API to get the latest release.
+    /// The URL of the manifest of the newest hashes database (kept in this repository).
     /// </summary>
-    public Uri GithubManifestUrl { get; init; } = new("https://github.com/xlc2022/lilypad-mod-manager/releases/download/game-hashes-2025-09-30/manifest.json");
+    public Uri GithubManifestUrl { get; init; } = new("https://raw.githubusercontent.com/xlc2022/lilypad-mod-manager/main/src/NexusMods.Games.FileHashes/Resources/manifest.json");
     
     /// <summary>
-    /// The URL to the GitHub release to download the latest hashes database.
+    /// The URL of the newest hashes database (kept in this repository).
     /// </summary>
-    public Uri GameHashesDbUrl { get; init; } = new("https://github.com/xlc2022/lilypad-mod-manager/releases/download/game-hashes-2025-09-30/game_hashes_db.zip");
+    public Uri GameHashesDbUrl { get; init; } = new("https://raw.githubusercontent.com/xlc2022/lilypad-mod-manager/main/src/NexusMods.Games.FileHashes/Resources/game_hashes_db.zip");
     
     public RelativePath ReleaseFilePath { get; init; } = "game-hashes-release.json";
     

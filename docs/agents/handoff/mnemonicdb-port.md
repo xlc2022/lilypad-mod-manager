@@ -16,8 +16,8 @@ migrations) runs in Rust. C# keeps only thin generated models and wrappers for i
 - Owner: no Lilypad databases exist yet, so no conversion or on-disk compatibility (confirmed).
 - Port the behaviour of upstream `v0.28.2` (what the app uses), not upstream `main` (0.53.x rewrite).
 - Storage engine `redb` (pure Rust), confirmed by the owner 2026-12-07, with compaction when the database closes.
-- Game hashes database: converted once and hosted on a Lilypad release (owner, 2026-12-07). The owner uploads
-  `game_hashes_db.zip` and `manifest.json` to the release `game-hashes-2025-09-30`; builds download it.
+- Game hashes database: converted once and kept in the repository (owner, 2026-12-07), in
+  `src/NexusMods.Games.FileHashes/Resources/`; builds embed it, no download.
 - Bugs of 0.28.2 are fixed in the port, not copied; each is listed at the top of `native/lilypad_db/src/store.rs`.
 - No C# fallbacks; each phase deletes what it replaces.
 
