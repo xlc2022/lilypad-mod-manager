@@ -172,7 +172,7 @@ pub struct Store {
     db: Database,
     writer: Mutex<WriterState>,
     attrs: RwLock<Arc<AttributeCache>>,
-    options: StoreOptions,
+    pub(crate) options: StoreOptions,
 }
 
 impl Store {
@@ -916,6 +916,16 @@ pub(crate) struct TxWriter<'a, 't> {
 }
 
 impl TxWriter<'_, '_> {
+    /// The store as it was before this transaction.
+    pub(crate) fn before(&self) -> &ReadOnlyTable<GlobalKey, &'static [u8]> {
+        self.before
+    }
+
+    /// The attributes the transaction is checked against.
+    pub(crate) fn attrs(&self) -> &AttributeCache {
+        self.attrs
+    }
+
     fn remap(&mut self, id: u64) -> Result<u64> {
         if partition_of(id) != PARTITION_TEMP {
             return Ok(id);
@@ -957,7 +967,7 @@ impl TxWriter<'_, '_> {
     }
 
     /// Logs one datom (`DatomStore.LogDatom`). Returns the entity id it was written for.
-    fn log_datom(&mut self, input: &Datom) -> Result<u64> {
+    pub(crate) fn log_datom(&mut self, input: &Datom) -> Result<u64> {
         let old_e = input.e();
         let is_remapped = partition_of(old_e) == PARTITION_TEMP;
         let new_e = self.remap(old_e)?;

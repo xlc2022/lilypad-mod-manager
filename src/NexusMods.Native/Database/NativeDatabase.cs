@@ -165,6 +165,56 @@ public sealed unsafe class NativeDatabase : IDisposable
     }
 
     /// <summary>
+    /// The schema version and which of the <paramref name="known"/> migration numbers are due, in order.
+    /// </summary>
+    public NativeMigrationPlan MigrationPlan(ReadOnlySpan<ushort> known)
+    {
+        LpBuffer output;
+        int code;
+        fixed (ushort* p = known)
+        {
+            code = NativeMethods.lp_db_migration_plan(Handle, p, (nuint)known.Length, &output);
+        }
+
+        var bytes = Check(code, output);
+        var count = BitConverter.ToInt32(bytes, 3);
+        var pending = new ushort[count];
+        for (var i = 0; i < count; i++)
+            pending[i] = BitConverter.ToUInt16(bytes, 7 + i * 2);
+        return new NativeMigrationPlan(BitConverter.ToUInt16(bytes, 0), pending, bytes[2] != 0);
+    }
+
+    /// <summary>
+    /// Sets up a new database at the newest of the <paramref name="known"/> migrations, logging each as not run.
+    /// </summary>
+    public NativeTxResult InitialSchema(ReadOnlySpan<ushort> known)
+    {
+        LpBuffer output;
+        int code;
+        fixed (ushort* p = known)
+        {
+            code = NativeMethods.lp_db_initial_schema(Handle, p, (nuint)known.Length, &output);
+        }
+
+        return ReadTxResult(Check(code, output));
+    }
+
+    /// <summary>
+    /// Commits the changes of a migration with its log item and the new schema version, in one transaction.
+    /// </summary>
+    public NativeTxResult TransactMigration(ReadOnlySpan<byte> segment, int count, ushort migration)
+    {
+        LpBuffer output;
+        int code;
+        fixed (byte* data = segment)
+        {
+            code = NativeMethods.lp_db_transact_migration(Handle, data, (nuint)segment.Length, checked((uint)count), migration, &output);
+        }
+
+        return ReadTxResult(Check(code, output));
+    }
+
+    /// <summary>
     /// Removes entities and every trace of them (history and transaction log included).
     /// </summary>
     public NativeTxResult Excise(ReadOnlySpan<ulong> ids)
@@ -616,3 +666,8 @@ public readonly unsafe struct NativeCursor : IDisposable
         if (_cursor is not null) NativeMethods.lp_cursor_free(_cursor);
     }
 }
+
+/// <summary>
+/// The schema version of a database, the migrations it still needs, and whether a newer app made it.
+/// </summary>
+public sealed record NativeMigrationPlan(ushort Current, ushort[] Pending, bool Newer);

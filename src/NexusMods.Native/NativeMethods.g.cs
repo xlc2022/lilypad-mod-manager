@@ -521,6 +521,38 @@ namespace NexusMods.Native
         internal static extern int lp_db_transact(LpDb* db, byte* segment, nuint segment_len, uint count, LpBuffer* @out);
 
         /// <summary>
+        ///  The schema version and which of the `count` `known` migration numbers are due. The output is
+        ///  `[u16 current][u8 newer][u32 n][u16 pending...]`; `newer` is 1 when the database was made by an app that knows
+        ///  later migrations than every one in `known`.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_migration_plan", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_migration_plan(LpDb* db, ushort* known, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Sets up a new database at the newest of the `known` migrations, logging each as not run. Refused for a database
+        ///  that has a schema version. The output is the transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_initial_schema", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_initial_schema(LpDb* db, ushort* known, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Commits the changes of migration `migration` (`count` datoms in the `IndexSegment` layout, possibly none) with
+        ///  its log item and the new schema version, in one transaction. Refused unless `migration` is newer than the
+        ///  database's version. The output is the transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `segment` must point to `segment_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_transact_migration", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_transact_migration(LpDb* db, byte* segment, nuint segment_len, uint count, ushort migration, LpBuffer* @out);
+
+        /// <summary>
         ///  Removes entities and every trace of them, history and transaction log included (`Excise`). The output is the
         ///  transaction result.
         ///

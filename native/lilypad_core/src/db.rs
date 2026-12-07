@@ -93,6 +93,15 @@ fn db_error(e: Error) -> Failure {
     }
 }
 
+/// A copy of `count` 16-bit numbers (none for a null pointer).
+unsafe fn numbers(p: *const u16, count: usize) -> Vec<u16> {
+    if p.is_null() || count == 0 {
+        Vec::new()
+    } else {
+        std::slice::from_raw_parts(p, count).to_vec()
+    }
+}
+
 fn tx_result(r: &TxResult) -> Vec<u8> {
     let mut out = Vec::with_capacity(12 + r.remaps.len() * 16);
     out.extend_from_slice(&r.tx_id.to_le_bytes());
@@ -425,6 +434,81 @@ pub unsafe extern "C" fn lp_db_transact(
     guarded(out, move || {
         let datoms = decode_segment(count as usize, segment).map_err(db_error)?;
         let result = db.store.transact(&datoms).map_err(db_error)?;
+        Ok(tx_result(&result))
+    })
+}
+
+/// The schema version and which of the `count` `known` migration numbers are due. The output is
+/// `[u16 current][u8 newer][u32 n][u16 pending...]`; `newer` is 1 when the database was made by an app that knows
+/// later migrations than every one in `known`.
+///
+/// # Safety
+/// `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_migration_plan(
+    db: *const LpDb,
+    known: *const u16,
+    count: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let known = numbers(known, count);
+    guarded(out, move || {
+        let plan = db.store.migration_plan(&known).map_err(db_error)?;
+        let mut bytes = Vec::with_capacity(7 + plan.pending.len() * 2);
+        bytes.extend_from_slice(&plan.current.to_le_bytes());
+        bytes.push(plan.newer as u8);
+        bytes.extend_from_slice(&(plan.pending.len() as u32).to_le_bytes());
+        for m in &plan.pending {
+            bytes.extend_from_slice(&m.to_le_bytes());
+        }
+        Ok(bytes)
+    })
+}
+
+/// Sets up a new database at the newest of the `known` migrations, logging each as not run. Refused for a database
+/// that has a schema version. The output is the transaction result.
+///
+/// # Safety
+/// `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_initial_schema(
+    db: *const LpDb,
+    known: *const u16,
+    count: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let known = numbers(known, count);
+    guarded(out, move || {
+        let result = db.store.initial_schema(&known).map_err(db_error)?;
+        Ok(tx_result(&result))
+    })
+}
+
+/// Commits the changes of migration `migration` (`count` datoms in the `IndexSegment` layout, possibly none) with
+/// its log item and the new schema version, in one transaction. Refused unless `migration` is newer than the
+/// database's version. The output is the transaction result.
+///
+/// # Safety
+/// `db` must be an open database; `segment` must point to `segment_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_transact_migration(
+    db: *const LpDb,
+    segment: *const u8,
+    segment_len: usize,
+    count: u32,
+    migration: u16,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let segment = slice(segment, segment_len);
+    guarded(out, move || {
+        let datoms = decode_segment(count as usize, segment).map_err(db_error)?;
+        let result = db
+            .store
+            .transact_migration(&datoms, migration)
+            .map_err(db_error)?;
         Ok(tx_result(&result))
     })
 }

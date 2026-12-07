@@ -89,6 +89,23 @@ public interface IConnection : IDisposable, IQueryMixin
     public Task UpdateSchema(params IAttribute[] attribute);
 
     /// <summary>
+    /// The database's schema version and which of the <paramref name="known"/> migration numbers it still needs.
+    /// </summary>
+    public SchemaMigrationPlan PlanMigrations(ushort[] known);
+
+    /// <summary>
+    /// Sets up the schema version of a new database: the newest of the <paramref name="known"/> migrations, each
+    /// logged as not run. Refused for a database that already has a version.
+    /// </summary>
+    public Task<ICommitResult> SetUpSchema(ushort[] known);
+
+    /// <summary>
+    /// Commits <paramref name="tx"/> as migration <paramref name="migrationId"/>: its changes, the migration's log
+    /// item and the new schema version in one transaction.
+    /// </summary>
+    public Task<ICommitResult> CommitMigration(IMainTransaction tx, ushort migrationId);
+
+    /// <summary>
     /// Observe a slice of the database, as datoms are added or removed from the database, the observer will be updated
     /// with the changeset of datoms that have been added or removed.
     /// </summary>

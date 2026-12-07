@@ -8,6 +8,7 @@ pub mod compare;
 pub mod cursor;
 pub mod history;
 pub mod key;
+pub mod schema;
 pub mod segment;
 pub mod store;
 pub mod view;

@@ -468,6 +468,27 @@ public sealed class Connection : IConnection
         return Transact(new SimpleMigration(attribute));
     }
 
+    /// <inheritdoc />
+    public SchemaMigrationPlan PlanMigrations(ushort[] known)
+    {
+        var plan = _store.MigrationPlan(known);
+        return new SchemaMigrationPlan(plan.Current, plan.Pending, plan.Newer);
+    }
+
+    /// <inheritdoc />
+    public async Task<ICommitResult> SetUpSchema(ushort[] known)
+    {
+        var tx = new Transaction(this);
+        tx.Set(new SchemaSetup(known));
+        return await tx.Commit();
+    }
+
+    /// <inheritdoc />
+    public Task<ICommitResult> CommitMigration(IMainTransaction tx, ushort migrationId)
+    {
+        return ((Transaction)tx).CommitMigration(migrationId);
+    }
+
     public IObservable<DatomChangeSet> ObserveDatoms<TDescriptor>(TDescriptor descriptor) 
         where TDescriptor : ISliceDescriptor
     {
