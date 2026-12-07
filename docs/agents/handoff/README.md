@@ -8,3 +8,6 @@ Write it for a reader with no access to your session: facts, paths, commands, an
 
 Delete the note when its work merges, and move the item in [STATUS.md](../STATUS.md) to Done.
 Knowledge that outlives the task goes into [AGENTS.md](../../AGENTS.md) instead.
+
+When a task moves code to Rust, say in the note whether the old C# code is still there. Keeping it for parity tests
+while coding is fine; the PR that finishes the task deletes it (no fallbacks, see [AGENTS.md](../../AGENTS.md)).
