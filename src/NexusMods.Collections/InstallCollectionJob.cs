@@ -18,7 +18,6 @@ using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Loadouts;
-using NexusMods.Sdk.Tracking;
 
 namespace NexusMods.Collections;
 
@@ -97,14 +96,6 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
         var isFullyDownloaded = CollectionDownloader.IsFullyDownloaded(items, db: Connection.Db);
         if (!isFullyDownloaded) throw new InvalidOperationException("The collection hasn't fully been downloaded!");
 
-        var sw = Stopwatch.StartNew();
-        Events.CollectionsInstallationStarted(
-            collectionId: RevisionMetadata.Collection.CollectionId.Value,
-            revisionId: RevisionMetadata.RevisionId.Value,
-            gameId: RevisionMetadata.Collection.GameId.Value,
-            modCount: items.Length
-        );
-
         var root = await NexusModsLibrary.ParseCollectionJsonFile(SourceCollection, context.CancellationToken);
         var modsAndDownloads = GatherDownloads(items, root);
 
@@ -171,13 +162,6 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
             {
                 tx.Retract(collectionGroup.Id, LoadoutItem.Disabled, Null.Instance);
 
-                Events.CollectionsInstallationCompleted(
-                    collectionId: RevisionMetadata.Collection.CollectionId.Value,
-                    revisionId: RevisionMetadata.RevisionId.Value,
-                    gameId: RevisionMetadata.Collection.GameId.Value,
-                    modCount: items.Length,
-                    duration: sw
-                );
             }
             else
             {

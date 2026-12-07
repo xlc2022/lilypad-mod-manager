@@ -4,7 +4,6 @@ using Microsoft.Extensions.Hosting;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Serialization;
-using NexusMods.Abstractions.Telemetry;
 using NexusMods.App.Commandline;
 using NexusMods.App.UI;
 using NexusMods.App.UI.Settings;
@@ -35,9 +34,7 @@ using NexusMods.ProxyConsole;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.ProxyConsole;
 using NexusMods.Sdk.Settings;
-using NexusMods.Sdk.Tracking;
 using NexusMods.SingleProcess;
-using NexusMods.Telemetry;
 
 namespace NexusMods.App;
 
@@ -45,7 +42,6 @@ public static class Services
 {
     public static IServiceCollection AddApp(
         this IServiceCollection services,
-        TrackingSettings? trackingSettings = null,
         bool addStandardGameLocators = true,
         StartupMode? startupMode = null,
         ExperimentalSettings? experimentalSettings = null,
@@ -71,15 +67,10 @@ public static class Services
                 .AddJobMonitor()
                 .AddNexusModsCollections()
 
-                .AddSettings<TrackingSettings>()
                 .AddSettings<LoggingSettings>()
                 .AddSettings<ExperimentalSettings>()
                 .AddDefaultRenderers()
                 .AddDefaultParsers()
-
-                .AddSingleton<ITelemetryProvider, TelemetryProvider>()
-                // Lilypad Mod Manager: the upstream telemetry senders (OpenTelemetry collector,
-                // Matomo, Mixpanel) all report to Nexus Mods, so none of them are registered.
 
                 .AddSingleton<CommandLineConfigurator>()
                 .AddCLI()
