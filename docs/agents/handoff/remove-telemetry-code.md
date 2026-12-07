@@ -1,7 +1,7 @@
 # Delete the disabled telemetry code
 
 - **Branch:** `claude/project-thread-kabkxz`
-- **PR:** see the open PR with this title
+- **PR:** #39
 - **Status item:** none (owner request, 2026-12-07, from the architecture discussion)
 - **Last updated:** 2026-12-07
 
