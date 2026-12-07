@@ -73,7 +73,7 @@ public static class SteamAccountText
     /// </summary>
     public static SteamAccountStatus GetStatus(SteamAccountState state)
     {
-        if (!state.IsSignedIn) return SteamAccountStatus.SignedOut;
+        if (!state.IsSignedIn && !state.NeedsSignIn) return SteamAccountStatus.SignedOut;
         return state.IsUsable ? SteamAccountStatus.SignedIn : SteamAccountStatus.NeedsSignIn;
     }
 

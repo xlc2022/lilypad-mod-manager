@@ -29,6 +29,7 @@ public class SteamAccountTextTests
     {
         SteamAccountText.GetStatus(SignedIn(needsSignIn: true)).Should().Be(SteamAccountStatus.NeedsSignIn);
         SteamAccountText.GetStatus(SignedIn(DateTimeOffset.UtcNow.AddDays(-1))).Should().Be(SteamAccountStatus.NeedsSignIn);
+        SteamAccountText.GetStatus(SteamAccountState.SignedOut with { NeedsSignIn = true }).Should().Be(SteamAccountStatus.NeedsSignIn, "Steam rejected the saved sign-in");
     }
 
     [Fact]

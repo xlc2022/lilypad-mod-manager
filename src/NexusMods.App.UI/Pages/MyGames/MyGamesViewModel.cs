@@ -549,7 +549,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         {
             var (cancel, notNow, signIn) = (ButtonDefinitionId.Cancel, ButtonDefinitionId.From("notNow"), ButtonDefinitionId.Accept);
 
-            var signInNeeded = steamAccount is { Current.IsSignedIn: true }
+            var signInNeeded = steamAccount?.Current is { IsSignedIn: true } or { NeedsSignIn: true }
                 ? $"Your {store} sign-in has expired, so this needs you to sign in to {store} again by scanning a QR code with the {store} mobile app."
                 : $"This needs you to sign in to {store} once by scanning a QR code with the {store} mobile app.";
 

@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Steam;
 using NexusMods.Abstractions.Steam.DTOs;
 using NexusMods.Abstractions.Steam.Values;
-using NexusMods.Networking.Steam.DTOs;
 using NexusMods.Networking.Steam.Exceptions;
 using NexusMods.Paths;
 using NexusMods.Sdk.IO;
