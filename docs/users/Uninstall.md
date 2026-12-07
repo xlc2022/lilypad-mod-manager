@@ -44,13 +44,13 @@ Inside the App, ensure that all mods for your loadouts in all games are disabled
 To reset the app on Windows you will need to empty the contents of `%LOCALAPPDATA%\NexusMods.App`. 
 
 1. Press ++win+"R"++ to open the "Run" command box.
-2. Paste `%LOCALAPPDATA%\NexusMods.App\` into the Open field and press OK.
+2. Paste `%LOCALAPPDATA%\LilypadModManager\` into the Open field and press OK.
 3. This will open the correct folder in a File Explorer window.
 4. Delete the contents of this folder. 
 5. Delete the app itself (or uninstall it using the Windows system settings if possible). 
 
 ### Manual Uninstall on Linux
-To reset the app on Linux you will need to empty the contents of `$XDG_STATE_HOME/NexusMods.App/Logs` and `$XDG_DATA_HOME/NexusMods.App`.
+To reset the app on Linux you will need to empty the contents of `$XDG_STATE_HOME/LilypadModManager` and `$XDG_DATA_HOME/LilypadModManager`.
 
 1. Navigate to your Desktop (on Steam Deck you will need to be in Desktop Mode, which can be found in the power menu).
 2. Open a terminal window (e.g. Konsole)
