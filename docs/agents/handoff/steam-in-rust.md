@@ -1,7 +1,7 @@
 # One Steam sign-in for every game
 
 - **Branch:** `claude/project-thread-uv4q7d`
-- **PR:** see the open PR for this branch
+- **PR:** #34
 - **Status item:** none (new owner request, 2026-12-07)
 - **Last updated:** 2026-12-07
 
