@@ -7,8 +7,6 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Europe/London"
-    reviewers:
-      - "Nexus-Mods/nexusmods-app-developers"
     labels:
       - "area-dependencies"
     allow:
@@ -20,6 +18,18 @@ updates:
     ignore:
       # NOTE(erri120): "special" dependencies that are tied to the roslyn compiler version
       - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
+      # The app targets .NET 9 and CI builds with the .NET 9 SDK. Packages versioned with the runtime
+      # (Microsoft.Extensions.*, Microsoft.AspNetCore.*, System.*) and SDK build tasks (SourceLink) must stay
+      # on their current major version until the app moves to a newer .NET; that move is its own PR.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.SourceLink.*"
+        update-types: ["version-update:semver-major"]
     groups:
       System:
         patterns:

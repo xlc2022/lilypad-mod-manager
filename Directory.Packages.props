@@ -13,11 +13,11 @@
     <PackageVersion Include="Bannerlord.ModuleManager" Version="6.0.246" />
     <PackageVersion Include="BsDiff" Version="1.1.0" />
     <PackageVersion Include="LinqGen" Version="0.3.1" />
-    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="9.0.8" />
+    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="9.0.23" />
     <PackageVersion Include="LinuxDesktopUtils.XDGDesktopPortal" Version="1.0.2" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="9.8.0" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.8.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="9.10.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="9.10.0" />
     <PackageVersion Include="Nerdbank.FullDuplexStream" Version="1.1.12" />
     <PackageVersion Include="Nerdbank.Streams" Version="2.13.16" />
     <PackageVersion Include="NexusMods.Hashing.xxHash3.Paths" Version="3.0.4" />
@@ -58,7 +58,7 @@
     <PackageVersion Include="ZString" Version="2.6.0" />
     <!-- Dependencies of the MnemonicDB 0.28.2 source in src/ (see docs/agents/mnemonicdb-port.md) -->
     <PackageVersion Include="DuckDB.NativeBinaries" Version="1.4.0" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.8" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.23" />
     <PackageVersion Include="Reloaded.Memory" Version="9.4.2" />
     <PackageVersion Include="System.CodeDom" Version="9.0.0" />
     <PackageVersion Include="Weave" Version="2.1.0" />
@@ -97,14 +97,14 @@
     <PackageVersion Include="System.IO.Hashing" Version="9.0.4" />
     <PackageVersion Include="System.Linq.Async" Version="7.0.1" />
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.8" />
+    <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="9.0.23" />
     <PackageVersion Include="Microsoft.ICU.ICU4C.Runtime.linux-x64" Version="72.1.0.3" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.8" />
-    <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="9.0.8" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.23" />
+    <PackageVersion Include="Microsoft.Extensions.ObjectPool" Version="9.0.23" />
     <PackageVersion Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
