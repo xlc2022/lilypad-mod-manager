@@ -120,9 +120,9 @@ the app stays on Avalonia and MnemonicDB.
 
 - **UI** (Avalonia, ~50k lines). No Rust UI toolkit today matches it for a data-heavy desktop app on Windows and
   Linux. Replacing it is a rewrite, not a step.
-- **MnemonicDB data model and the synchronizer logic** (except the synchronizer's decisions, moved in #41). Every feature reads and writes datoms; the schema
-  migrations and the loadout model are C# libraries with no Rust equivalent. Moving them means moving
-  everything.
+- **MnemonicDB data model.** Reopened and decided on 2026-12-07: the owner chose a full port of the database
+  to Rust. The plan is in [`mnemonicdb-port.md`](mnemonicdb-port.md). The synchronizer's acting half
+  (`RunActions`) is still C#.
 - **Nexus Mods API, login and downloads.** Generated GraphQL client, OAuth, premium downloads; working, and only
   network-bound.
 - **Game support and installers** (Cyberpunk rules, FOMOD, other games). Logic on top of the data model, no gain.
