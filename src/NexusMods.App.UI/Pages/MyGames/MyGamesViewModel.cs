@@ -32,11 +32,13 @@ using NexusMods.App.UI.Controls.MiniGameWidget.Standard;
 using NexusMods.App.UI.Dialog;
 using NexusMods.App.UI.Dialog.Enums;
 using NexusMods.App.UI.Extensions;
+using NexusMods.App.UI.Gog;
 using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Pages.LibraryPage;
 using NexusMods.App.UI.Settings;
 using NexusMods.App.UI.Steam;
 using NexusMods.Abstractions.Steam;
+using NexusMods.Abstractions.GOG;
 using NexusMods.Collections;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Paths;
@@ -588,7 +590,21 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         {
             if (signInFirst) await Task.Run(async () => await steamAccount!.SignInAsync(signInCancellation.Token));
 
-            var result = await Task.Run(async () => await verifier.VerifyAndRecord(installation, cancellationToken: signInCancellation.Token));
+            StoreGameFileVerification result;
+            try
+            {
+                result = await Task.Run(async () => await verifier.VerifyAndRecord(installation, cancellationToken: signInCancellation.Token));
+            }
+            catch (StoreSignInRequiredException) when (store == GameStore.GOG && _serviceProvider.GetService<IGogAccount>() is not null)
+            {
+                // GOG lists the files of most games to anyone, so the user is only asked when GOG refuses
+                var gogSignIn = await SignInToGogToListFiles(installation);
+                if (gogSignIn != StoreCheckOutcome.Confirmed) return gogSignIn;
+
+                // once: if GOG still refuses, the user is told why below
+                result = await Task.Run(async () => await verifier.VerifyAndRecord(installation, cancellationToken: signInCancellation.Token));
+            }
+
             return result.MatchingFiles > 0 ? StoreCheckOutcome.Confirmed : StoreCheckOutcome.NotChecked;
         }
         catch (OperationCanceledException)
@@ -613,6 +629,28 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
             await _windowManager.ShowDialog(dialog, DialogWindowType.Modal);
             return StoreCheckOutcome.NotChecked;
         }
+    }
+
+    /// <summary>
+    /// Asks whether to sign in to GOG, and signs in. <see cref="StoreCheckOutcome.Confirmed"/> means signed in.
+    /// </summary>
+    private async Task<StoreCheckOutcome> SignInToGogToListFiles(GameInstallation installation)
+    {
+        var gogAccount = _serviceProvider.GetRequiredService<IGogAccount>();
+        var flow = new GogSignInFlow(gogAccount, _serviceProvider, _logger, _windowManager.ShowDialog);
+
+        var (notNow, signIn) = (ButtonDefinitionId.From("notNow"), ButtonDefinitionId.Accept);
+        var answer = await flow.ShowDialog(
+            GogAccountText.SignInToListFilesTitle(installation.Game.DisplayName),
+            GogAccountText.SignInToListFilesMarkdown(installation.Game.DisplayName),
+            new DialogButtonDefinition(GogAccountText.NotNow, notNow, ButtonAction.Reject),
+            new DialogButtonDefinition(GogAccountText.SignIn, signIn, ButtonAction.Accept, ButtonStyling.Primary)
+        );
+
+        if (answer == notNow) return StoreCheckOutcome.NotChecked;
+        if (answer != signIn) return StoreCheckOutcome.Cancelled;
+
+        return await flow.SignIn() is null ? StoreCheckOutcome.NotChecked : StoreCheckOutcome.Confirmed;
     }
 
     private async Task<ButtonDefinitionId> ShowUnknownGameVersionDialog(

@@ -2,9 +2,11 @@ using System.Reactive.Linq;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using NexusMods.Abstractions.GOG;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Abstractions.Steam;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Gog;
 using NexusMods.App.UI.Steam;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.UI.Sdk;
@@ -53,6 +55,13 @@ public class TopBarDesignViewModel : AViewModel<ITopBarViewModel>, ITopBarViewMo
     public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
     public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; } = new();
 
+    public bool IsGogAvailable => true;
+    [Reactive] public GogAccountState GogAccount { get; set; } = GogAccountState.SignedOut;
+    [Reactive] public GogAccountStatus GogStatus { get; set; } = GogAccountStatus.SignedOut;
+    public R3.ReactiveCommand<R3.Unit> GogSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogAboutCommand { get; } = new();
+
     public TopBarDesignViewModel()
     {
         SteamSignInCommand = new R3.ReactiveCommand<R3.Unit>(_ =>
@@ -64,6 +73,17 @@ public class TopBarDesignViewModel : AViewModel<ITopBarViewModel>, ITopBarViewMo
         {
             SteamAccount = SteamAccountState.SignedOut;
             SteamStatus = SteamAccountStatus.SignedOut;
+        });
+
+        GogSignInCommand = new R3.ReactiveCommand<R3.Unit>(_ =>
+        {
+            GogAccount = new GogAccountState(IsSignedIn: true, UserName: "lilypad_player", UserId: 0, NeedsSignIn: false);
+            GogStatus = GogAccountStatus.SignedIn;
+        });
+        GogSignOutCommand = new R3.ReactiveCommand<R3.Unit>(_ =>
+        {
+            GogAccount = GogAccountState.SignedOut;
+            GogStatus = GogAccountStatus.SignedOut;
         });
 
         LogoutCommand = ReactiveCommand.Create(ToggleLogin, this.WhenAnyValue(vm => vm.IsLoggedIn));

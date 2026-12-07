@@ -42,3 +42,10 @@ public interface IStoreGameFileVerifier
 /// <param name="DifferentFiles">How many of them are in the game folder with other content, such as a mod's.</param>
 [PublicAPI]
 public record StoreGameFileVerification(int StoreFiles, int MatchingFiles, int DifferentFiles);
+
+/// <summary>
+/// Thrown by <see cref="IStoreGameFileVerifier.VerifyAndRecord"/> when the store wants a sign-in before it lists
+/// the files of the installed version, and the verifier can't sign in by itself.
+/// </summary>
+[PublicAPI]
+public class StoreSignInRequiredException(string message) : Exception(message);

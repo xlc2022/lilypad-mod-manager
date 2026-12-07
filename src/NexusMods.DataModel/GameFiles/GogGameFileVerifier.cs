@@ -42,11 +42,6 @@ internal class NativeGogFileListSource(IFileSystem fileSystem) : IGogFileListSou
 }
 
 /// <summary>
-/// GOG wants a sign-in before it lists the files of this build.
-/// </summary>
-public class StoreSignInRequiredException(string message) : Exception(message);
-
-/// <summary>
 /// Checks a GOG game folder against the file list of the installed build, as GOG lists it.
 /// </summary>
 /// <remarks>

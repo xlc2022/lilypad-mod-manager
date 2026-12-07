@@ -6,6 +6,7 @@ using Avalonia.Controls.Metadata;
 using Avalonia.ReactiveUI;
 using DynamicData.Binding;
 using NexusMods.Abstractions.NexusWebApi.Types;
+using NexusMods.App.UI.Gog;
 using NexusMods.App.UI.Steam;
 using NexusMods.UI.Sdk.Icons;
 using NexusMods.Paths;
@@ -143,6 +144,28 @@ public partial class TopBarView : ReactiveUserControl<ITopBarViewModel>
                     )
                     .DisposeWith(d);
 
+                this.BindCommand(ViewModel, vm => vm.GogSignInCommand, view => view.GogSignInMenuItem)
+                    .DisposeWith(d);
+
+                this.BindCommand(ViewModel, vm => vm.GogSignOutCommand, view => view.GogSignOutMenuItem)
+                    .DisposeWith(d);
+
+                this.BindCommand(ViewModel, vm => vm.GogAboutCommand, view => view.GogAboutMenuItem)
+                    .DisposeWith(d);
+
+                this.WhenAnyValue(
+                        view => view.ViewModel!.IsGogAvailable,
+                        view => view.ViewModel!.GogStatus,
+                        view => view.ViewModel!.GogAccount
+                    )
+                    .Subscribe(gog =>
+                        {
+                            var (isAvailable, status, account) = gog;
+                            ShowGogAccount(isAvailable, status, account.UserName);
+                        }
+                    )
+                    .DisposeWith(d);
+
                 SubscribeToWindowState(d);
             }
         );
@@ -155,22 +178,69 @@ public partial class TopBarView : ReactiveUserControl<ITopBarViewModel>
         SteamAccountButton.IsVisible = isAvailable;
         if (!isAvailable) return;
 
-        var statusSentence = SteamAccountText.StatusSentence(status, accountName);
+        ShowStoreAccount(
+            SteamAccountButton, SteamSignInMenuItem, SteamSignOutMenuItem, SteamAboutMenuItem,
+            isSignedOut: status == SteamAccountStatus.SignedOut,
+            needsSignIn: status == SteamAccountStatus.NeedsSignIn,
+            label: SteamAccountText.ButtonLabel(status, accountName),
+            toolTip: SteamAccountText.ToolTip(status, accountName),
+            automationName: $"{SteamAccountText.AutomationName}. {SteamAccountText.StatusSentence(status, accountName)}",
+            purpose: SteamAccountText.Purpose,
+            signIn: status == SteamAccountStatus.NeedsSignIn ? SteamAccountText.SignInAgain : SteamAccountText.SignIn,
+            signOut: SteamAccountText.SignOut,
+            about: SteamAccountText.About
+        );
+    }
 
-        SteamAccountButton.Text = SteamAccountText.ButtonLabel(status, accountName);
+    private void ShowGogAccount(bool isAvailable, GogAccountStatus status, string? userName)
+    {
+        GogAccountButton.IsVisible = isAvailable;
+        if (!isAvailable) return;
+
+        ShowStoreAccount(
+            GogAccountButton, GogSignInMenuItem, GogSignOutMenuItem, GogAboutMenuItem,
+            isSignedOut: status == GogAccountStatus.SignedOut,
+            needsSignIn: status == GogAccountStatus.NeedsSignIn,
+            label: GogAccountText.ButtonLabel(status, userName),
+            toolTip: GogAccountText.ToolTip(status, userName),
+            automationName: $"{GogAccountText.AutomationName}. {GogAccountText.StatusSentence(status, userName)}",
+            purpose: GogAccountText.Purpose,
+            signIn: status == GogAccountStatus.NeedsSignIn ? GogAccountText.SignInAgain : GogAccountText.SignIn,
+            signOut: GogAccountText.SignOut,
+            about: GogAccountText.About
+        );
+    }
+
+    // The Steam and GOG buttons work the same way; only the words differ
+    private static void ShowStoreAccount(
+        StandardButton button,
+        MenuItem signInMenuItem,
+        MenuItem signOutMenuItem,
+        MenuItem aboutMenuItem,
+        bool isSignedOut,
+        bool needsSignIn,
+        string label,
+        string toolTip,
+        string automationName,
+        string purpose,
+        string signIn,
+        string signOut,
+        string about)
+    {
+        button.Text = label;
         // the warning icon, so "sign in again" doesn't depend on reading the label alone
-        SteamAccountButton.ShowIcon = status == SteamAccountStatus.NeedsSignIn
+        button.ShowIcon = needsSignIn
             ? StandardButton.ShowIconOptions.Both
             : StandardButton.ShowIconOptions.Left;
-        ToolTip.SetTip(SteamAccountButton, SteamAccountText.ToolTip(status, accountName));
-        AutomationProperties.SetName(SteamAccountButton, $"{SteamAccountText.AutomationName}. {statusSentence}");
-        AutomationProperties.SetHelpText(SteamAccountButton, SteamAccountText.Purpose);
+        ToolTip.SetTip(button, toolTip);
+        AutomationProperties.SetName(button, automationName);
+        AutomationProperties.SetHelpText(button, purpose);
 
-        SteamSignInMenuItem.Header = status == SteamAccountStatus.NeedsSignIn ? SteamAccountText.SignInAgain : SteamAccountText.SignIn;
-        SteamSignInMenuItem.IsVisible = status != SteamAccountStatus.SignedIn;
-        SteamSignOutMenuItem.Header = SteamAccountText.SignOut;
-        SteamSignOutMenuItem.IsVisible = status != SteamAccountStatus.SignedOut;
-        SteamAboutMenuItem.Header = SteamAccountText.About;
+        signInMenuItem.Header = signIn;
+        signInMenuItem.IsVisible = isSignedOut || needsSignIn;
+        signOutMenuItem.Header = signOut;
+        signOutMenuItem.IsVisible = !isSignedOut;
+        aboutMenuItem.Header = about;
     }
 
     private void CloseWindow(object sender, Avalonia.Interactivity.RoutedEventArgs e)

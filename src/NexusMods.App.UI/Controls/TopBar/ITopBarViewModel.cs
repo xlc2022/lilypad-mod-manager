@@ -1,8 +1,10 @@
 using System.Reactive;
 using Avalonia.Media;
+using NexusMods.Abstractions.GOG;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Abstractions.Steam;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Gog;
 using NexusMods.App.UI.Steam;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.UI.Sdk;
@@ -56,6 +58,25 @@ public interface ITopBarViewModel : IViewModelInterface
     public R3.ReactiveCommand<R3.Unit> SteamSignInCommand { get; }
     public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
     public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; }
+
+    /// <summary>
+    /// False when this build has no GOG sign-in; the GOG button is then hidden.
+    /// </summary>
+    public bool IsGogAvailable { get; }
+
+    /// <summary>
+    /// The GOG sign-in, shared by every GOG game.
+    /// </summary>
+    public GogAccountState GogAccount { get; }
+
+    /// <summary>
+    /// What to show for <see cref="GogAccount"/>.
+    /// </summary>
+    public GogAccountStatus GogStatus { get; }
+
+    public R3.ReactiveCommand<R3.Unit> GogSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogAboutCommand { get; }
 
     public IAddPanelDropDownViewModel AddPanelDropDownViewModel { get; set; }
     
