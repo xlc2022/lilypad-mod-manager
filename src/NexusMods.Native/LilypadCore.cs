@@ -143,6 +143,13 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_import_plan);
 
     /// <summary>
+    /// Decides the loadout synchronizer's actions for every file. See <c>sync_plan::PlanRequest</c> and
+    /// <c>sync_plan::Plan</c>.
+    /// </summary>
+    public static byte[] SyncPlan(ReadOnlySpan<byte> requestJson)
+        => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_sync_plan);
+
+    /// <summary>
     /// Checks a setup file's format version. See <c>import::VersionRequest</c>.
     /// </summary>
     public static byte[] ImportCheckVersion(ReadOnlySpan<byte> requestJson)

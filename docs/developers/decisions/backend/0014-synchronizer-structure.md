@@ -1,5 +1,10 @@
 # Structure of the Synchronizer
 
+> **Lilypad:** the rule table (`ActionMapping`, `SignatureShorthand`) and the matching and processing of the sync tree described
+> below now live in the Rust library, `native/lilypad_core/src/sync_plan.rs`; the shorthand names are the comments on its rows.
+> `MergeStates` and `ProcessSyncTree` no longer exist: `BuildSyncTree` returns the tree with every file's signature and
+> actions decided. Carrying out the actions (`RunActions`) is still C#.
+
 ## Context and Problem Statement
 
 For the first part of development (until the start of alpha) the app was based on a two-method model. At various parts of the

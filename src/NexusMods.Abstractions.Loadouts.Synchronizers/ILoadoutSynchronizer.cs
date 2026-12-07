@@ -12,25 +12,16 @@ namespace NexusMods.Abstractions.Loadouts.Synchronizers;
 public interface ILoadoutSynchronizer
 {
     /// <summary>
-    /// Creates a new sync tree from the current state of the game folder, the loadout and the previous state. This
-    /// sync tree contains a matching of all the files in all 3 sources based on their path.
-    /// </summary>
-    void MergeStates(IEnumerable<PathPartPair> currentState, IEnumerable<PathPartPair> previousTree, Dictionary<GamePath, SyncNode> loadoutItems);
-    
-    /// <summary>
-    /// Builds a sync tree from a loadout and the current state of the game folder.
+    /// Builds a sync tree from a loadout and the current state of the game folder: the files of all 3 sources (disk,
+    /// previous state, loadout) matched by path, with the signature and actions of every file decided.
     /// </summary>
     Task<Dictionary<GamePath, SyncNode>> BuildSyncTree(Loadout.ReadOnly loadoutTree);
 
     /// <summary>
-    /// Builds a sync tree from the latest stored disk state and the previous disk state.
+    /// Builds a sync tree from the latest stored disk state and the previous disk state, with the signature and actions
+    /// of every file decided.
     /// </summary>
     Dictionary<GamePath, SyncNode> BuildSyncTree<T>(T latestDiskState, T previousDiskState, Loadout.ReadOnly loadout) where T : IEnumerable<PathPartPair>;
-    
-    /// <summary>
-    /// Processes the sync tree to create the signature and actions for each file, changes are made in-place on the tree.
-    /// </summary>
-    void ProcessSyncTree(Dictionary<GamePath, SyncNode> syncTree);
     
     /// <summary>
     /// Run the groupings on the game folder and return a new loadout with the changes applied.

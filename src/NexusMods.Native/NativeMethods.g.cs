@@ -244,6 +244,17 @@ namespace NexusMods.Native
         internal static extern int lp_import_check_version(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Decides what the loadout synchronizer does with every file: matches the disk, previous and loadout states by path
+        ///  and looks up each path's actions in the rule table. `request` is a UTF-8 JSON `sync_plan::PlanRequest`; the result
+        ///  is a JSON `sync_plan::Plan`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_sync_plan", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_sync_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
         ///  result is a JSON `nx::IndexResult`. `progress` is ignored.
         ///

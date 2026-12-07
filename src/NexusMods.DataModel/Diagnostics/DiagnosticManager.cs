@@ -92,7 +92,6 @@ internal sealed class DiagnosticManager : IDiagnosticManager
             lastScannedDiskState;
         
         var baseSyncTree = synchronizer.BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
-        synchronizer.ProcessSyncTree(baseSyncTree);
         var syncTree = baseSyncTree.ToFrozenDictionary();
         
         try

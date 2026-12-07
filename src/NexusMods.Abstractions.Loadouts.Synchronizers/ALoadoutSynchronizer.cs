@@ -17,6 +17,7 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.IndexSegments;
 using NexusMods.MnemonicDB.Abstractions.Query;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
+using NexusMods.Native.Loadouts;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
@@ -207,37 +208,15 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         public LoadoutItemGroup.ReadOnly Create(EntityId alternate) => throw new NotSupportedException();
     }
 
+    /// <inheritdoc />
     public Dictionary<GamePath, SyncNode> BuildSyncTree<T>(T latestDiskState, T previousDiskState, Loadout.ReadOnly loadout) where T : IEnumerable<PathPartPair>
     {
-        Dictionary<GamePath, SyncNode> syncTree = new();
-
+        var loadoutFiles = new List<LoadoutFilePart>();
         foreach (var tuple in WinningFilesQuery(Connection.Db, loadout))
         {
             var itemType = ToItemType(tuple.ItemType);
-
-            // NOTE(erri120): deleted files are not added to the sync tree
-            if (itemType == LoadoutSourceItemType.Deleted) continue;
-
-            var gamePath = new GamePath(tuple.Location, tuple.Path);
-            if (gamePath == default(GamePath)) throw new Exception($"Item of type `{itemType}` with ID `{tuple.Id}` has no valid game path!");
-
-            ref var syncTreeEntry = ref CollectionsMarshal.GetValueRefOrAddDefault(syncTree, gamePath, out var exists);
-            Debug.Assert(!exists, "query should not return duplicate items");
-
-            if (exists)
+            var part = itemType switch
             {
-                Logger.LogWarning("Duplicate file for `{Path}`: {Item}", gamePath, tuple);
-                continue;
-            }
-
-            var loadoutPart = itemType switch
-            {
-                LoadoutSourceItemType.Game => new SyncNodePart
-                {
-                    Hash = tuple.Hash,
-                    Size = tuple.Size,
-                    LastModifiedTicks = 0,
-                },
                 LoadoutSourceItemType.Loadout => new SyncNodePart
                 {
                     EntityId = tuple.Id,
@@ -246,54 +225,113 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     LastModifiedTicks = 0,
                 },
                 LoadoutSourceItemType.Intrinsic => default(SyncNodePart),
-                LoadoutSourceItemType.Deleted => throw new UnreachableException("Deleted files should've been filtered out"),
+                _ => new SyncNodePart
+                {
+                    Hash = tuple.Hash,
+                    Size = tuple.Size,
+                    LastModifiedTicks = 0,
+                },
             };
 
-            syncTreeEntry = new SyncNode
-            {
-                SourceItemType = itemType,
-                Loadout = loadoutPart,
-            };
+            loadoutFiles.Add(new LoadoutFilePart(new GamePath(tuple.Location, tuple.Path), part, itemType, tuple.Id));
         }
 
-        MergeStates(latestDiskState, previousDiskState, syncTree);
-        return syncTree;
+        return PlanSyncTree(AsList(latestDiskState), AsList(previousDiskState), loadoutFiles);
     }
 
-    /// <inheritdoc />
-    public void MergeStates(IEnumerable<PathPartPair> currentState, IEnumerable<PathPartPair> previousTree, Dictionary<GamePath, SyncNode> loadoutItems)
+    private static IReadOnlyList<PathPartPair> AsList(IEnumerable<PathPartPair> pairs) => pairs as IReadOnlyList<PathPartPair> ?? pairs.ToList();
+
+    /// <summary>
+    /// A file the loadout wants in the game folder.
+    /// </summary>
+    /// <param name="Path">Where it goes.</param>
+    /// <param name="Part">Its contents (empty for an intrinsic file).</param>
+    /// <param name="Type">What it comes from.</param>
+    /// <param name="Id">The loadout item, for messages.</param>
+    private readonly record struct LoadoutFilePart(GamePath Path, SyncNodePart Part, LoadoutSourceItemType Type, EntityId Id);
+
+    /// <summary>
+    /// Matches the three states by path and decides every path's actions, in the Rust library
+    /// (<see cref="NativeSyncPlanner"/>). Only the file store check and the game's ignore list are evaluated here, and
+    /// sent as flags.
+    /// </summary>
+    private Dictionary<GamePath, SyncNode> PlanSyncTree(IReadOnlyList<PathPartPair> disk, IReadOnlyList<PathPartPair> previous, IReadOnlyList<LoadoutFilePart> loadout)
     {
-        foreach (var node in previousTree)
+        var archived = new Dictionary<Hash, bool>();
+        bool IsArchived(Hash hash)
         {
-            ref var existing = ref CollectionsMarshal.GetValueRefOrAddDefault(loadoutItems, node.Path, out var exists);
-            if (exists)
-            {
-                existing.Previous = node.Part;
-            }
-            else
-            {
-                existing = new SyncNode
-                {
-                    Previous = node.Part,
-                };
-            }
+            if (hash == Hash.Zero) return false;
+            ref var known = ref CollectionsMarshal.GetValueRefOrAddDefault(archived, hash, out var exists);
+            if (!exists) known = HaveArchive(hash);
+            return known;
         }
-        
-        foreach (var node in currentState)
+
+        var diskFiles = new SyncStateFile[disk.Count];
+        for (var i = 0; i < disk.Count; i++)
+            diskFiles[i] = ToStateFile(disk[i]);
+
+        var previousFiles = new SyncStateFile[previous.Count];
+        for (var i = 0; i < previous.Count; i++)
+            previousFiles[i] = ToStateFile(previous[i]);
+
+        var loadoutFiles = new SyncLoadoutFile[loadout.Count];
+        for (var i = 0; i < loadout.Count; i++)
         {
-            ref var existing = ref CollectionsMarshal.GetValueRefOrAddDefault(loadoutItems, node.Path, out var exists);
-            if (exists)
-            {
-                existing.Disk = node.Part;
-            }
-            else
-            {
-                existing = new SyncNode
-                {
-                    Disk = node.Part,
-                };
-            }
+            var file = loadout[i];
+            loadoutFiles[i] = new SyncLoadoutFile(
+                file.Path.LocationId.Value,
+                file.Path.Path.ToString(),
+                file.Part.Hash.Value,
+                (SyncItemKind)file.Type,
+                IsArchived(file.Part.Hash),
+                file.Type != LoadoutSourceItemType.Deleted && IsIgnoredBackupPath(file.Path));
         }
+
+        var plan = NativeSyncPlanner.Plan(diskFiles, previousFiles, loadoutFiles);
+
+        foreach (var duplicate in plan.Duplicates)
+            Logger.LogWarning("Duplicate file for `{Path}`: {Item}", loadout[duplicate].Path, loadout[duplicate].Id);
+
+        var tree = new Dictionary<GamePath, SyncNode>(plan.Nodes.Length);
+        foreach (var node in plan.Nodes)
+        {
+            var syncNode = new SyncNode
+            {
+                Signature = (Signature)node.Signature,
+                Actions = (Actions)node.Actions,
+            };
+
+            GamePath path = default;
+            if (node.Disk >= 0)
+            {
+                path = disk[node.Disk].Path;
+                syncNode.Disk = disk[node.Disk].Part;
+            }
+
+            if (node.Previous >= 0)
+            {
+                path = previous[node.Previous].Path;
+                syncNode.Previous = previous[node.Previous].Part;
+            }
+
+            if (node.Loadout >= 0)
+            {
+                path = loadout[node.Loadout].Path;
+                syncNode.Loadout = loadout[node.Loadout].Part;
+                syncNode.SourceItemType = loadout[node.Loadout].Type;
+            }
+
+            tree.Add(path, syncNode);
+        }
+
+        return tree;
+
+        SyncStateFile ToStateFile(PathPartPair pair) => new(
+            pair.Path.LocationId.Value,
+            pair.Path.Path.ToString(),
+            pair.Part.Hash.Value,
+            IsArchived(pair.Part.Hash),
+            IsIgnoredBackupPath(pair.Path));
     }
 
     /// <inheritdoc />
@@ -388,29 +426,6 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     LastModifiedTicks = entry.LastModified.UtcTicks,
                 },
             };
-        }
-    }
-
-    /// <inheritdoc />
-    public void ProcessSyncTree(Dictionary<GamePath, SyncNode> tree)
-    {
-        foreach (var path in tree.Keys)
-        {
-            // TODO: sucks that we have to do a lookup here, but we have no way to get the ref to the value otherwise
-            ref var item = ref CollectionsMarshal.GetValueRefOrNullRef(tree, path);
-            
-            var signature = SignatureBuilder.Build(
-                diskHash: item.HaveDisk ? item.Disk.Hash : Optional<Hash>.None,
-                prevHash: item.HavePrevious ? item.Previous.Hash : Optional<Hash>.None,
-                loadoutHash: item.HaveLoadout && item.Loadout.Hash != Hash.Zero ? item.Loadout.Hash : Optional<Hash>.None,
-                diskArchived: item.HaveDisk && HaveArchive(item.Disk.Hash),
-                prevArchived: item.HavePrevious && HaveArchive(item.Previous.Hash),
-                loadoutArchived: item.Loadout.Hash != Hash.Zero && HaveArchive(item.Loadout.Hash),
-                pathIsIgnored: IsIgnoredBackupPath(path),
-                item.SourceItemType);
-
-            item.Signature = signature;
-            item.Actions = ActionMapping.MapActions(signature);
         }
     }
 
@@ -1067,7 +1082,6 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
         job?.SetStatus("Collecting files");
         var tree = await BuildSyncTree(loadout);
-        ProcessSyncTree(tree);
         loadout = await RunActions(tree, loadout, job);
 
         // Move any override files that now match game files after sync
@@ -1101,9 +1115,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     public bool ShouldSynchronize(Loadout.ReadOnly loadout, IEnumerable<PathPartPair> previousDiskState, IEnumerable<PathPartPair> lastScannedDiskState)
     {
         var syncTree = BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
-        // Process the sync tree to get the actions populated in the nodes
-        ProcessSyncTree(syncTree);
-        
+
         return syncTree.Any(n => n.Value.Actions != Actions.DoNothing);
     }
     
@@ -1111,8 +1123,6 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     public FileDiffTree LoadoutToDiskDiff(Loadout.ReadOnly loadout, List<PathPartPair> previousDiskState, List<PathPartPair> lastScannedDiskState)
     {
         var syncTree = BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
-        // Process the sync tree to get the actions populated in the nodes
-        ProcessSyncTree(syncTree);
 
         List<KeyValuePair<GamePath, DiskDiffEntry>> diffs = [];
 
@@ -1393,7 +1403,6 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     {
         var diskStateEntries = DiskStateEntry.FindByGame(state.Db, state);
         var tree = BuildSyncTree(DiskStateToPathPartPair(diskStateEntries), DiskStateToPathPartPair(diskStateEntries), loadout);
-        ProcessSyncTree(tree);
         await RunActions(tree, loadout);
     }
 
@@ -1439,7 +1448,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             }));
         }
 
-        Dictionary<GamePath, SyncNode> desiredState = new();
+        Dictionary<GamePath, LoadoutFilePart> desiredState = new();
 
         foreach (var gameFile in gameState)
         {
@@ -1449,12 +1458,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 Size = gameFile.Size,
                 LastModifiedTicks = 0,
             };
-            var syncNode = new SyncNode
-            {
-                Loadout = part,
-                SourceItemType = LoadoutSourceItemType.Game,
-            };
-            desiredState.Add(gameFile.Path, syncNode);
+            desiredState.Add(gameFile.Path, new LoadoutFilePart(gameFile.Path, part, LoadoutSourceItemType.Game, default(EntityId)));
         }
 
         // Game files the user confirmed on a version the hash database doesn't know. Without these, a reset
@@ -1464,16 +1468,12 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             GamePath path = localFile.Path;
             if (desiredState.ContainsKey(path)) continue;
 
-            desiredState.Add(path, new SyncNode
+            desiredState.Add(path, new LoadoutFilePart(path, new SyncNodePart
             {
-                Loadout = new SyncNodePart
-                {
-                    Hash = localFile.Hash,
-                    Size = localFile.Size,
-                    LastModifiedTicks = 0,
-                },
-                SourceItemType = LoadoutSourceItemType.Game,
-            });
+                Hash = localFile.Hash,
+                Size = localFile.Size,
+                LastModifiedTicks = 0,
+            }, LoadoutSourceItemType.Game, default(EntityId)));
         }
 
         // If neither the hash database nor the store confirmed this version's files, files we can't match may still
@@ -1490,29 +1490,21 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 if (path.LocationId != LocationId.Game) continue;
                 if (desiredState.ContainsKey(path)) continue;
 
-                desiredState.Add(path, new SyncNode
+                desiredState.Add(path, new LoadoutFilePart(path, new SyncNodePart
                 {
-                    Loadout = new SyncNodePart
-                    {
-                        Hash = part.Hash,
-                        Size = part.Size,
-                        LastModifiedTicks = 0,
-                    },
-                    SourceItemType = LoadoutSourceItemType.Game,
-                });
+                    Hash = part.Hash,
+                    Size = part.Size,
+                    LastModifiedTicks = 0,
+                }, LoadoutSourceItemType.Game, default(EntityId)));
             }
         }
 
-        // Merge the states into a tree. Passing in the current state as the current and previous state. 
-        // This fakes the synchronizer into thinking that there are no changes on disk and we only want to do a
-        // hard reset to the desired state.
-        MergeStates(diskState, diskState, desiredState);
-        
-        // Process the tree
-        ProcessSyncTree(desiredState);
+        // Plan with the current state as both the current and the previous state. This fakes the synchronizer into
+        // thinking that there are no changes on disk and we only want to do a hard reset to the desired state.
+        var syncTree = PlanSyncTree(diskState, diskState, desiredState.Values.ToList());
 
         // Run the groupings
-        await RunActions(desiredState, installation);
+        await RunActions(syncTree, installation);
     }
 }
 

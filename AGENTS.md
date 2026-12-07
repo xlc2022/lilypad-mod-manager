@@ -103,6 +103,12 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   C# importer only downloads mods, restores stored files, and writes the planned values to MnemonicDB (ids of records
   created by the same import are filled in there, from `refs`). Value tags that hold a record id are hard-coded in
   `import.rs` (`Reference`, `Tuple3_Ref_UShort_Utf8I`); a MnemonicDB upgrade that adds one must update that list.
+- The loadout synchronizer's decisions are made by the Rust library (`native/lilypad_core/src/sync_plan.rs`, wrapped by
+  `NativeSyncPlanner`): matching the disk, previous and loadout files by path (ignoring case exactly like `GamePath`)
+  and the rule table that picks each file's actions. `ALoadoutSynchronizer.BuildSyncTree` returns the decided tree;
+  there is no `ProcessSyncTree`. C# still reads the files from MnemonicDB, evaluates the game hooks and sends them as
+  flags (`archived` from the file store, `ignored` from `IsIgnoredBackupPath`), and carries out the actions
+  (`RunActions`). The `Signature` and `Actions` enums in C# must keep the bit values of the Rust constants.
 - Nexus Mods collections keep their Nexus link across export/import: the manifest stores the exporting machine's
   ids of the collection, revision, collection archive and every listed mod (`PackageCollection.Link`); the importer
   finds or downloads the revision (needs Nexus sign-in) and `native/lilypad_core/src/collection_link.rs` matches

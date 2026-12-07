@@ -45,6 +45,7 @@ Last reviewed: 2026-12-06.
   (game folder rescans in Rust) done (#21), step 3 (`.lpd` setup files read and written in Rust) done (#22).
   Step 5 (Steam library detection in Rust) done (#26). Step 6 (Nx file store) done: reading (#27) and writing
   (#29). Step 4 (7z/zip) was dropped by the owner on
-  2026-12-07: extraction stays on the bundled `7zz`.
+  2026-12-07: extraction stays on the bundled `7zz`. Loadout engine decisions (sync rule table and tree
+  building) moved to Rust (#41); the acting half (`RunActions`) is still C#.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.

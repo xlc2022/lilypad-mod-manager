@@ -1,8 +1,9 @@
-using DynamicData.Kernel;
-using NexusMods.Hashing.xxHash3;
-
 namespace NexusMods.Abstractions.Loadouts.Synchronizers.Rules;
 
+/// <summary>
+/// What the synchronizer knows about a file: which sources have it, which hashes are equal, and so on. Computed by the
+/// Rust library (<c>native/lilypad_core/src/sync_plan.rs</c>), which uses the same bit values.
+/// </summary>
 [Flags]
 public enum Signature : ushort
 {
@@ -70,57 +71,4 @@ public enum Signature : ushort
     /// True if the item is an intrinsic file, i.e. not from a mod or the game files
     /// </summary>
     IsIntrinsicFile = 1 << 11,
-}
-
-
-/// <summary>
-/// A builder for creating a <see cref="Signature"/> from its components, assign the properties and call <see cref="Build"/> to get the final <see cref="Signature"/>.
-/// </summary>
-public static class SignatureBuilder
-{
-    /// <summary>
-    /// Builds the final <see cref="Signature"/> from the arguments.
-    /// </summary>
-    /// <returns></returns>
-    public static Signature Build(Optional<Hash> diskHash, Optional<Hash> prevHash, Optional<Hash> loadoutHash, bool diskArchived, bool prevArchived, bool loadoutArchived, bool pathIsIgnored, LoadoutSourceItemType? sourceItemType)
-    {
-        var sig = Signature.Empty;
-
-        if (diskHash.HasValue)
-            sig |= Signature.DiskExists;
-        
-        if (prevHash.HasValue)
-            sig |= Signature.PrevExists;
-        
-        if (loadoutHash.HasValue)
-            sig |= Signature.LoadoutExists;
-
-        if (diskHash.HasValue && prevHash.HasValue && diskHash.Value == prevHash.Value)
-            sig |= Signature.DiskEqualsPrev;
-        
-        if (prevHash.HasValue && loadoutHash.HasValue && prevHash.Value == loadoutHash.Value)
-            sig |= Signature.PrevEqualsLoadout;
-        
-        if (diskHash.HasValue && loadoutHash.HasValue && diskHash.Value == loadoutHash.Value)
-            sig |= Signature.DiskEqualsLoadout;
-
-        if (diskArchived)
-            sig |= Signature.DiskArchived;
-        
-        if (prevArchived)
-            sig |= Signature.PrevArchived;
-        
-        if (loadoutArchived)
-            sig |= Signature.LoadoutArchived;
-
-        if (pathIsIgnored)
-            sig |= Signature.PathIsIgnored;
-
-        if (sourceItemType is LoadoutSourceItemType.Game)
-            sig |= Signature.IsGameFile;
-        else if (sourceItemType is LoadoutSourceItemType.Intrinsic)
-            sig |= Signature.IsIntrinsicFile;
-
-        return sig;
-    }
 }

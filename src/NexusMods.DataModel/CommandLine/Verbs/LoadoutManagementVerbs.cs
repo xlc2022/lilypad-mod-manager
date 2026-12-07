@@ -109,7 +109,6 @@ public static class LoadoutManagementVerbs
         var game = loadout.InstallationInstance.GetGame();
         var gameInstallation = loadout.InstallationInstance;
         var tree = await game.Synchronizer.BuildSyncTree(loadout);
-        game.Synchronizer.ProcessSyncTree(tree);
         var toBackup = tree.Where(f => f.Value.HaveDisk && 
                                        !f.Value.Signature.HasFlag(Signature.DiskArchived) && 
                                        f.Value.SourceItemType == LoadoutSourceItemType.Game)

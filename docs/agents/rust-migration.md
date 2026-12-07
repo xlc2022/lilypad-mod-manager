@@ -11,8 +11,9 @@ merged in #26. On 2026-12-06 the owner chose step 6 (Nx file store) next. It is 
 matching to move to Rust as well (#33); writing to MnemonicDB, Nexus downloads and load orders stay in .NET.
 On 2026-12-07 the owner dropped step 4: "We can continue to rely on 7z for extraction." Archive extraction stays on
 the bundled `7zz` and is not a Rust candidate. The same day the owner said the MnemonicDB question (below, under
-"Never or last") is to be reopened once the loadout engine has moved to Rust; that move has been proposed but not
-yet approved.
+"Never or last") is to be reopened once the loadout engine has moved to Rust; the owner approved
+moving the loadout engine's decision half (the sync rule table and tree building, not `RunActions`) the same day; it is
+done in #41 (`native/lilypad_core/src/sync_plan.rs`).
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has
@@ -119,7 +120,7 @@ the app stays on Avalonia and MnemonicDB.
 
 - **UI** (Avalonia, ~50k lines). No Rust UI toolkit today matches it for a data-heavy desktop app on Windows and
   Linux. Replacing it is a rewrite, not a step.
-- **MnemonicDB data model and the synchronizer logic.** Every feature reads and writes datoms; the schema
+- **MnemonicDB data model and the synchronizer logic** (except the synchronizer's decisions, moved in #41). Every feature reads and writes datoms; the schema
   migrations and the loadout model are C# libraries with no Rust equivalent. Moving them means moving
   everything.
 - **Nexus Mods API, login and downloads.** Generated GraphQL client, OAuth, premium downloads; working, and only

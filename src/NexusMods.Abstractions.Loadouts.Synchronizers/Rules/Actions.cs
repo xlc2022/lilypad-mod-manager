@@ -4,7 +4,8 @@ namespace NexusMods.Abstractions.Loadouts.Synchronizers.Rules;
 /// Actions that the synchronizer can perform on the file. The order of these actions
 /// is (unfortunately) conflated with the order of the flags. This means that if you
 /// want a certain ordering to the actions (like backing up a file before deleting it)
-/// you should ensure that the flags reflect this ordering
+/// you should ensure that the flags reflect this ordering. The actions for each file are decided by the Rust library
+/// (<c>native/lilypad_core/src/sync_plan.rs</c>), which uses the same bit values.
 /// </summary>
 [Flags]
 public enum Actions : ushort
