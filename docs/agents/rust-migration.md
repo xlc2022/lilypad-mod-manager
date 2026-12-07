@@ -93,7 +93,8 @@ owner prefers to maintain. Each step measures what it actually changed.
 
 Each step is one PR (or a short series) that replaces the C# code outright: the C# implementation is deleted in the
 same PR, with no setting or `catch` that falls back to it (owner's rule, 2026-12-07: fallbacks hide Rust bugs).
-Before deleting it, check the Rust results against it once; the tests that stay compare against expected values.
+Parity tests against the C# code are fine while coding; the final PR deletes the old code, and the tests that stay
+compare against expected values.
 
 | # | Component | Why this order | Effort (agent days) | Main risk |
 | --- | --- | --- | --- | --- |
