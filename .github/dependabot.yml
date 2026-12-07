@@ -7,8 +7,6 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Europe/London"
-    labels:
-      - "area-dependencies"
     allow:
       - dependency-name: "System.*"
       - dependency-name: "Microsoft.*"
@@ -19,9 +17,9 @@ updates:
       # NOTE(erri120): "special" dependencies that are tied to the roslyn compiler version
       - dependency-name: "Microsoft.CodeAnalysis.CSharp*"
       - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
-      # The app targets .NET 9 and CI builds with the .NET 9 SDK. Packages versioned with the runtime
-      # (Microsoft.Extensions.*, Microsoft.AspNetCore.*, System.*) and SDK build tasks (SourceLink) must stay
-      # on their current major version until the app moves to a newer .NET; that move is its own PR.
+      # Packages versioned with the .NET runtime (Microsoft.Extensions.*, Microsoft.AspNetCore.*, System.*) and
+      # SDK build tasks (SourceLink) must match the .NET version the app targets and CI builds with. Their major
+      # versions move together with that, by hand, not through Dependabot.
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.AspNetCore.*"
@@ -46,3 +44,26 @@ updates:
       GameFinder:
         patterns:
           - "GameFinder*"
+
+  # Rust workspace in native/ (lilypad_core, lilypad_db). Crate licences are checked in CI (native/deny.toml).
+  - package-ecosystem: "cargo"
+    directory: "/native"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Europe/London"
+    groups:
+      cargo-minor:
+        patterns:
+          - "*"
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns:
+          - "*"
