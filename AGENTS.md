@@ -73,23 +73,24 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   whatever is already in `native/target/release`. Rules for Rust code and the C ABI are in
   [`docs/agents/rust-migration.md`](docs/agents/rust-migration.md). Rust crates must have GPL-3.0-compatible
   licences (`native/deny.toml`, checked in CI).
-- Game folder rescans (`GameLocationsService`) read the disk through the Rust library. The original .NET code is
-  still there: it runs for games on a non-real file system (in-memory tests, Wine prefix overlays), when the native
-  call fails, or when the environment variable `LILYPAD_MANAGED_INDEXING=1` is set.
+- **No C# fallbacks for Rust code** (owner's rule). When logic moves to Rust, delete the C# implementation in the
+  same PR: no environment-variable switch back to .NET, no `catch` that quietly runs the old code, no "this file
+  system isn't the real disk, so use .NET" gate. A failure of the Rust library must surface as an exception or an
+  error in the log. Tests check the Rust results against expected values (or against what the test itself reads
+  from disk), not against a kept copy of the old code.
+- Game folder rescans (`GameLocationsService`) read the disk through the Rust library.
 - Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
-  GameFinder's Steam handler is still the fallback for non-real file systems, native failures, or
-  `LILYPAD_MANAGED_STEAM=1`. Steam's text `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`;
-  reuse it rather than writing another parser.
-- The file store (`NxFileStore`) lists and reads its Nx archives through the Rust library
-  (`native/lilypad_core/src/nx.rs`), which checks every file against its stored hash. New archives are written by
-  `native/lilypad_core/src/nx_write.rs` (checks every input against its hash first). `GetFileStream` and
-  garbage-collection repacking still use `NexusMods.Archives.Nx`, which is also the fallback
-  (native library missing, non-real file system, or `LILYPAD_MANAGED_FILESTORE=1`). Archives already on users'
-  machines must keep reading, and the .NET library must read what Rust writes: never change either side without
-  the parity tests in `NxFileStoreNativeTests`.
-- Decide "is this the real disk?" with `NexusMods.Native.FileSystems.RealDisk.Is(fs)`, never
-  `ReferenceEquals(fs, FileSystem.Shared)`: the app's `IFileSystem` comes from `AddFileSystem()`, a different instance,
-  so a reference check quietly turns every native path off in the real app while tests still pass.
+  GameFinder is still used only for the default Steam folder list and the Windows registry lookup. Steam's text
+  `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`; reuse it rather than writing another parser.
+- The file store (`NxFileStore`) lists, reads and writes its Nx archives through the Rust library
+  (`native/lilypad_core/src/nx.rs`, `nx_write.rs`), which checks every file against its hash. `GetFileStream`, the
+  header check of each new archive, and garbage-collection repacking still use `NexusMods.Archives.Nx` (no Rust
+  equivalent yet). Archives already on users' machines were written by the .NET library and must keep reading, and
+  the .NET library must read what Rust writes: never change either side without the tests in
+  `NxFileStoreNativeTests`, which write archives with both.
+- Turn an `AbsolutePath` into a path for the Rust library with `NexusMods.Native.FileSystems.RealDisk.PathOf(path)`,
+  never `ToNativeSeparators` or `ToString`: it maps Wine prefix overlay paths (`C:/...`) to where they really are,
+  and throws for in-memory file systems instead of handing Rust a path that means something else on disk.
 - A game the locators don't find can be added from a folder (My Games page, or CLI `game add-folder`,
   `game check-folder`, `game folders`, `game forget-folder`). `IGameFolderService` / `GameFolderLocator` in
   `NexusMods.Backend` keep only the game id and path (`GameFolder` model); the store, depot manifest ids and Proton

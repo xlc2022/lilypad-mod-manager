@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JetBrains.Annotations;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native;
 using NexusMods.Native.Packaging;
 using NexusMods.Paths;
@@ -47,7 +48,7 @@ public static class LoadoutPackage
     {
         try
         {
-            return NativePackage.Read(path.ToNativeSeparators(OSInformation.Shared), cancellationToken);
+            return NativePackage.Read(RealDisk.PathOf(path), cancellationToken);
         }
         catch (NativeCallException e)
         {

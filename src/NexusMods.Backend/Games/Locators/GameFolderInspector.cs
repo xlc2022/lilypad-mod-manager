@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using NexusMods.Native;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Games;
 using NexusMods.Paths;
 using NexusMods.Sdk;
@@ -11,8 +12,8 @@ namespace NexusMods.Backend.Games.Locators;
 
 /// <summary>
 /// Works out which games a folder holds and which store installed them. The disk work is done by the Rust library
-/// (<see cref="NativeGameFolder"/>); folders on a file system Rust can't see (in-memory tests) are checked with
-/// .NET code that only looks for the game's main file.
+/// (<see cref="NativeGameFolder"/>); there is no .NET fallback, so a failure of the library is reported instead of
+/// being hidden.
 /// </summary>
 internal sealed class GameFolderInspector
 {
@@ -32,11 +33,6 @@ internal sealed class GameFolderInspector
         /// </summary>
         public GameStore Store => Steam is not null ? GameStore.Steam : Gog is not null ? GameStore.GOG : GameStore.ManuallyAdded;
     }
-
-    /// <summary>
-    /// Same number of folders above the picked one as the Rust code tries.
-    /// </summary>
-    private const int MaxLevelsUp = 6;
 
     private readonly ILogger _logger;
     private readonly IOSInformation _os;
@@ -64,22 +60,7 @@ internal sealed class GameFolderInspector
             if (TryGetPrimaryFile(game, folder, out var primaryFile)) signatures.Add((game, primaryFile));
         }
 
-        // Rust reads the real disk. In-memory file systems (tests) are not on it, and a Wine prefix overlay maps
-        // paths that mean something else there, so those are checked with .NET.
-        if (folder.FileSystem is FileSystem)
-        {
-            try
-            {
-                var result = InspectNative(folder, signatures, searchNearby);
-                if (result.Exists || !folder.DirectoryExists()) return result;
-            }
-            catch (Exception e) when (e is NativeCallException or DllNotFoundException or EntryPointNotFoundException)
-            {
-                _logger.LogWarning(e, "The native check of `{Folder}` failed, checking with .NET instead", folder);
-            }
-        }
-
-        return InspectManaged(folder, signatures, searchNearby);
+        return InspectNative(folder, signatures, searchNearby);
     }
 
     /// <summary>
@@ -169,7 +150,7 @@ internal sealed class GameFolderInspector
             ));
         }
 
-        var inspection = NativeGameFolder.Inspect(folder.ToNativeSeparators(_os), nativeSignatures, searchNearby);
+        var inspection = NativeGameFolder.Inspect(RealDisk.PathOf(folder), nativeSignatures, searchNearby);
 
         var found = inspection.Matches
             .Select(match => new Found(
@@ -182,42 +163,6 @@ internal sealed class GameFolderInspector
             .ToArray();
 
         return (inspection.Exists, found);
-    }
-
-    private static (bool Exists, IReadOnlyList<Found> Found) InspectManaged(
-        AbsolutePath folder,
-        List<(IGameData Game, RelativePath PrimaryFile)> signatures,
-        bool searchNearby)
-    {
-        if (!folder.DirectoryExists()) return (false, []);
-
-        List<AbsolutePath> candidates = [folder];
-        if (searchNearby)
-        {
-            var current = folder;
-            for (var i = 0; i < MaxLevelsUp; i++)
-            {
-                var parent = current.Parent;
-                if (parent == current || parent.GetFullPathLength() == 0) break;
-                candidates.Add(parent);
-                current = parent;
-            }
-
-            candidates.AddRange(folder.EnumerateDirectories(recursive: false).Order());
-        }
-
-        var found = new List<Found>();
-        foreach (var (game, primaryFile) in signatures)
-        {
-            foreach (var candidate in candidates)
-            {
-                if (!candidate.Combine(primaryFile).FileExists) continue;
-                found.Add(new Found(game, candidate, Exact: candidate == folder, GameFolderPlatform.Unknown, Steam: null, Gog: null));
-                break;
-            }
-        }
-
-        return (true, found);
     }
 
     /// <summary>

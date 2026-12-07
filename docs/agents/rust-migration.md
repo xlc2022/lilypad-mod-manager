@@ -91,8 +91,9 @@ owner prefers to maintain. Each step measures what it actually changed.
 
 ## Migration order
 
-Each step is one PR (or a short series), behind a setting that falls back to the C# code for one release, with
-parity tests that run both implementations on the same input and require identical results.
+Each step is one PR (or a short series) that replaces the C# code outright: the C# implementation is deleted in the
+same PR, with no setting or `catch` that falls back to it (owner's rule, 2026-12-07: fallbacks hide Rust bugs).
+Before deleting it, check the Rust results against it once; the tests that stay compare against expected values.
 
 | # | Component | Why this order | Effort (agent days) | Main risk |
 | --- | --- | --- | --- | --- |
@@ -100,7 +101,7 @@ parity tests that run both implementations on the same input and require identic
 | 1 | **Same-setup fingerprint** (STATUS item 2), new code written in Rust from the start: walk the built game folder, hash every file, produce a manifest and a fingerprint, compare two manifests and list differences. C# stores it in `.lpd` exports and shows a warning on mismatch (warn, never block). | New feature, so no regression risk and no C# code to replace. Directly serves the cross-machine goal. Doubles as a standalone `lilypad-fingerprint` CLI to check a folder on any machine. | 4–6 | Defining which files count (saves, logs and caches must be excluded). |
 | 2 | **Game folder indexing**: the full-hash and minimal-hash paths in `GameLocationsService.IndexGame` (`src/NexusMods.Backend/Games/GameLocationsService.cs`). Reuses step 1's walker and hasher. | Hot path on every rescan of a 60+ GB Cyberpunk folder; small, self-contained, easy to compare. | 3–4 | Hash must be bit-identical (XXH3-64, seed 0) or every file looks changed. Parity tests guard it. |
 | 3 | **`.lpd` container**: reading and writing the zip, manifest, and embedded blobs (`LoadoutPackage.cs`). Copying loadout datoms stays in C#. | Self-contained file format; stream handling of large embedded mods. | 4–5 | Exports made by today's version must keep importing; keep a versioned format and old-file fixtures. |
-| 4 | **Archive extraction**: 7z and zip in Rust (`sevenz-rust2`, `zip` crates); keep bundled `7zz` for RAR and as fallback. | Removes most calls to an external binary; better errors on broken archives. | 7–10 | Odd archives in real collections. Needs a corpus test of archives from the owner's collections. RAR stays on 7zz for licence reasons. |
+| 4 | **Archive extraction**: 7z and zip in Rust (`sevenz-rust2`, `zip` crates); keep bundled `7zz` for RAR only (not as a fallback for 7z/zip). | Removes most calls to an external binary; better errors on broken archives. | 7–10 | Odd archives in real collections. Needs a corpus test of archives from the owner's collections. RAR stays on 7zz for licence reasons. |
 | 5 | **Steam library detection** (`libraryfolders.vdf`, `appmanifest_*.acf` parsing, replacing `GameFinder` for Steam only). | Small parser, matters for Proton paths on Linux. | 3–5 | Must wait until PR 15 and the Steam depot-check follow-up merge. SteamKit2 depot/CDN code stays C#. |
 | 6 | **Nx file store** (`NxFileStore.cs`, where all mod files are kept). | Largest storage component; only worth it if steps 0–4 went well. | 15–20 | Must read every Nx archive already on the owner's machines, byte for byte. Highest-risk step. |
 

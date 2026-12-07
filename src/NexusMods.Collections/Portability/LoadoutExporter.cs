@@ -11,6 +11,7 @@ using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Fingerprint;
 using NexusMods.Native.Packaging;
 using NexusMods.Paths;
@@ -267,10 +268,10 @@ public class LoadoutExporter
             var fingerprintJson = fingerprint is null ? null : JsonSerializer.Serialize(fingerprint, SetupFingerprint.JsonOptions);
 
             await Task.Run(() => NativePackage.Write(
-                destination.ToNativeSeparators(destination.FileSystem.OS),
+                RealDisk.PathOf(destination),
                 manifestJson,
                 fingerprintJson,
-                sources.Select(s => (s.Hash.Value, s.Path.ToNativeSeparators(s.Path.FileSystem.OS))),
+                sources.Select(s => (s.Hash.Value, RealDisk.PathOf(s.Path))),
                 cancellationToken: cancellationToken), cancellationToken);
         }
 

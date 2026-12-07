@@ -4,6 +4,8 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Backend.Games;
 using NexusMods.Games.TestFramework;
+using NexusMods.Hashing.xxHash3;
+using NexusMods.Hashing.xxHash3.Paths;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
@@ -12,13 +14,12 @@ using Xunit.Abstractions;
 namespace NexusMods.DataModel.Synchronizer.Tests;
 
 /// <summary>
-/// Game folder rescans read the disk through the Rust library. These tests check that it reaches exactly the same
-/// results as the original .NET code, so switching is invisible to the rest of the app.
+/// Game folder rescans read the disk through the Rust library. These tests check its results against what the test
+/// itself reads from the disk with .NET (paths, sizes, times, full xxHash3).
 /// </summary>
 public class NativeIndexingTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<NativeIndexingTests>(helper)
 {
-    private GameLocationsService Native => new(ServiceProvider, GameIndexer.Native);
-    private GameLocationsService Managed => new(ServiceProvider, GameIndexer.Managed);
+    private GameLocationsService Native => new(ServiceProvider);
 
     private async Task Write(string relativePath, byte[] contents)
     {
@@ -67,28 +68,52 @@ public class NativeIndexingTests(ITestOutputHelper helper) : ACyberpunkIsolatedG
     private Task<IndexGameResult> IndexNative(FrozenDictionary<GamePath, DiskStateEntry.ReadOnly> previous) =>
         Task.Run(() => Native.IndexGameNative(GameInstallation, GameInstallation.Locations.GetTopLevelLocations().ToArray(), previous, GamePathFilters.Empty, CancellationToken.None));
 
-    [Fact]
-    public void TheTestGameIsOnTheRealDisk()
+    /// <summary>
+    /// What a rescan should report, read by the test itself: files that are new or whose size or time differ from
+    /// <paramref name="previous"/>, and files of <paramref name="previous"/> that are gone.
+    /// </summary>
+    private async Task<IndexGameResult> Expected(FrozenDictionary<GamePath, DiskStateEntry.ReadOnly> previous, IGamePathFilter filter)
     {
-        // Otherwise the app would quietly use the .NET indexer and these tests would prove nothing.
-        GameLocationsService.CanIndexNatively(GameInstallation.Locations.GetTopLevelLocations()).Should().BeTrue();
+        var newFiles = new Dictionary<GamePath, IndexFileResult>();
+        var modifiedFiles = new Dictionary<GamePath, IndexFileResult>();
+        var seen = new HashSet<GamePath>();
+        foreach (var (_, root) in GameInstallation.Locations.GetTopLevelLocations())
+        {
+            if (!root.DirectoryExists()) continue;
+            foreach (var file in root.EnumerateFiles())
+            {
+                var gamePath = GameInstallation.Locations.ToGamePath(file);
+                if (filter.ShouldFilter(gamePath) || !seen.Add(gamePath)) continue;
+
+                var info = file.FileInfo;
+                var modified = new DateTimeOffset(info.LastWriteTimeUtc);
+                var isNew = !previous.TryGetValue(gamePath, out var before);
+                if (!isNew && before.LastModified == modified && before.Size == info.Size) continue;
+
+                var result = new IndexFileResult(gamePath, await file.XxHash3Async(), info.Size, modified);
+                if (isNew) newFiles[gamePath] = result;
+                else modifiedFiles[gamePath] = result;
+            }
+        }
+
+        return new IndexGameResult(newFiles.ToFrozenDictionary(), modifiedFiles.ToFrozenDictionary(), previous.Keys.Except(seen).ToFrozenSet());
     }
 
     [Fact]
-    public async Task FirstScan_FindsTheSameFilesAndHashes()
+    public async Task FirstScan_FindsEveryFileWithItsHash()
     {
         await WriteModdedFiles();
         var empty = FrozenDictionary<GamePath, DiskStateEntry.ReadOnly>.Empty;
 
         var native = await IndexNative(empty);
-        var managed = await Managed.IndexGameManaged(GameInstallation, empty, GamePathFilters.Empty);
+        var expected = await Expected(empty, GamePathFilters.Empty);
 
         native.NewFiles.Should().NotBeEmpty();
-        Describe(native).Should().BeEquivalentTo(Describe(managed), o => o.WithStrictOrdering());
+        Describe(native).Should().BeEquivalentTo(Describe(expected), o => o.WithStrictOrdering());
     }
 
     [Fact]
-    public async Task Rescan_FindsTheSameChanges()
+    public async Task Rescan_FindsTheChanges()
     {
         await WriteModdedFiles();
         var loadout = await CreateLoadout();
@@ -101,30 +126,30 @@ public class NativeIndexingTests(ITestOutputHelper helper) : ACyberpunkIsolatedG
         GameInstallation.Locations[LocationId.Game].Path.Combine("archive/pc/mod/small.archive").Delete();
 
         var native = await IndexNative(previous);
-        var managed = await Managed.IndexGameManaged(GameInstallation, previous, GamePathFilters.Empty);
+        var expected = await Expected(previous, GamePathFilters.Empty);
 
-        Describe(native).Should().BeEquivalentTo(Describe(managed), o => o.WithStrictOrdering());
+        Describe(native).Should().BeEquivalentTo(Describe(expected), o => o.WithStrictOrdering());
         native.ModifiedFiles.Keys.Select(p => p.Path.ToString()).Should().Contain("archive/pc/mod/big.archive");
         native.NewFiles.Keys.Select(p => p.Path.ToString()).Should().Equal("archive/pc/mod/added.archive");
         native.RemovedFiles.Select(p => p.Path.ToString()).Should().Equal("archive/pc/mod/small.archive");
     }
 
     [Fact]
-    public async Task Filter_IsAppliedTheSameWay()
+    public async Task Filter_IsApplied()
     {
         await WriteModdedFiles();
         var empty = FrozenDictionary<GamePath, DiskStateEntry.ReadOnly>.Empty;
         var filter = GamePathFilters.Create(p => p.Path.StartsWith("archive"));
 
         var native = await Task.Run(() => Native.IndexGameNative(GameInstallation, GameInstallation.Locations.GetTopLevelLocations().ToArray(), empty, filter, CancellationToken.None));
-        var managed = await Managed.IndexGameManaged(GameInstallation, empty, filter);
+        var expected = await Expected(empty, filter);
 
-        Describe(native).Should().BeEquivalentTo(Describe(managed), o => o.WithStrictOrdering());
+        Describe(native).Should().BeEquivalentTo(Describe(expected), o => o.WithStrictOrdering());
         native.NewFiles.Keys.Should().NotContain(p => p.Path.StartsWith("archive"));
     }
 
     [Fact]
-    public async Task TheAppUsesTheNativeIndexerByDefault()
+    public async Task AFullLoadoutCycleRescansWithTheNativeIndexer()
     {
         // A whole loadout cycle through the normal service: create, synchronize, rescan.
         await WriteModdedFiles();

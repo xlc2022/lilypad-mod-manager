@@ -30,20 +30,14 @@ namespace NexusMods.DataModel;
 /// A IFileStore implementation that uses the Nx format for storage.
 /// </summary>
 /// <remarks>
-/// Archives are listed and read by the Rust library (<c>native/lilypad_core/src/nx.rs</c>), which checks every file
-/// against its stored hash. The <c>NexusMods.Archives.Nx</c> code still writes archives and serves
-/// <see cref="GetFileStream"/>, and reads everything when the native library can't be loaded, the archive folders
-/// aren't on the real file system, or the environment variable <c>LILYPAD_MANAGED_FILESTORE=1</c> is set.
+/// Archives are listed, read and written by the Rust library (<c>native/lilypad_core/src/nx.rs</c>,
+/// <c>nx_write.rs</c>), which checks every file against its hash. The <c>NexusMods.Archives.Nx</c> code only serves
+/// <see cref="GetFileStream"/> and reads the header of each new archive back as a check. There is no .NET fallback:
+/// a failure of the library is reported instead of being hidden.
 /// </remarks>
 public class NxFileStore : IFileStore, IReadOnlyStreamSource
 {
-    /// <summary>
-    /// Set to <c>1</c> to read archives with the .NET Nx library instead of the Rust library.
-    /// </summary>
-    internal const string ManagedFileStoreEnvironmentVariable = "LILYPAD_MANAGED_FILESTORE";
-
     private readonly AsyncFriendlyReaderWriterLock _lock = new(); // See details on struct.
-    private bool _useNative;
     private readonly AbsolutePath[] _archiveLocations;
     private readonly ILogger<NxFileStore> _logger;
     private FrozenDictionary<Hash, ArchiveContents> _archivesByEntry = FrozenDictionary<Hash, ArchiveContents>.Empty;
@@ -76,34 +70,8 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         }
 
         _logger = logger;
-        _useNative = RealDisk.Is(fileSystem) && Environment.GetEnvironmentVariable(ManagedFileStoreEnvironmentVariable) != "1";
         ReloadCaches();
     }
-
-    /// <summary>
-    /// Whether archives are read by the Rust library. Tests switch it to compare both readers.
-    /// </summary>
-    internal bool UseNative
-    {
-        get => _useNative;
-        set
-        {
-            _useNative = value;
-            _archives = FrozenDictionary<AbsolutePath, ArchiveContents>.Empty;
-            ReloadCaches();
-        }
-    }
-
-    /// <summary>
-    /// The native library couldn't be loaded: read with the .NET code from now on.
-    /// </summary>
-    private void DisableNative(Exception e)
-    {
-        _logger.LogWarning(e, "Couldn't use the native library for the file store; using the .NET Nx reader");
-        _useNative = false;
-    }
-
-    private static bool IsNativeUnavailable(Exception e) => e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException;
 
     private static FileEntry ToFileEntry(NxEntryInfo entry) => new()
     {
@@ -114,45 +82,15 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         FirstBlockIndex = entry.FirstBlockIndex,
     };
 
-    private static string NativePath(AbsolutePath path) => path.ToNativeSeparators(path.FileSystem.OS);
+    private static string NativePath(AbsolutePath path) => RealDisk.PathOf(path);
     
     /// <inheritdoc />
     public void ReloadCaches()
     {
         var oldFrozenArchives = _archives;
 
-        Dictionary<AbsolutePath, ArchiveContents>? archives = null;
-        if (_useNative)
-        {
-            try
-            {
-                archives = IndexNative(oldFrozenArchives);
-            }
-            catch (Exception e) when (IsNativeUnavailable(e))
-            {
-                DisableNative(e);
-            }
-        }
+        var archives = IndexNative(oldFrozenArchives);
 
-        archives ??= _archiveLocations
-            .SelectMany(folder => folder.EnumerateFiles(KnownExtensions.Nx))
-            .AsParallel()
-            .Select(file =>
-                {
-                    var info = file.FileInfo;
-                    if (oldFrozenArchives.TryGetValue(file, out var oldArchive) && oldArchive.LastModified == info.LastWriteTimeUtc && oldArchive.Size == info.Size)
-                        return oldArchive;
-                
-                    using var stream = file.Read();
-                    var provider = new FromStreamProvider(stream);
-                    var header = HeaderParser.ParseHeader(provider);
-                    Dictionary<Hash, FileEntry> entries = new();
-                    foreach (var entry in header.Entries)
-                        entries[Hash.From(entry.Hash)] = entry;
-                    return new ArchiveContents(file, info.Size, info.LastWriteTimeUtc, entries.ToFrozenDictionary());
-                }
-            ).ToDictionary(static x => x.ArchivePath);
-        
         var index = new Dictionary<Hash, ArchiveContents>();
         
         foreach (var archive in archives.Values)
@@ -276,7 +214,6 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         // While this is also creating an archive, we don't take the write lock, as the archive new and thus not known yet
         using var _ = _lock.ReadLock();
 
-        var builder = new NxPackerBuilder();
         Dictionary<Hash, (ArchivedFileEntry, Stream)> filesToBackup;
 
         enumerable = enumerable.DistinctBy(x => x.Hash);
@@ -294,57 +231,15 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
 
         if (filesToBackup.Count == 0) return;
 
-        if (_useNative)
+        try
         {
-            try
-            {
-                await BackupFilesNative(filesToBackup, token);
-                return;
-            }
-            catch (Exception e) when (IsNativeUnavailable(e))
-            {
-                DisableNative(e);
-            }
-            catch (NativeCallException e)
-            {
-                // Most often a file whose contents don't match the hash it was given.
-                throw new InvalidDataException($"Couldn't add files to the file store: {e.Message}", e);
-            }
+            await BackupFilesNative(filesToBackup, token);
         }
-
-        foreach (var kv in filesToBackup)
+        catch (NativeCallException e)
         {
-            var (hash, (fileToBackup, _)) = kv;
-
-            var stream = await fileToBackup.StreamFactory.GetStreamAsync();
-            filesToBackup[hash] = (fileToBackup, stream);
-
-            builder.AddFile(stream, new AddFileParams
-            {
-                RelativePath = fileToBackup.Hash.ToHex(),
-            });
+            // Most often a file whose contents don't match the hash it was given.
+            throw new InvalidDataException($"Couldn't add files to the file store: {e.Message}", e);
         }
-
-        _logger.LogDebug("Backing up {Count} files of {Size} in size", filesToBackup.Count, filesToBackup.Sum(kv => kv.Value.Item1.Size));
-        var guid = Guid.NewGuid();
-        var id = guid.ToString();
-        var outputPath = _archiveLocations.First().Combine(id).AppendExtension(KnownExtensions.Tmp);
-
-        await using (var outputStream = outputPath.Create())
-        {
-            builder.WithOutput(outputStream);
-            builder.Build();
-        }
-
-        foreach (var kv in filesToBackup)
-        {
-            await kv.Value.Item2.DisposeAsync();
-        }
-
-        var finalPath = outputPath.ReplaceExtension(KnownExtensions.Nx);
-        await outputPath.MoveToAsync(finalPath, token: token);
-
-        AddArchiveToCache(finalPath, filesToBackup);
     }
 
     /// <summary>
@@ -362,7 +257,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
             foreach (var (hash, (entry, _)) in filesToBackup)
             {
                 AbsolutePath source;
-                if (entry.StreamFactory is NativeFileStreamFactory { Path: var path } && RealDisk.Is(path.FileSystem))
+                if (entry.StreamFactory is NativeFileStreamFactory { Path: var path } && path.FileSystem is FileSystem)
                 {
                     source = path;
                 }
@@ -454,51 +349,16 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
             groupIdx++;
             progressUpdater?.Invoke((groupIdx, groupedFiles.Count));
 
-            if (_useNative)
-            {
-                try
-                {
-                    var archive = NativePath(group.Key);
-                    var targets = group.Value.Select(entry => (entry.Hash.Value, NativePath(entry.Dest))).ToArray();
-                    await Task.Run(() => NativeNx.Extract(archive, targets, cancellationToken: token), token);
-                    continue;
-                }
-                catch (Exception e) when (IsNativeUnavailable(e))
-                {
-                    DisableNative(e);
-                }
-                catch (NativeCallException e)
-                {
-                    _logger.LogError(e, "Failed to extract files");
-                    throw new InvalidDataException(e.Message, e);
-                }
-            }
-
-            await using var file = group.Key.Read();
-            var provider = new FromStreamProvider(file);
-            var unpacker = new NxUnpacker(provider);
-
-            // Make all output providers.
-            var toExtract = GC.AllocateUninitializedArray<IOutputDataProvider>(group.Value.Count);
-            Parallel.For(0, group.Value.Count, x =>
-            {
-                var entry = group.Value[x];
-                toExtract[x] = new OutputFileProvider(entry.Dest.Parent.GetFullPath(), entry.Dest.FileName, entry.FileEntry);
-            });
-
             try
             {
-                unpacker.ExtractFiles(toExtract, new UnpackerSettings());
+                var archive = NativePath(group.Key);
+                var targets = group.Value.Select(entry => (entry.Hash.Value, NativePath(entry.Dest))).ToArray();
+                await Task.Run(() => NativeNx.Extract(archive, targets, cancellationToken: token), token);
             }
-            catch (Exception e)
+            catch (NativeCallException e)
             {
                 _logger.LogError(e, "Failed to extract files");
-                throw;
-            }
-
-            foreach (var toDispose in toExtract)
-            {
-                toDispose.Dispose();
+                throw new InvalidDataException(e.Message, e);
             }
         }
     }
@@ -549,42 +409,15 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         // Extract from all source archives.
         Parallel.ForEach(groupedFiles, group =>
         {
-            if (_useNative)
+            try
             {
-                try
-                {
-                    var data = NativeNx.Read(NativePath(group.Key), group.Value.Select(entry => (entry.Hash.Value, entry.FileEntry.DecompressedSize)).ToArray(), token);
-                    for (var i = 0; i < group.Value.Count; i++)
-                        results.TryAdd(group.Value[i].Hash, data[i]);
-                    return;
-                }
-                catch (Exception e) when (IsNativeUnavailable(e))
-                {
-                    DisableNative(e);
-                }
-                catch (NativeCallException e)
-                {
-                    throw new InvalidDataException(e.Message, e);
-                }
+                var data = NativeNx.Read(NativePath(group.Key), group.Value.Select(entry => (entry.Hash.Value, entry.FileEntry.DecompressedSize)).ToArray(), token);
+                for (var i = 0; i < group.Value.Count; i++)
+                    results.TryAdd(group.Value[i].Hash, data[i]);
             }
-
-            using var file = group.Key.Read();
-            var provider = new FromStreamProvider(file);
-            var unpacker = new NxUnpacker(provider);
-
-            var toExtract = new IOutputDataProvider[group.Value.Count];
-            for (var i = 0; i < group.Value.Count; i++)
+            catch (NativeCallException e)
             {
-                var entry = group.Value[i];
-                toExtract[i] = new OutputArrayProvider("", entry.FileEntry);
-            }
-
-            unpacker.ExtractFiles(toExtract, new UnpackerSettings());
-            for (var i = 0; i < group.Value.Count; i++)
-            {
-                var hash = group.Value[i].Hash;
-                var output = (OutputArrayProvider)toExtract[i];
-                results.TryAdd(hash, output.Data);
+                throw new InvalidDataException(e.Message, e);
             }
         });
 
@@ -621,35 +454,14 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         if (!TryGetLocation(hash, out var archivePath, out var entry))
             throw new MissingArchiveException(hash);
 
-        if (_useNative)
+        try
         {
-            try
-            {
-                return Task.FromResult(NativeNx.Read(NativePath(archivePath), [(hash.Value, entry.DecompressedSize)], token)[0]);
-            }
-            catch (Exception e) when (IsNativeUnavailable(e))
-            {
-                DisableNative(e);
-            }
-            catch (NativeCallException e)
-            {
-                throw new InvalidDataException(e.Message, e);
-            }
+            return Task.FromResult(NativeNx.Read(NativePath(archivePath), [(hash.Value, entry.DecompressedSize)], token)[0]);
         }
-
-        using var file = archivePath.Read();
-
-        var provider = new FromStreamProvider(file);
-        var unpacker = new NxUnpacker(provider);
-
-        var output = new OutputArrayProvider("", entry);
-
-        unpacker.ExtractFiles([output], new UnpackerSettings()
+        catch (NativeCallException e)
         {
-            MaxNumThreads = 1,
-        });
-
-        return Task.FromResult(output.Data);
+            throw new InvalidDataException(e.Message, e);
+        }
     }
     
     /// <inheritdoc />

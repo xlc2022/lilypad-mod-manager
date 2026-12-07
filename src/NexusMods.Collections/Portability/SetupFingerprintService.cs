@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Native;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Fingerprint;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
@@ -80,7 +81,7 @@ public class SetupFingerprintService
 
         var request = new FingerprintScanRequest
         {
-            Roots = [new FingerprintRoot(GameRootName, gameFolder.ToNativeSeparators(gameFolder.FileSystem.OS))],
+            Roots = [new FingerprintRoot(GameRootName, RealDisk.PathOf(gameFolder))],
             Exclude = excludes,
             Cache = cache,
         };

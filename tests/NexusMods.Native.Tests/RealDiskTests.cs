@@ -10,8 +10,9 @@ public class RealDiskTests
     [Fact]
     public void TheMappingFieldsStillExist()
     {
-        // RealDisk reads private fields of NexusMods.Paths. If a package update renames them, every native path
-        // silently turns off; this test is what notices.
+        // RealDisk reads private members of NexusMods.Paths. If a package update renames them, paths of overlays
+        // can't be mapped any more; this test is what notices.
+        RealDisk.GetMappedPath.Should().NotBeNull();
         RealDisk.PathMappings.Should().NotBeNull();
         RealDisk.KnownPathMappings.Should().NotBeNull();
         RealDisk.ConvertCrossPlatformPaths.Should().NotBeNull();
@@ -45,4 +46,31 @@ public class RealDiskTests
 
     [Fact]
     public void InMemoryFileSystemsAreNot() => RealDisk.Is(new InMemoryFileSystem()).Should().BeFalse();
+
+    [Fact]
+    public void PathsOfTheRealDiskAreKept()
+    {
+        var path = FileSystem.Shared.GetKnownPath(KnownPath.TempDirectory).Combine("a/b.txt");
+        RealDisk.PathOf(path).Should().Be(path.ToNativeSeparators(OSInformation.Shared));
+    }
+
+    [Fact]
+    public void PathsOfOverlaysAreMappedToTheDisk()
+    {
+        var root = FileSystem.Shared.GetKnownPath(KnownPath.TempDirectory);
+        var overlay = FileSystem.Shared.CreateOverlayFileSystem(
+            new Dictionary<AbsolutePath, AbsolutePath> { { root.Combine("a"), root.Combine("b") } },
+            new Dictionary<KnownPath, AbsolutePath>());
+
+        var mapped = RealDisk.PathOf(overlay.FromUnsanitizedFullPath(root.Combine("a").Combine("c.txt").ToString()));
+        mapped.Should().Be(root.Combine("b").Combine("c.txt").ToNativeSeparators(OSInformation.Shared));
+    }
+
+    [Fact]
+    public void PathsInMemoryAreRefused()
+    {
+        var fileSystem = new InMemoryFileSystem();
+        var act = () => RealDisk.PathOf(fileSystem.FromUnsanitizedFullPath(FileSystem.Shared.GetKnownPath(KnownPath.TempDirectory).ToString()));
+        act.Should().Throw<NotSupportedException>();
+    }
 }
