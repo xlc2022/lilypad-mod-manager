@@ -12,6 +12,7 @@
 pub mod collection_link;
 pub mod fingerprint;
 pub mod game_folder;
+pub mod import;
 pub mod index;
 pub mod nx;
 pub mod nx_write;
@@ -437,6 +438,58 @@ pub unsafe extern "C" fn lp_collection_link_plan(
         progress_context,
         out,
         |r: collection_link::PlanRequest, _, _| collection_link::plan(&r),
+    )
+}
+
+/// Plans the import of a setup file: the records to write, with values translated for this machine. `request` is a
+/// UTF-8 JSON `import::PlanRequest`; the result is a JSON `import::Plan`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_import_plan(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: import::PlanRequest, _, _| import::plan(&r),
+    )
+}
+
+/// Checks a setup file's manifest format version. `request` is a UTF-8 JSON `import::VersionRequest`; the result is
+/// an empty JSON object, or an error with a message for the user. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_import_check_version(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: import::VersionRequest, _, _| {
+            import::check_version(&r.manifest, r.format_version).map(|()| serde_json::json!({}))
+        },
     )
 }
 

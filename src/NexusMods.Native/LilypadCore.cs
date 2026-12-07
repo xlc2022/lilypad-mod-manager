@@ -136,6 +136,18 @@ public static unsafe class LilypadCore
     public static byte[] CollectionLinkPlan(ReadOnlySpan<byte> requestJson)
         => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_collection_link_plan);
 
+    /// <summary>
+    /// Plans the import of a setup file. See <c>import::PlanRequest</c> and <c>import::Plan</c>.
+    /// </summary>
+    public static byte[] ImportPlan(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_import_plan);
+
+    /// <summary>
+    /// Checks a setup file's format version. See <c>import::VersionRequest</c>.
+    /// </summary>
+    public static byte[] ImportCheckVersion(ReadOnlySpan<byte> requestJson)
+        => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_import_check_version);
+
     private static int IndexListAdapter(
         byte* request, nuint requestLen, LpCancel* cancel,
         delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)

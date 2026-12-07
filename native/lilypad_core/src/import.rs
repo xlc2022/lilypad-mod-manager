@@ -1,0 +1,761 @@
+//! Planning the import of a `.lpd` setup file: which records to write, with which values.
+//!
+//! The manifest holds every record of the exported loadout as raw database values, with record ids of the exporting
+//! machine. [`plan`] turns them into values ready for this machine's database:
+//!
+//! - Attributes are matched by name with this machine's attributes; ones this version doesn't know, or whose value
+//!   type changed, are skipped with a warning.
+//! - Every record id inside a value is translated. Ids of records written by the same import are left as
+//!   placeholders ([`RefSlot`]) for the .NET side, which only knows the new ids once it opens the transaction. Ids of
+//!   records that already exist here (library items, the game installation, a re-linked Nexus Mods collection) are
+//!   written directly.
+//! - A part of a record (an attribute namespace) that points at something that does not exist here is dropped, e.g.
+//!   the link from a collection to its Nexus Mods page. A Nexus Mods collection that loses that link becomes an
+//!   editable local collection ([`PlannedRecord::make_editable`]).
+//! - Load orders are planned separately: the .NET side writes them through the game's load order manager after the
+//!   loadout exists.
+//!
+//! Writing to the database, downloading mods and running the load order manager stay in .NET.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::fingerprint::ScanError;
+
+/// Value tags that hold a record id in their first 8 bytes (little endian). Matches MnemonicDB's `ValueTag`.
+const TAG_REFERENCE: u8 = 17;
+const TAG_TUPLE3_REF_USHORT_UTF8I: u8 = 64;
+
+/// Bytes serialized as base64, like .NET's `byte[]` in System.Text.Json.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Bytes(pub Vec<u8>);
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        BASE64
+            .decode(text.as_bytes())
+            .map(Bytes)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+impl Serialize for Bytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&BASE64.encode(&self.0))
+    }
+}
+
+// ---- The parts of the manifest this module reads (written by `LoadoutExporter` in .NET). ----
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ManifestAttribute {
+    pub name: String,
+    pub tag: u8,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ManifestDatom {
+    pub a: usize,
+    pub v: Bytes,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ManifestEntity {
+    pub id: u64,
+    pub datoms: Vec<ManifestDatom>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ManifestLibraryItem {
+    pub id: u64,
+    #[serde(default)]
+    pub entities: Option<Vec<ManifestEntity>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Manifest {
+    pub format_version: i32,
+    pub loadout_entity: u64,
+    pub attributes: Vec<ManifestAttribute>,
+    pub entities: Vec<ManifestEntity>,
+    #[serde(default)]
+    pub library_items: Vec<ManifestLibraryItem>,
+}
+
+// ---- Request ----
+
+/// An attribute of this machine's database.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocalAttribute {
+    pub name: String,
+    pub id: u16,
+    pub tag: u8,
+}
+
+/// A record the setup points to that already exists here: `from` (exporting machine) is `to` here.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ExternalId {
+    pub from: u64,
+    pub to: u64,
+}
+
+/// Names of the attributes this module treats specially. They come from the .NET attribute definitions, so the
+/// names live in one place.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpecialAttributes {
+    /// `SortOrder.ParentEntity`: the owner of a load order, stored as a number (record id + kind), not a reference.
+    pub sort_order_parent: String,
+    /// `SortOrder.SortOrderTypeId`: the kind of load order (a GUID).
+    pub sort_order_type: String,
+    /// `SortOrderItem.ParentSortOrder`: the load order an item belongs to.
+    pub sort_order_item_parent: String,
+    /// `LoadoutFile.Hash`: the contents of a file of the loadout.
+    pub file_hash: String,
+    /// `CollectionGroup.IsReadOnly`.
+    pub collection_read_only: String,
+    /// The namespace of `NexusCollectionLoadoutGroup`.
+    pub nexus_collection_namespace: String,
+    /// Loadout attributes the .NET side sets fresh for this machine.
+    pub set_on_import: Vec<String>,
+}
+
+/// What to plan.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanRequest {
+    /// `manifest.json`, as JSON text.
+    pub manifest: String,
+    /// The format version this build reads.
+    pub format_version: i32,
+    /// This machine's attributes. Only names the manifest uses matter; others are ignored.
+    pub attributes: Vec<LocalAttribute>,
+    /// Library items stored in the setup that must be created (their records are written with the loadout).
+    pub embedded_library_items: Vec<u64>,
+    /// Records that already exist here.
+    pub external: Vec<ExternalId>,
+    pub special: SpecialAttributes,
+}
+
+// ---- Result ----
+
+/// A record id inside a value that the .NET side fills in: the 8 bytes at `offset` become the new id of the
+/// setup's record `id`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RefSlot {
+    pub offset: usize,
+    pub id: u64,
+}
+
+/// One value to write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PlannedDatom {
+    /// This machine's attribute id.
+    pub a: u16,
+    pub tag: u8,
+    /// The value, with ids of existing records already translated.
+    pub v: Bytes,
+    /// Ids of records written by this import, to fill in.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<RefSlot>,
+}
+
+/// One record to write.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedRecord {
+    /// The record's id in the setup.
+    pub id: u64,
+    pub datoms: Vec<PlannedDatom>,
+    /// The record was a Nexus Mods collection that lost its link; write it as an editable local collection.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub make_editable: bool,
+}
+
+/// A load order of the setup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedLoadOrder {
+    /// The load order's id in the setup.
+    pub id: u64,
+    /// The kind of load order: the 16 bytes of its GUID.
+    pub type_id: Bytes,
+    /// The owner's id in the setup (the loadout or a collection).
+    pub owner: u64,
+    /// 0 = the loadout, 1 = a collection.
+    pub owner_kind: u64,
+    /// The order's items. Their `refs` may name the load order itself, other items of it, or a record.
+    pub items: Vec<PlannedRecord>,
+}
+
+/// The result of [`plan`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    /// Records written in one transaction: the loadout, its mods and files, rules, embedded library items.
+    pub records: Vec<PlannedRecord>,
+    pub load_orders: Vec<PlannedLoadOrder>,
+    /// Every distinct file content (xxHash3) the loadout's files need.
+    pub file_hashes: Vec<u64>,
+    pub warnings: Vec<String>,
+}
+
+/// What [`check_version`] checks.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionRequest {
+    /// `manifest.json`, as JSON text.
+    pub manifest: String,
+    /// The format version this build reads.
+    pub format_version: i32,
+}
+
+/// Checks the manifest's format version. The messages are shown to the user.
+pub fn check_version(manifest_json: &str, expected: i32) -> Result<(), ScanError> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Header {
+        format_version: i32,
+    }
+    let header: Header = serde_json::from_str(manifest_json)
+        .map_err(|_| ScanError::Invalid("The setup file's manifest is damaged.".into()))?;
+    version_error(header.format_version, expected)
+}
+
+fn version_error(found: i32, expected: i32) -> Result<(), ScanError> {
+    if found > expected {
+        return Err(ScanError::Invalid(format!(
+            "This setup file was made by a newer version of Lilypad Mod Manager (format {found}). Update the app to import it."
+        )));
+    }
+    if found < expected {
+        return Err(ScanError::Invalid(format!(
+            "This setup file was made by an early test version of Lilypad Mod Manager (format {found}). Export it again with this version."
+        )));
+    }
+    Ok(())
+}
+
+/// Plans the import. See the module documentation.
+pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
+    let manifest: Manifest = serde_json::from_str(&request.manifest)
+        .map_err(|_| ScanError::Invalid("The setup file's manifest is damaged.".into()))?;
+    version_error(manifest.format_version, request.format_version)?;
+
+    let mut result = Plan::default();
+    let attributes = map_attributes(&manifest, &request.attributes, &mut result.warnings);
+    let special = &request.special;
+    let index_of = |name: &str| manifest.attributes.iter().position(|a| a.name == name);
+    let sort_order_parent = index_of(&special.sort_order_parent);
+    let sort_order_type = index_of(&special.sort_order_type);
+    let sort_order_item_parent = index_of(&special.sort_order_item_parent);
+    let file_hash = index_of(&special.file_hash);
+
+    let has = |entity: &ManifestEntity, index: Option<usize>| {
+        index.is_some_and(|i| entity.datoms.iter().any(|d| d.a == i))
+    };
+
+    // Split the records: load orders and their items are written later, through the load order manager.
+    let mut records: Vec<&ManifestEntity> = Vec::new();
+    let mut sort_orders: Vec<&ManifestEntity> = Vec::new();
+    let mut sort_order_items: Vec<&ManifestEntity> = Vec::new();
+    for entity in &manifest.entities {
+        if has(entity, sort_order_parent) {
+            sort_orders.push(entity);
+        } else if has(entity, sort_order_item_parent) {
+            sort_order_items.push(entity);
+        } else {
+            records.push(entity);
+        }
+    }
+
+    let embedded: HashSet<u64> = request.embedded_library_items.iter().copied().collect();
+    for item in &manifest.library_items {
+        if embedded.contains(&item.id) {
+            records.extend(item.entities.iter().flatten());
+        }
+    }
+
+    let external: HashMap<u64, u64> = request.external.iter().map(|e| (e.from, e.to)).collect();
+    let set_on_import: HashSet<&str> = special.set_on_import.iter().map(String::as_str).collect();
+    let context = Context {
+        manifest: &manifest,
+        attributes: &attributes,
+        external: &external,
+        sort_order_parent,
+        collection_read_only: &special.collection_read_only,
+        nexus_collection_namespace: &special.nexus_collection_namespace,
+    };
+
+    // Step 1: the loadout and everything in it.
+    let record_ids: HashSet<u64> = records.iter().map(|e| e.id).collect();
+    for entity in &records {
+        let skip =
+            |name: &str| entity.id == manifest.loadout_entity && set_on_import.contains(name);
+        result
+            .records
+            .push(context.plan_entity(entity, &|id| record_ids.contains(&id), &skip));
+    }
+
+    // Step 2: load orders.
+    for sort_order in &sort_orders {
+        let type_id = sort_order_type
+            .and_then(|i| sort_order.datoms.iter().find(|d| d.a == i))
+            .filter(|d| d.v.0.len() == 16);
+        let parent = sort_order_parent
+            .and_then(|i| sort_order.datoms.iter().find(|d| d.a == i))
+            .filter(|d| d.v.0.len() == 16);
+        let (Some(type_id), Some(parent)) = (type_id, parent) else {
+            continue;
+        };
+
+        let owner = read_u64(&parent.v.0, 0);
+        let owner_kind = read_u64(&parent.v.0, 8);
+        if !record_ids.contains(&owner) {
+            continue;
+        }
+
+        let items: Vec<&ManifestEntity> = sort_order_items
+            .iter()
+            .copied()
+            .filter(|item| {
+                item.datoms.iter().any(|d| {
+                    Some(d.a) == sort_order_item_parent
+                        && d.v.0.len() >= 8
+                        && read_u64(&d.v.0, 0) == sort_order.id
+                })
+            })
+            .collect();
+        let item_ids: HashSet<u64> = items.iter().map(|e| e.id).collect();
+        let resolvable =
+            |id: u64| id == sort_order.id || item_ids.contains(&id) || record_ids.contains(&id);
+
+        result.load_orders.push(PlannedLoadOrder {
+            id: sort_order.id,
+            type_id: type_id.v.clone(),
+            owner,
+            owner_kind,
+            items: items
+                .iter()
+                .map(|item| context.plan_entity(item, &resolvable, &|_| false))
+                .collect(),
+        });
+    }
+
+    // Every file content the loadout needs.
+    if let Some(file_hash) = file_hash {
+        let hashes: BTreeSet<u64> = manifest
+            .entities
+            .iter()
+            .flat_map(|e| e.datoms.iter())
+            .filter(|d| d.a == file_hash && d.v.0.len() == 8)
+            .map(|d| read_u64(&d.v.0, 0))
+            .collect();
+        result.file_hashes = hashes.into_iter().collect();
+    }
+
+    Ok(result)
+}
+
+struct Context<'a> {
+    manifest: &'a Manifest,
+    /// This machine's attribute for each manifest attribute, if it can be written.
+    attributes: &'a [Option<LocalAttribute>],
+    external: &'a HashMap<u64, u64>,
+    sort_order_parent: Option<usize>,
+    collection_read_only: &'a str,
+    nexus_collection_namespace: &'a str,
+}
+
+impl Context<'_> {
+    /// Plans one record. `in_import(id)` says whether a record id is written by the same import.
+    fn plan_entity(
+        &self,
+        entity: &ManifestEntity,
+        in_import: &dyn Fn(u64) -> bool,
+        skip: &dyn Fn(&str) -> bool,
+    ) -> PlannedRecord {
+        // Parts of the record that point at something that doesn't exist here are dropped.
+        let mut dropped: HashSet<&str> = HashSet::new();
+        for datom in &entity.datoms {
+            if self.local(datom.a).is_none() {
+                continue;
+            }
+            let attribute = &self.manifest.attributes[datom.a];
+            let unresolved = self
+                .ref_positions(datom.a, &datom.v.0)
+                .into_iter()
+                .any(|offset| {
+                    let id = read_u64(&datom.v.0, offset);
+                    !in_import(id) && !self.external.contains_key(&id)
+                });
+            if unresolved {
+                dropped.insert(namespace_of(&attribute.name));
+            }
+        }
+
+        let was_nexus_collection = dropped.contains(self.nexus_collection_namespace);
+        let mut datoms = Vec::with_capacity(entity.datoms.len());
+        for datom in &entity.datoms {
+            let Some(local) = self.local(datom.a) else {
+                continue;
+            };
+            let name = self.manifest.attributes[datom.a].name.as_str();
+            if dropped.contains(namespace_of(name)) || skip(name) {
+                continue;
+            }
+            if was_nexus_collection && name == self.collection_read_only {
+                continue;
+            }
+
+            let mut value = datom.v.0.clone();
+            let mut refs = Vec::new();
+            for offset in self.ref_positions(datom.a, &datom.v.0) {
+                let id = read_u64(&value, offset);
+                if in_import(id) {
+                    refs.push(RefSlot { offset, id });
+                } else if let Some(to) = self.external.get(&id) {
+                    value[offset..offset + 8].copy_from_slice(&to.to_le_bytes());
+                }
+            }
+
+            datoms.push(PlannedDatom {
+                a: local.id,
+                tag: local.tag,
+                v: Bytes(value),
+                refs,
+            });
+        }
+
+        PlannedRecord {
+            id: entity.id,
+            datoms,
+            make_editable: was_nexus_collection,
+        }
+    }
+
+    fn local(&self, index: usize) -> Option<&LocalAttribute> {
+        self.attributes.get(index).and_then(Option::as_ref)
+    }
+
+    /// Byte offsets of the record ids inside a value.
+    fn ref_positions(&self, index: usize, value: &[u8]) -> Vec<usize> {
+        let attribute = &self.manifest.attributes[index];
+        // The owner of a load order is a number (record id in the low 8 bytes, kind above), not a reference.
+        if Some(index) == self.sort_order_parent {
+            return if value.len() == 16 { vec![0] } else { vec![] };
+        }
+        match attribute.tag {
+            TAG_REFERENCE | TAG_TUPLE3_REF_USHORT_UTF8I if value.len() >= 8 => vec![0],
+            _ => vec![],
+        }
+    }
+}
+
+fn map_attributes(
+    manifest: &Manifest,
+    local: &[LocalAttribute],
+    warnings: &mut Vec<String>,
+) -> Vec<Option<LocalAttribute>> {
+    let by_name: HashMap<&str, &LocalAttribute> =
+        local.iter().map(|a| (a.name.as_str(), a)).collect();
+    manifest
+        .attributes
+        .iter()
+        .map(|attribute| match by_name.get(attribute.name.as_str()) {
+            None => {
+                warnings.push(format!(
+                    "Skipped `{}`: this version of the app doesn't know it.",
+                    attribute.name
+                ));
+                None
+            }
+            Some(here) if here.tag != attribute.tag => {
+                warnings.push(format!(
+                    "Skipped `{}`: its type changed between app versions.",
+                    attribute.name
+                ));
+                None
+            }
+            Some(here) => Some((*here).clone()),
+        })
+        .collect()
+}
+
+fn namespace_of(name: &str) -> &str {
+    name.rfind('/').map_or(name, |slash| &name[..slash])
+}
+
+fn read_u64(bytes: &[u8], offset: usize) -> u64 {
+    let mut buffer = [0u8; 8];
+    buffer.copy_from_slice(&bytes[offset..offset + 8]);
+    u64::from_le_bytes(buffer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const NAME: &str = "NexusMods.Loadouts.LoadoutItem/Name";
+    const PARENT: &str = "NexusMods.Loadouts.LoadoutItem/Parent";
+    const LOADOUT: &str = "NexusMods.Loadouts.LoadoutItem/Loadout";
+    const LOADOUT_NAME: &str = "NexusMods.Loadouts.Loadout/Name";
+    const INSTALLATION: &str = "NexusMods.Loadouts.Loadout/Installation";
+    const HASH: &str = "NexusMods.Loadouts.LoadoutFile/Hash";
+    const LIBRARY_ITEM: &str = "NexusMods.Loadouts.LibraryLinkedLoadoutItem/LibraryItem";
+    const READ_ONLY: &str = "NexusMods.Loadouts.CollectionGroup/IsReadOnly";
+    const NEXUS_COLLECTION: &str = "NexusMods.Collections.NexusCollectionLoadoutGroup/Collection";
+    const SO_PARENT: &str = "NexusMods.SortOrder/ParentEntity";
+    const SO_TYPE: &str = "NexusMods.SortOrder/SortOrderTypeId";
+    const SOI_PARENT: &str = "NexusMods.SortOrderItem/ParentSortOrder";
+    const SOI_KEY: &str = "NexusMods.RedModSortOrderItem/Mod";
+    const UNKNOWN: &str = "Some.Future/Thing";
+
+    fn attributes() -> Vec<(&'static str, u8)> {
+        vec![
+            (NAME, 13),
+            (PARENT, 17),
+            (LOADOUT, 17),
+            (LOADOUT_NAME, 13),
+            (INSTALLATION, 17),
+            (HASH, 4),
+            (LIBRARY_ITEM, 17),
+            (READ_ONLY, 1),
+            (NEXUS_COLLECTION, 17),
+            (SO_PARENT, 5),
+            (SO_TYPE, 5),
+            (SOI_PARENT, 17),
+            (SOI_KEY, 17),
+            (UNKNOWN, 4),
+        ]
+    }
+
+    fn index(name: &str) -> usize {
+        attributes().iter().position(|(n, _)| *n == name).unwrap()
+    }
+
+    fn b64(bytes: &[u8]) -> String {
+        BASE64.encode(bytes)
+    }
+
+    fn id(value: u64) -> String {
+        b64(&value.to_le_bytes())
+    }
+
+    fn datom(name: &str, value: String) -> serde_json::Value {
+        json!({ "a": index(name), "v": value })
+    }
+
+    fn request(entities: serde_json::Value, external: Vec<(u64, u64)>) -> PlanRequest {
+        let manifest = json!({
+            "formatVersion": 3,
+            "loadoutEntity": 1,
+            "attributes": attributes().iter().map(|(n, t)| json!({ "name": n, "tag": t })).collect::<Vec<_>>(),
+            "entities": entities,
+            "libraryItems": [
+                { "id": 900, "entities": [ { "id": 901, "datoms": [ datom(NAME, b64(b"embedded")) ] } ] },
+                { "id": 950 }
+            ],
+        });
+        PlanRequest {
+            manifest: manifest.to_string(),
+            format_version: 3,
+            // UNKNOWN is not known here; READ_ONLY has another type id only to show it is passed through.
+            attributes: attributes()
+                .iter()
+                .enumerate()
+                .filter(|(_, (n, _))| *n != UNKNOWN)
+                .map(|(i, (n, t))| LocalAttribute {
+                    name: n.to_string(),
+                    id: 100 + i as u16,
+                    tag: *t,
+                })
+                .collect(),
+            embedded_library_items: vec![900],
+            external: external
+                .into_iter()
+                .map(|(from, to)| ExternalId { from, to })
+                .collect(),
+            special: SpecialAttributes {
+                sort_order_parent: SO_PARENT.into(),
+                sort_order_type: SO_TYPE.into(),
+                sort_order_item_parent: SOI_PARENT.into(),
+                file_hash: HASH.into(),
+                collection_read_only: READ_ONLY.into(),
+                nexus_collection_namespace: "NexusMods.Collections.NexusCollectionLoadoutGroup"
+                    .into(),
+                set_on_import: vec![LOADOUT_NAME.into()],
+            },
+        }
+    }
+
+    fn record(plan: &Plan, id: u64) -> &PlannedRecord {
+        plan.records.iter().find(|r| r.id == id).unwrap()
+    }
+
+    fn sort_order_parent(owner: u64, kind: u64) -> String {
+        let mut bytes = owner.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&kind.to_le_bytes());
+        b64(&bytes)
+    }
+
+    fn sample() -> serde_json::Value {
+        json!([
+            { "id": 1, "datoms": [ datom(LOADOUT_NAME, b64(b"Mine")), datom(INSTALLATION, id(50)) ] },
+            { "id": 2, "datoms": [ datom(NAME, b64(b"Mod")), datom(LOADOUT, id(1)), datom(LIBRARY_ITEM, id(950)), datom(UNKNOWN, id(7)) ] },
+            { "id": 3, "datoms": [ datom(NAME, b64(b"file")), datom(PARENT, id(2)), datom(HASH, id(0xABCD)) ] },
+            { "id": 4, "datoms": [ datom(NAME, b64(b"file2")), datom(PARENT, id(2)), datom(HASH, id(0xABCD)) ] },
+            { "id": 5, "datoms": [ datom(NAME, b64(b"Collection")), datom(READ_ONLY, b64(&[1])), datom(NEXUS_COLLECTION, id(60)) ] },
+            { "id": 10, "datoms": [ datom(SO_PARENT, sort_order_parent(1, 0)), datom(SO_TYPE, b64(&[9; 16])) ] },
+            { "id": 11, "datoms": [ datom(SOI_PARENT, id(10)), datom(SOI_KEY, id(2)) ] },
+            { "id": 12, "datoms": [ datom(SOI_PARENT, id(10)), datom(SOI_KEY, id(951)) ] },
+        ])
+    }
+
+    #[test]
+    fn translates_ids_and_leaves_slots_for_new_records() {
+        let plan = plan(&request(sample(), vec![(50, 5000), (950, 9500)])).unwrap();
+
+        let loadout = record(&plan, 1);
+        assert_eq!(loadout.datoms.len(), 1, "the name is set on import");
+        assert_eq!(loadout.datoms[0].v.0, 5000u64.to_le_bytes());
+        assert!(loadout.datoms[0].refs.is_empty());
+
+        let mod_ = record(&plan, 2);
+        let loadout_ref = mod_
+            .datoms
+            .iter()
+            .find(|d| d.a == 100 + index(LOADOUT) as u16)
+            .unwrap();
+        assert_eq!(loadout_ref.refs, vec![RefSlot { offset: 0, id: 1 }]);
+        let library_ref = mod_
+            .datoms
+            .iter()
+            .find(|d| d.a == 100 + index(LIBRARY_ITEM) as u16)
+            .unwrap();
+        assert_eq!(library_ref.v.0, 9500u64.to_le_bytes());
+        assert_eq!(mod_.datoms.len(), 3, "the unknown attribute is skipped");
+
+        assert!(plan.warnings.iter().any(|w| w.contains(UNKNOWN)));
+        assert_eq!(
+            record(&plan, 901).datoms.len(),
+            1,
+            "embedded library items are written too"
+        );
+        assert!(plan.records.iter().all(|r| r.id != 10 && r.id != 11));
+        assert_eq!(plan.file_hashes, vec![0xABCD]);
+    }
+
+    #[test]
+    fn makes_an_unlinked_nexus_collection_editable() {
+        let plan = plan(&request(sample(), vec![(50, 5000)])).unwrap();
+
+        let collection = record(&plan, 5);
+        assert!(collection.make_editable);
+        assert_eq!(collection.datoms.len(), 1, "only the name is kept");
+
+        // Without the library item, the mod loses its library link but keeps the rest.
+        let mod_ = record(&plan, 2);
+        assert!(!mod_.make_editable);
+        assert_eq!(mod_.datoms.len(), 2);
+    }
+
+    #[test]
+    fn keeps_a_linked_nexus_collection_read_only() {
+        let plan = plan(&request(sample(), vec![(50, 5000), (60, 6000)])).unwrap();
+
+        let collection = record(&plan, 5);
+        assert!(!collection.make_editable);
+        assert_eq!(collection.datoms.len(), 3);
+        assert!(collection
+            .datoms
+            .iter()
+            .any(|d| d.v.0 == 6000u64.to_le_bytes()));
+        assert!(collection.datoms.iter().any(|d| d.v.0 == [1]));
+    }
+
+    #[test]
+    fn plans_load_orders_with_their_items() {
+        let plan = plan(&request(sample(), vec![(50, 5000), (950, 9500)])).unwrap();
+
+        assert_eq!(plan.load_orders.len(), 1);
+        let order = &plan.load_orders[0];
+        assert_eq!(order.id, 10);
+        assert_eq!(order.owner, 1);
+        assert_eq!(order.owner_kind, 0);
+        assert_eq!(order.type_id.0, vec![9; 16]);
+        assert_eq!(order.items.len(), 2);
+
+        let first = order.items.iter().find(|i| i.id == 11).unwrap();
+        assert_eq!(first.datoms.len(), 2);
+        assert!(first
+            .datoms
+            .iter()
+            .any(|d| d.refs == vec![RefSlot { offset: 0, id: 10 }]));
+        assert!(first
+            .datoms
+            .iter()
+            .any(|d| d.refs == vec![RefSlot { offset: 0, id: 2 }]));
+
+        // An item pointing at something that doesn't exist loses that part only.
+        let second = order.items.iter().find(|i| i.id == 12).unwrap();
+        assert_eq!(second.datoms.len(), 1);
+    }
+
+    #[test]
+    fn rejects_other_format_versions() {
+        let mut r = request(sample(), vec![]);
+        r.format_version = 4;
+        let error = plan(&r).unwrap_err().to_string();
+        assert!(error.contains("early test version"), "{error}");
+
+        assert!(check_version(r#"{"formatVersion":5}"#, 4)
+            .unwrap_err()
+            .to_string()
+            .contains("newer version"));
+        assert!(check_version("not json", 4).is_err());
+        assert!(check_version(r#"{"formatVersion":4}"#, 4).is_ok());
+    }
+
+    #[test]
+    fn reports_a_changed_attribute_type() {
+        let mut r = request(sample(), vec![]);
+        r.attributes
+            .iter_mut()
+            .find(|a| a.name == HASH)
+            .unwrap()
+            .tag = 3;
+        let plan = plan(&r).unwrap();
+
+        assert!(plan
+            .warnings
+            .iter()
+            .any(|w| w.contains(HASH) && w.contains("type changed")));
+        assert!(record(&plan, 3).datoms.iter().all(|d| d.tag != 4));
+    }
+
+    #[test]
+    fn serializes_for_the_dotnet_side() {
+        let json = serde_json::to_value(PlannedRecord {
+            id: 1,
+            datoms: vec![PlannedDatom {
+                a: 2,
+                tag: 17,
+                v: Bytes(vec![1, 0, 0, 0, 0, 0, 0, 0]),
+                refs: vec![RefSlot { offset: 0, id: 1 }],
+            }],
+            make_editable: false,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            json!({ "id": 1, "datoms": [ { "a": 2, "tag": 17, "v": "AQAAAAAAAAA=", "refs": [ { "offset": 0, "id": 1 } ] } ] })
+        );
+    }
+}

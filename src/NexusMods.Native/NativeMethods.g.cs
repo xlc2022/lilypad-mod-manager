@@ -184,6 +184,26 @@ namespace NexusMods.Native
         internal static extern int lp_collection_link_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Plans the import of a setup file: the records to write, with values translated for this machine. `request` is a
+        ///  UTF-8 JSON `import::PlanRequest`; the result is a JSON `import::Plan`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_import_plan", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_import_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Checks a setup file's manifest format version. `request` is a UTF-8 JSON `import::VersionRequest`; the result is
+        ///  an empty JSON object, or an error with a message for the user. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_import_check_version", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_import_check_version(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
         ///  result is a JSON `nx::IndexResult`. `progress` is ignored.
         ///

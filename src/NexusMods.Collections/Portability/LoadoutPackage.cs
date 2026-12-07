@@ -56,9 +56,10 @@ public static class LoadoutPackage
     }
 
     /// <summary>
-    /// Reads and checks the manifest of a setup file.
+    /// Reads the manifest of a setup file. The format version is checked by the Rust library first
+    /// (<c>NativeSetupImport.CheckVersion</c>).
     /// </summary>
-    /// <exception cref="InvalidDataException">The file isn't a setup file, is damaged, or is from another format version.</exception>
+    /// <exception cref="InvalidDataException">The manifest is damaged.</exception>
     internal static LoadoutPackageManifest ParseManifest(string json)
     {
         LoadoutPackageManifest? manifest;
@@ -71,14 +72,7 @@ public static class LoadoutPackage
             throw new InvalidDataException("The setup file's manifest is damaged.", e);
         }
 
-        if (manifest is null) throw new InvalidDataException("The setup file's manifest is empty.");
-
-        if (manifest.FormatVersion > CurrentFormatVersion)
-            throw new InvalidDataException($"This setup file was made by a newer version of Lilypad Mod Manager (format {manifest.FormatVersion}). Update the app to import it.");
-        if (manifest.FormatVersion < CurrentFormatVersion)
-            throw new InvalidDataException($"This setup file was made by an early test version of Lilypad Mod Manager (format {manifest.FormatVersion}). Export it again with this version.");
-
-        return manifest;
+        return manifest ?? throw new InvalidDataException("The setup file's manifest is empty.");
     }
 
     internal static string Sentence(string message)

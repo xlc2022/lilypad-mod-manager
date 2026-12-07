@@ -6,7 +6,9 @@ PRs, and said no `.lpd` files exist yet, so step 3 needs no compatibility with t
 merged in #21 and step 3 in #22 (setup files are now `.lpd`, format version 2). On 2026-12-06 the owner chose
 step 5 next (Steam library detection), skipping step 4 for now: PR "Find Steam games with the Rust library"
 merged in #26. On 2026-12-06 the owner chose step 6 (Nx file store) next. It is split in two PRs: reading
-(merged in #27, which also fixed the native paths being off in the real app) and writing (merged in #29).
+(merged in #27, which also fixed the native paths being off in the real app) and writing (merged in #29). On 2026-12-06 the owner asked for the
+`.lpd` import planning (manifest reading, record id translation, file checks) and the Nexus collection re-link
+matching to move to Rust as well (#33); writing to MnemonicDB, Nexus downloads and load orders stay in .NET.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has
