@@ -158,7 +158,7 @@ dotnet build NexusMods.App.sln
 # same filter as CI: skips tests that need the network or are known flaky
 dotnet test --solution NexusMods.App.sln --no-build --treenode-filter "/**[(RequiresNetworking!=True)&(FlakeyTest!=True)]"
 # one project / one class while iterating
-dotnet test --project tests/NexusMods.Collections.Tests --treenode-filter "/*/*/LoadoutPortabilityTests/*""
+dotnet test --project tests/NexusMods.Collections.Tests --treenode-filter "/*/*/LoadoutPortabilityTests/*"
 # Rust: run from native/
 cargo fmt --check && cargo clippy --release --all-targets -- -D warnings && cargo test --release
 ```

@@ -5,6 +5,14 @@
         <OutputType>Exe</OutputType>
     </PropertyGroup>
 
+    <!--
+        `dotnet test` starts each test app in the folder it was called from. Tests open files such as
+        Resources/*.zip relative to their output folder (VSTest started them there), so start them there.
+    -->
+    <PropertyGroup Condition="'$(IsTestHelperLibrary)' != 'true' AND '$(RunWorkingDirectory)' == ''">
+        <RunWorkingDirectory>$(MSBuildProjectDirectory)/$(OutDir)</RunWorkingDirectory>
+    </PropertyGroup>
+
     <!-- The xunit package marks every project that references it as a test project; helper libraries are not. -->
     <PropertyGroup Condition="'$(IsTestHelperLibrary)' == 'true'">
         <IsTestProject>false</IsTestProject>
