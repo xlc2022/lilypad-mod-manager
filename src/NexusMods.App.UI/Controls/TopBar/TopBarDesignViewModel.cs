@@ -3,7 +3,9 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NexusMods.Abstractions.NexusWebApi.Types;
+using NexusMods.Abstractions.Steam;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Steam;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.UI.Sdk;
 using R3;
@@ -44,8 +46,26 @@ public class TopBarDesignViewModel : AViewModel<ITopBarViewModel>, ITopBarViewMo
     
     public IPanelTabViewModel? SelectedTab { get; set; }
 
+    public bool IsSteamAvailable => true;
+    [Reactive] public SteamAccountState SteamAccount { get; set; } = SteamAccountState.SignedOut;
+    [Reactive] public SteamAccountStatus SteamStatus { get; set; } = SteamAccountStatus.SignedOut;
+    public R3.ReactiveCommand<R3.Unit> SteamSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; } = new();
+
     public TopBarDesignViewModel()
     {
+        SteamSignInCommand = new R3.ReactiveCommand<R3.Unit>(_ =>
+        {
+            SteamAccount = new SteamAccountState(IsSignedIn: true, AccountName: "lilypad_player", SteamId: 0, ExpiresAt: null, NeedsSignIn: false);
+            SteamStatus = SteamAccountStatus.SignedIn;
+        });
+        SteamSignOutCommand = new R3.ReactiveCommand<R3.Unit>(_ =>
+        {
+            SteamAccount = SteamAccountState.SignedOut;
+            SteamStatus = SteamAccountStatus.SignedOut;
+        });
+
         LogoutCommand = ReactiveCommand.Create(ToggleLogin, this.WhenAnyValue(vm => vm.IsLoggedIn));
         LoginCommand = ReactiveCommandExtensions.ToReactiveCommand<R3.Unit, R3.Unit>(Observable.ToObservable(this.WhenAnyValue(vm => vm.IsLoggedIn).Select(x => !x)), convert:
             _ =>

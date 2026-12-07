@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -25,6 +26,14 @@ public class SteamQrCodeAuthHandler : IAuthInterventionHandler
     /// Registers the sign-in that closing the window cancels.
     /// </summary>
     public void BeginSignIn(CancellationTokenSource signIn) => _signIn = signIn;
+
+    /// <summary>
+    /// Registers <paramref name="signIn"/> with the app's QR code window, if that is the handler in use.
+    /// </summary>
+    public static void BeginSignIn(IServiceProvider serviceProvider, CancellationTokenSource signIn)
+    {
+        (serviceProvider.GetService(typeof(IAuthInterventionHandler)) as SteamQrCodeAuthHandler)?.BeginSignIn(signIn);
+    }
 
     public void ShowQRCode(Uri uri, CancellationToken token)
     {
@@ -59,9 +68,20 @@ public class SteamQrCodeAuthHandler : IAuthInterventionHandler
     private Window CreateWindow()
     {
         var image = new Image { Width = 280, Height = 280, Margin = new Thickness(0, 16) };
+        AutomationProperties.SetName(image, SteamAccountText.QrImageName);
+
+        // Escape and this button cancel the sign-in, like closing the window does
+        var cancelButton = new Button
+        {
+            Content = SteamAccountText.QrCancel,
+            IsCancel = true,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 16, 0, 0),
+        };
+
         var window = new Window
         {
-            Title = "Sign in to Steam",
+            Title = SteamAccountText.QrWindowTitle,
             Width = 400,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
@@ -74,14 +94,20 @@ public class SteamQrCodeAuthHandler : IAuthInterventionHandler
                 {
                     new TextBlock
                     {
-                        Text = "Scan this code with the Steam mobile app",
+                        Text = SteamAccountText.QrHeading,
                         FontSize = 16,
                         FontWeight = FontWeight.SemiBold,
                         TextWrapping = TextWrapping.Wrap,
                     },
                     new TextBlock
                     {
-                        Text = "Lilypad asks Steam for the list of files in your version of the game, so it can tell original game files from mods. It doesn't download or change anything in your Steam library.",
+                        Text = SteamAccountText.Purpose,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 8, 0, 0),
+                    },
+                    new TextBlock
+                    {
+                        Text = SteamAccountText.SharedByAllGames,
                         TextWrapping = TextWrapping.Wrap,
                         Margin = new Thickness(0, 8, 0, 0),
                     },
@@ -92,15 +118,30 @@ public class SteamQrCodeAuthHandler : IAuthInterventionHandler
                         Margin = new Thickness(0, 16),
                         Child = image,
                     },
+                    new TextBlock
+                    {
+                        Text = SteamAccountText.QrCancelHint,
+                        TextWrapping = TextWrapping.Wrap,
+                    },
+                    cancelButton,
                 },
             },
         };
+
+        cancelButton.Click += (_, _) => window.Close();
 
         window.Closed += (_, _) =>
         {
             _window = null;
             if (_closingWithoutCancelling) return;
-            _signIn?.Cancel();
+            try
+            {
+                _signIn?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // the sign-in already ended
+            }
         };
 
         return window;
