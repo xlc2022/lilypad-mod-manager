@@ -13,7 +13,7 @@ Related files:
 ## What this project is
 
 Lilypad Mod Manager is a fork of the open-source Nexus Mods app (upstream: `Nexus-Mods/NexusMods.App`,
-discontinued in January 2026). It is C# / .NET 9 with an Avalonia UI, and targets **Windows and Linux** only.
+discontinued in January 2026). It is C# / .NET 11 with an Avalonia UI, and targets **Windows and Linux** only.
 
 The goal: run large **Cyberpunk 2077** modpacks (Steam copy, Proton on Linux) and play the **same save** on many
 Windows and Linux machines. The owner downloads curated Nexus Mods collections with a Premium account, customizes
@@ -41,7 +41,7 @@ Product decisions already made (do not reopen them without the owner):
 | `src/NexusMods.Collections` | Nexus collections install. `Portability/` holds the Lilypad one-file export/import (`.lpd`). |
 | `src/NexusMods.Networking.NexusWebApi` | Nexus Mods API, login, downloads. `games.json` is the committed games list. |
 | `src/NexusMods.Cli`, `src/NexusMods.App.Cli` | CLI verbs (the app binary doubles as the CLI). |
-| `tests/` | Test projects, mostly xUnit. `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit (Microsoft.Testing.Platform). |
+| `tests/` | Test projects, mostly xUnit v2. `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit. All run on Microsoft.Testing.Platform (see Toolchain). |
 | `tests/Games/NexusMods.Games.TestFramework` | Base classes for game tests (`AIsolatedGameTest`, `ACyberpunkIsolatedGameTest`). |
 | `docs/developers/` | Upstream developer docs (concepts, guidelines). Still accurate for the internals. |
 | `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer), `refresh-games-list.yaml`. |
@@ -58,11 +58,19 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 
 ### Toolchain
 
-- Build with the **.NET 9 SDK**. `global.json` says `rollForward: latestMajor`, so a machine with newer SDKs
-  installed can select one of them. In particular, .NET 10's `dotnet test` refuses the TUnit
-  (Microsoft.Testing.Platform) projects. CI pins 9 with `dotnet new globaljson --sdk-version <9.x> --force`.
-  Do the same locally, but **do not commit** that change.
-- The CLI uses `System.CommandLine` 3.0.0, which supplies a .NET Standard build for the app's .NET 9 target.
+- Build with the **.NET 11 SDK** (`global.json`: 11.0.100, `rollForward: latestFeature`, so any 11.0.x SDK works
+  and a 12 SDK is not picked). CI installs it with `actions/setup-dotnet` from `global.json`. Every project targets
+  `net11.0` (set in `Directory.Build.props`).
+- Tests run on **Microsoft.Testing.Platform** (MTP): `global.json` selects it for `dotnet test`, which since .NET 10
+  can't mix it with VSTest. xUnit v2 projects get MTP from `YTest.MTP.XUnit2` (added in `tests/Directory.Build.props`);
+  the TUnit projects set `<UseTUnit>true</UseTUnit>`, and test helper libraries set
+  `<IsTestHelperLibrary>true</IsTestHelperLibrary>`. Test projects are executables. `dotnet test` takes
+  `--solution`/`--project`, and filters with `--treenode-filter` (understood by both xUnit and TUnit projects; xUnit
+  traits are properties). The VSTest `--filter` works only on xUnit projects. There is no
+  `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio` or coverlet any more.
+- Since .NET 10, the SDK warns (NU1510) about package references that the framework already provides
+  (`Microsoft.Extensions.*.Abstractions` and similar). Remove such references rather than silencing the warning.
+- The CLI uses `System.CommandLine` 3.0.0, which supplies a .NET Standard build for the app's .NET 11 target.
   For CLI package upgrades, run the parser and protocol tests in `NexusMods.CLI.Tests`.
 - Linux `linux-x64` publishes (the AppImage) ship their own ICU (`Microsoft.ICU.ICU4C.Runtime.linux-x64`, loaded
   through `System.Globalization.AppLocalIcu` in `src/NexusMods.App/NexusMods.App.csproj`). If you bump that package,
@@ -148,9 +156,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 git submodule update --init --depth 1 extern/SMAPI
 dotnet build NexusMods.App.sln
 # same filter as CI: skips tests that need the network or are known flaky
-dotnet test NexusMods.App.sln --no-build --filter "RequiresNetworking!=True&FlakeyTest!=True"
+dotnet test --solution NexusMods.App.sln --no-build --treenode-filter "/**[(RequiresNetworking!=True)&(FlakeyTest!=True)]"
 # one project / one class while iterating
-dotnet test tests/NexusMods.Collections.Tests --filter "FullyQualifiedName~LoadoutPortabilityTests"
+dotnet test --project tests/NexusMods.Collections.Tests --treenode-filter "/*/*/LoadoutPortabilityTests/*""
 # Rust: run from native/
 cargo fmt --check && cargo clippy --release --all-targets -- -D warnings && cargo test --release
 ```
@@ -158,16 +166,17 @@ cargo fmt --check && cargo clippy --release --all-targets -- -D warnings && carg
 A clean build takes about 3 minutes. Run only the tests you touched while iterating, then the projects around
 your change. Leave the full suite to CI.
 
-### Cloud / sandbox sessions (no .NET 9 installer)
+### Cloud / sandbox sessions (no .NET 11 installer)
 
-Agents running in a sandbox without the `dot.net` installer have used:
+The `dot.net` installer hosts and `builds.dotnet.microsoft.com` are blocked in cloud sandboxes, and Ubuntu's apt has
+no .NET 11 SDK. Agents have copied the SDK out of Microsoft's container image instead:
 
-1. `apt-get install dotnet-sdk-10.0`
-2. `export DOTNET_ROLL_FORWARD=Major` (the StrawberryShake build tool needs a net9 runtime).
-3. `dotnet build NexusMods.App.sln` works. `dotnet test` on the TUnit projects does not: run their built dll
-   directly, e.g. `dotnet tests/NexusMods.Backend.Tests/bin/Debug/net9.0/NexusMods.Backend.Tests.dll`.
-4. If `data.nexusmods.com` is blocked, the build still works because `games.json` is committed.
-5. Rust (`cargo`, `rustup`) is preinstalled in these sandboxes, and crates.io is reachable.
+1. Fetch the manifest of `mcr.microsoft.com/v2/dotnet/sdk/manifests/<11.0.x>-resolute-amd64` (OCI registry API, no
+   login), download its layers from `.../dotnet/sdk/blobs/<digest>` and untar them; the SDK is in `usr/share/dotnet`.
+2. Put that folder first on `PATH` and set `DOTNET_ROOT` to it. Nothing else is needed: `dotnet build` and
+   `dotnet test` work as on CI.
+3. If `data.nexusmods.com` is blocked, the build still works because `games.json` is committed.
+4. Rust (`cargo`, `rustup`) is preinstalled in these sandboxes, and crates.io is reachable.
 
 ### Tests that need secrets or a real game
 

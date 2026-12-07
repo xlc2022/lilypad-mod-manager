@@ -1,0 +1,7 @@
+<Project>
+    <!-- Set here, after the project file, so that the project's own UseTUnit / IsTestHelperLibrary are seen. -->
+    <!-- Microsoft.Testing.Platform test apps are executables. -->
+    <PropertyGroup Condition="'$(UseTUnit)' != 'true' AND '$(IsTestHelperLibrary)' != 'true'">
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+</Project>

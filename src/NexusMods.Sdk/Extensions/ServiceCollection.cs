@@ -1,7 +1,6 @@
 using System.Text;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace NexusMods.Sdk;
 
@@ -20,7 +19,6 @@ public static class ServiceCollectionExtensions
 
         var serviceDescriptors = serviceCollection
             .Where(sd => sd is { IsKeyedService: false, ImplementationType: not null })
-            .Where(sd => sd.ServiceType != typeof(IStartupValidator))
             .GroupBy(sd => (sd.ServiceType, sd.ImplementationType))
             .Where(g => g.Count() > 1)
             .Select(g => (g.Key.ServiceType, g.Key.ImplementationType, g.Count()))
