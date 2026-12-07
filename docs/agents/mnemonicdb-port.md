@@ -125,6 +125,29 @@ cutover and the highest risk.
   slice descriptors' bound checks (`GlobalComparer`); phase 4/7 move or delete them, and `history.rs` is not yet
   used by the app.
 
+- Phases 4 to 7 (one PR, owner's choice):
+  - Phase 4: the history and as-of views are Rust cursors (`view.rs`, opened with `lp_cursor_new_view`); the C#
+    `AsOfSnapshot`, `HistorySnapshot` and their merging enumerators are deleted. Two 0.28.2 bugs are fixed there:
+    a backwards merge took the smaller key, and backwards history pairing crossed values. The change feed is
+    Rust (`changes.rs`, `lp_observers_*`): observers register key ranges, each commit's changes (add, update,
+    remove) are matched in Rust, and `Connection` only builds the C# change sets. The IntervalTree package is gone.
+  - Phase 5: `mdb_Datoms` and one `mdb_<Model>` function per model are registered on DuckDB from Rust
+    (`lilypad_core/src/query.rs`, `lp_query_engine_*`), reading snapshots directly. Instead of the `duckdb` crate
+    (which would build a second DuckDB from C++), Rust calls the DuckDB C API of the library the app already
+    loads, through function pointers C# looks up. The C# `DatomsTableFunction`, `ModelTableFunction` and the
+    attribute enum are deleted; HyperDuck keeps running queries, live queries and result mapping in C#
+    (`TableRevision` replaces the table functions' revision counters). One deviation: an attribute the database
+    doesn't hold yet reads as nulls (or empty lists) instead of failing the query.
+  - Phase 6: the schema version and migration log are Rust (`schema.rs`, `lp_db_migration_plan`,
+    `lp_db_initial_schema`, `lp_db_transact_migration`). Rust decides which migrations are due and commits each
+    transactional migration's changes with its log item and the new version in one transaction (0.28.2 did the
+    same in C#; a scanning migration still moves the version right after its in-place rewrite). A database from
+    a newer app is now logged as a warning instead of silently skipped. The migrations themselves stay C#: they
+    use app services and queries, and there are no new ones yet.
+  - Phase 7: dead vendored code deleted (`ListWriter`, `Statement`, the partial datom comparators, the attribute
+    enum). Not deleted, because the app still uses them: HyperDuck (queries and result mapping), the C# slice
+    descriptors and `GlobalComparer` (bounds of reads), `ActiveConnectionsTable` and `ToStringScalarFn`.
+
 ### Storage benchmark (phase 2)
 
 `cargo run --release --example bench` in `native/lilypad_db`, against the same workload run on the vendored C#

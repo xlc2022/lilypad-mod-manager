@@ -48,7 +48,7 @@ Product decisions already made (do not reopen them without the owner):
 | `native/` | Rust workspace. `lilypad_core` is the native library the app loads (C ABI, JSON in and out); see `docs/agents/rust-migration.md`. |
 | `native/lilypad_db` | The Rust datom database: the app's database file (`lilypad.db`), reached through `lilypad_core`'s `lp_db_*` functions; see `docs/agents/mnemonicdb-port.md`. |
 | `src/NexusMods.Native` | .NET side of the Rust library: generated P/Invoke declarations and safe wrappers. |
-| `src/NexusMods.MnemonicDB*`, `src/NexusMods.HyperDuck` | The database library (upstream MnemonicDB v0.28.2, archived upstream), being ported to Rust: storage and transactions already run in `native/lilypad_db`. See `docs/agents/mnemonicdb-port.md`. Change it only as part of that port. |
+| `src/NexusMods.MnemonicDB*`, `src/NexusMods.HyperDuck` | The C# client of the database (from upstream MnemonicDB v0.28.2, archived upstream): models, transaction builder, observers, and HyperDuck, which runs the app's DuckDB queries and maps their results. Storage, reads, the change feed, the `mdb_*` query functions and the schema version run in `native/lilypad_db` and `lilypad_core`. See `docs/agents/mnemonicdb-port.md`. |
 | `extern/` | Git submodules. Only `extern/SMAPI` is needed to build. |
 
 Good upstream reading before deep changes: `docs/developers/concepts/0000-immutable-modlists.md`,
@@ -129,7 +129,13 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   sandboxes, so the real requests are checked only on the owner's machines.
 - The database is `native/lilypad_db` (one `redb` file, `<data folder>/Database/lilypad.db`), reached through a
   binary C ABI (`lilypad_core/src/db.rs`, wrapped by `NexusMods.Native.Database.NativeDatabase`); the vendored
-  MnemonicDB `DatomStore` only queues transactions and drives read cursors. There is no RocksDB any more. Test
+  MnemonicDB `DatomStore` only queues transactions and drives read cursors. The history and as-of views
+  (`lilypad_db/src/view.rs`), the change feed that observers get (`changes.rs`), the schema version and migration
+  log (`schema.rs`) and the DuckDB `mdb_Datoms`/`mdb_<Model>` table functions (`lilypad_core/src/query.rs`) are
+  Rust too. `query.rs` calls DuckDB's C API through function pointers the app looks up in the DuckDB library it
+  already loads (`DuckDB.GetNativeExport`), so Rust builds no DuckDB of its own; a DuckDB upgrade must keep those
+  C API functions. Live queries learn of changes through `TableRevision`s that `QueryEngine.Revise` bumps. There
+  is no RocksDB any more. Test
   databases and the game hashes database are MnemonicDB exports (`MDBX`, a zip with `database.mdbx`; the CLI's
   `datamodel export` writes one) that the tests and the app import. The game hashes database is committed in
   `src/NexusMods.Games.FileHashes/Resources/` and embedded at build time.
@@ -219,8 +225,9 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
    - localization `.resx` files under `src/NexusMods.App.UI/Resources`
    - `src/NexusMods.Networking.NexusWebApi/games.json` (only the Refresh Games List workflow should change it)
 6. **Database schema changes** (new MnemonicDB attributes or models) need a migration in
-   `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files, `_0009_...` is the latest upstream one)
-   and usually a legacy-database test in `tests/NexusMods.DataModel.SchemaVersions.Tests`. Two branches adding
+   `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files registered in that project's
+   `Services.cs`; `_0008_...` is the latest registered one, upstream never registered `_0009_...`) and usually a
+   legacy-database test in `tests/NexusMods.DataModel.SchemaVersions.Tests`. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
    merges first.
 7. **Merging main into your branch** is preferred over rebasing once a PR is open. Never force-push a branch
