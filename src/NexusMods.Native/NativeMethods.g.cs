@@ -617,6 +617,65 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_observers_changes", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_observers_changes(LpObservers* observers, LpDb* db, LpSnapshot* snapshot, ulong tx, LpBuffer* @out);
 
+        /// <summary>
+        ///  Writes the names of the DuckDB C API functions the engine needs, one per line, in the order
+        ///  [`lp_query_engine_new`] wants their addresses.
+        ///
+        ///  # Safety
+        ///  `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_duckdb_symbols", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_duckdb_symbols(LpBuffer* @out);
+
+        /// <summary>
+        ///  Makes a query engine from the addresses of the DuckDB functions [`lp_query_duckdb_symbols`] names and its
+        ///  configuration (JSON, see [`Config`]), and writes its handle to `out_engine`.
+        ///
+        ///  # Safety
+        ///  `functions` must point to `count` addresses; `config` to `config_len` bytes; `out_engine` and `out` must be
+        ///  writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_engine_new(void** functions, nuint count, byte* config, nuint config_len, LpQueryEngine** out_engine, LpBuffer* @out);
+
+        /// <summary>
+        ///  Registers `mdb_Datoms` and the model functions on a DuckDB connection (`duckdb_connection`).
+        ///
+        ///  # Safety
+        ///  `engine` must be live; `connection` must be an open DuckDB connection of the library whose functions the engine
+        ///  was given; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_register", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_engine_register(LpQueryEngine* engine, void* connection, LpBuffer* @out);
+
+        /// <summary>
+        ///  Makes a database readable by the functions under `id` and the UTF-8 `name`. The database must stay open until
+        ///  [`lp_query_engine_remove_db`].
+        ///
+        ///  # Safety
+        ///  `engine` must be live; `name` must point to `name_len` bytes; `db` must be an open database.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_add_db", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_add_db(LpQueryEngine* engine, ushort id, byte* name, nuint name_len, LpDb* db);
+
+        /// <summary>
+        ///  Stops the functions from reading the database added under `id`.
+        ///
+        ///  # Safety
+        ///  `engine` must be live.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_remove_db", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_remove_db(LpQueryEngine* engine, ushort id);
+
+        /// <summary>
+        ///  Frees the .NET side's handle of an engine. Registered functions keep their own.
+        ///
+        ///  # Safety
+        ///  `engine` must come from [`lp_query_engine_new`] and must not be freed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_free(LpQueryEngine* engine);
+
 
     }
 
@@ -680,6 +739,14 @@ namespace NexusMods.Native
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct LpObservers
+    {
+    }
+
+    /// <summary>
+    ///  Handle of an [`Engine`] held by the .NET side.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpQueryEngine
     {
     }
 

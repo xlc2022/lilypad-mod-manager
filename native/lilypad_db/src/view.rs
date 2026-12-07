@@ -321,3 +321,68 @@ impl ViewCursor {
         self.on.as_ref().map(|e| e.extra.as_slice()).unwrap_or(&[])
     }
 }
+
+/// A cursor on the current datoms of a snapshot or on one of its views.
+pub enum ReadCursor {
+    Current(Cursor),
+    View(Box<ViewCursor>),
+}
+
+impl ReadCursor {
+    /// A cursor on the current datoms, or on the given view.
+    pub fn open(snapshot: Arc<Snapshot>, view: Option<ViewMode>) -> ReadCursor {
+        match view {
+            None => ReadCursor::Current(Cursor::new(snapshot)),
+            Some(mode) => ReadCursor::View(Box::new(ViewCursor::new(snapshot, mode))),
+        }
+    }
+
+    pub fn seek(&mut self, key: &[u8]) -> Result<bool> {
+        match self {
+            ReadCursor::Current(c) => c.seek(key),
+            ReadCursor::View(c) => c.seek(key),
+        }
+    }
+
+    pub fn seek_prev(&mut self, key: &[u8]) -> Result<bool> {
+        match self {
+            ReadCursor::Current(c) => c.seek_prev(key),
+            ReadCursor::View(c) => c.seek_prev(key),
+        }
+    }
+
+    pub fn move_next(&mut self) -> Result<bool> {
+        match self {
+            ReadCursor::Current(c) => c.move_next(),
+            ReadCursor::View(c) => c.move_next(),
+        }
+    }
+
+    pub fn move_prev(&mut self) -> Result<bool> {
+        match self {
+            ReadCursor::Current(c) => c.move_prev(),
+            ReadCursor::View(c) => c.move_prev(),
+        }
+    }
+
+    pub fn valid(&self) -> bool {
+        match self {
+            ReadCursor::Current(c) => c.valid(),
+            ReadCursor::View(c) => c.valid(),
+        }
+    }
+
+    pub fn key(&self) -> &[u8] {
+        match self {
+            ReadCursor::Current(c) => c.key(),
+            ReadCursor::View(c) => c.key(),
+        }
+    }
+
+    pub fn extra(&self) -> &[u8] {
+        match self {
+            ReadCursor::Current(c) => c.extra(),
+            ReadCursor::View(c) => c.extra(),
+        }
+    }
+}

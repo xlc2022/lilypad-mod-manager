@@ -14,13 +14,12 @@
 
 use crate::{guarded_raw as guarded, slice, LpBuffer, LP_ERROR};
 use lilypad_db::changes::{changes, Observers};
-use lilypad_db::cursor::Cursor;
 use lilypad_db::key::{Datom, ValueTag};
 use lilypad_db::segment::decode_segment;
 use lilypad_db::store::{
     AttributeDefinition, Error, ScanResult, Snapshot, Store, StoreOptions, TxResult,
 };
-use lilypad_db::view::{ViewCursor, ViewMode};
+use lilypad_db::view::{ReadCursor, ViewMode};
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -34,6 +33,13 @@ pub struct LpDb {
     store: Store,
 }
 
+impl LpDb {
+    /// The database.
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+}
+
 /// A read view of the database as of one transaction.
 pub struct LpSnapshot {
     snapshot: Arc<Snapshot>,
@@ -41,64 +47,8 @@ pub struct LpSnapshot {
 
 /// A read position in a snapshot: in its current datoms, or in its history or as-of view.
 pub struct LpCursor {
-    cursor: AnyCursor,
+    cursor: ReadCursor,
     error: Option<String>,
-}
-
-enum AnyCursor {
-    Current(Cursor),
-    View(Box<ViewCursor>),
-}
-
-impl AnyCursor {
-    fn seek(&mut self, key: &[u8]) -> lilypad_db::store::Result<bool> {
-        match self {
-            AnyCursor::Current(c) => c.seek(key),
-            AnyCursor::View(c) => c.seek(key),
-        }
-    }
-
-    fn seek_prev(&mut self, key: &[u8]) -> lilypad_db::store::Result<bool> {
-        match self {
-            AnyCursor::Current(c) => c.seek_prev(key),
-            AnyCursor::View(c) => c.seek_prev(key),
-        }
-    }
-
-    fn move_next(&mut self) -> lilypad_db::store::Result<bool> {
-        match self {
-            AnyCursor::Current(c) => c.move_next(),
-            AnyCursor::View(c) => c.move_next(),
-        }
-    }
-
-    fn move_prev(&mut self) -> lilypad_db::store::Result<bool> {
-        match self {
-            AnyCursor::Current(c) => c.move_prev(),
-            AnyCursor::View(c) => c.move_prev(),
-        }
-    }
-
-    fn valid(&self) -> bool {
-        match self {
-            AnyCursor::Current(c) => c.valid(),
-            AnyCursor::View(c) => c.valid(),
-        }
-    }
-
-    fn key(&self) -> &[u8] {
-        match self {
-            AnyCursor::Current(c) => c.key(),
-            AnyCursor::View(c) => c.key(),
-        }
-    }
-
-    fn extra(&self) -> &[u8] {
-        match self {
-            AnyCursor::Current(c) => c.extra(),
-            AnyCursor::View(c) => c.extra(),
-        }
-    }
 }
 
 /// The datom under a cursor: its stored key (prefix and value, or only the hash of a hashed blob) and the stored
@@ -293,7 +243,7 @@ pub unsafe extern "C" fn lp_snapshot_free(snapshot: *mut LpSnapshot) {
 #[no_mangle]
 pub unsafe extern "C" fn lp_cursor_new(snapshot: *const LpSnapshot) -> *mut LpCursor {
     Box::into_raw(Box::new(LpCursor {
-        cursor: AnyCursor::Current(Cursor::new((*snapshot).snapshot.clone())),
+        cursor: ReadCursor::open((*snapshot).snapshot.clone(), None),
         error: None,
     }))
 }
@@ -322,10 +272,7 @@ pub unsafe extern "C" fn lp_cursor_new_view(
         ViewMode::History
     };
     Box::into_raw(Box::new(LpCursor {
-        cursor: AnyCursor::View(Box::new(ViewCursor::new(
-            (*snapshot).snapshot.clone(),
-            mode,
-        ))),
+        cursor: ReadCursor::open((*snapshot).snapshot.clone(), Some(mode)),
         error: None,
     }))
 }
@@ -333,7 +280,7 @@ pub unsafe extern "C" fn lp_cursor_new_view(
 unsafe fn cursor_move(
     cursor: *mut LpCursor,
     view: *mut LpDatomView,
-    f: impl FnOnce(&mut AnyCursor) -> lilypad_db::store::Result<bool>,
+    f: impl FnOnce(&mut ReadCursor) -> lilypad_db::store::Result<bool>,
 ) -> i32 {
     let c = &mut *cursor;
     let result = catch_unwind(AssertUnwindSafe(|| f(&mut c.cursor)));

@@ -6,6 +6,7 @@ using NexusMods.Games.RedEngine.Cyberpunk2077;
 using NexusMods.Games.TestFramework;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.Query;
+using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 
 namespace NexusMods.DataModel.Tests;
@@ -97,5 +98,40 @@ public class DatabaseViewTests(IServiceProvider provider) : AGameTest<Cyberpunk2
                 (ChangeReason.Update, "Second"),
                 (ChangeReason.Remove, "Second"));
         }
+    }
+
+    [Fact]
+    public async Task QueryTablesReadModelsDatomsAndPastValues()
+    {
+        var loadout = await CreateLoadout();
+
+        using var tx1 = Connection.BeginTransaction();
+        var itemId = tx1.TempId();
+        _ = new LoadoutItem.New(tx1, itemId) { LoadoutId = loadout, Name = "First" };
+        var r1 = await tx1.Commit();
+        itemId = r1[itemId];
+
+        using var tx2 = Connection.BeginTransaction();
+        tx2.Add(itemId, LoadoutItem.Name, "Second");
+        tx2.Add(itemId, LoadoutItem.Disabled, Null.Instance);
+        var r2 = await tx2.Commit();
+
+        // A model function: one row per entity, a column per attribute (markers as booleans).
+        Connection.Query<(string, bool, EntityId)>($"SELECT Name, Disabled, Loadout FROM mdb_LoadoutItem(Db=>{Connection}) WHERE Id = {itemId}")
+            .Should().Equal(("Second", true, loadout.Id));
+
+        // Reading an older database shows the values as they were then.
+        Connection.Query<(string, bool)>($"SELECT Name, Disabled FROM mdb_LoadoutItem(Db=>{r1.Db}) WHERE Id = {itemId}")
+            .Should().Equal(("First", false));
+
+        // mdb_Datoms filtered by attribute, now and with the history.
+        Connection.Query<string>($"SELECT V FROM mdb_Datoms(Db=>{Connection}, A=>'LoadoutItem/Name') WHERE E = {itemId}")
+            .Should().Equal("Second");
+        Connection.Query<(string, bool)>($"SELECT V, IsRetract FROM mdb_Datoms(Db=>{Connection}, A=>'LoadoutItem/Name', History=>true) WHERE E = {itemId} ORDER BY V, T")
+            .Should().Equal(("First", false), ("First", true), ("Second", false));
+
+        // Timestamps come out as DuckDB timestamps.
+        var stamp = Connection.Query<long>($"SELECT epoch_ms(Timestamp) FROM mdb_Transaction(Db=>{Connection}) WHERE Id = {r2.Db.BasisTxId.Value}").Single();
+        DateTimeOffset.FromUnixTimeMilliseconds(stamp).Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(5));
     }
 }

@@ -88,8 +88,7 @@ public sealed class Connection : IConnection
                             attrs.Add(attr1);
                     }
 
-                    foreach (var tableFunction in _queryEngine?.RegisteredTableFunctions.OfType<IRevisableFromAttributes>() ?? [])
-                        tableFunction.ReviseFromAttrs(attrs);
+                    _queryEngine?.Revise(attrs);
                 });
         }
     }

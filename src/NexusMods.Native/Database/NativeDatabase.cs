@@ -104,6 +104,8 @@ public sealed unsafe class NativeDatabase : IDisposable
         return new NativeDatabase(db, clockHandle);
     }
 
+    internal LpDb* Pointer => Handle;
+
     private LpDb* Handle
     {
         get

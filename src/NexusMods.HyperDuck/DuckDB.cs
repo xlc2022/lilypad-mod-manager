@@ -28,7 +28,7 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
     private readonly ConcurrentDictionary<ushort, object> _globalObjects = new();
     
     internal readonly Lazy<LiveQueryUpdater> LiveQueryUpdater =  new(static () => new LiveQueryUpdater());
-    internal readonly ConcurrentDictionary<string, ATableFunction> TableFunctions = new();
+    internal readonly ConcurrentDictionary<string, TableRevision> TableFunctions = new();
     private readonly TimeSpan _delay;
     private bool _disposed;
     private readonly JsonSerializerOptions _referencedFunctionsJsonOptions;
@@ -135,6 +135,34 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
         TableFunctions[aTableFunction.Name.ToUpper()] = aTableFunction;
     }
     
+    /// <summary>
+    /// Makes live queries that read a table function registered by native code (see
+    /// <see cref="WithNativeConnection"/>) run again when <paramref name="revision"/> changes.
+    /// </summary>
+    public void RegisterRevision(TableRevision revision)
+    {
+        TableFunctions[revision.Name.ToUpperInvariant()] = revision;
+    }
+
+    /// <summary>
+    /// Calls <paramref name="action"/> with a raw <c>duckdb_connection</c> of this database, for native code that
+    /// registers its own functions. The connection must not be kept.
+    /// </summary>
+    public void WithNativeConnection(Action<nint> action)
+    {
+        using var conn = Connect();
+        action(conn.Connection.NativeHandle);
+    }
+
+    /// <summary>
+    /// The address of a function of the DuckDB C API, from the DuckDB library this one uses.
+    /// </summary>
+    public static nint GetNativeExport(string name)
+    {
+        var library = NativeLibrary.Load(GlobalConstants.LibraryName, typeof(DuckDB).Assembly, null);
+        return NativeLibrary.GetExport(library, name);
+    }
+
     public void Register(AScalarFunction aTableFunction)
     {
         using var conn = Connect();
@@ -144,7 +172,7 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
     /// <summary>
     /// Gets the JSON query plan for a specific query
     /// </summary>
-    public HashSet<ATableFunction> GetReferencedFunctions(IQuery query)
+    public HashSet<TableRevision> GetReferencedFunctions(IQuery query)
     {
 
         var fullSql = ReferencedFunctionsPrefix.Length + query.Sql.Sql.Length;
@@ -157,7 +185,7 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
         var plan
             = JsonSerializer.Deserialize<QueryPlanNode[]>(result.First().Item2, _referencedFunctionsJsonOptions)!;
         
-        HashSet<ATableFunction> touchedFunctions = [];
+        HashSet<TableRevision> touchedFunctions = [];
         foreach (var node in plan)
         {
             AnalyzeNode(node, touchedFunctions);
@@ -166,7 +194,7 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
         return touchedFunctions;
     }
     
-    private void AnalyzeNode(QueryPlanNode node, HashSet<ATableFunction> touchedFunctions)
+    private void AnalyzeNode(QueryPlanNode node, HashSet<TableRevision> touchedFunctions)
     {
         if (node.ExtraInfo?.Function is { } functionName)
         {

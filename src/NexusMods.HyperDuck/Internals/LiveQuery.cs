@@ -23,7 +23,7 @@ public class LiveQuery<T> : ILiveQuery where T : notnull
     
     private Hash _lastHash = Hash.Zero;
     
-    public required ATableFunction[] DependsOn { get; init; }
+    public required TableRevision[] DependsOn { get; init; }
     public required LiveQueryUpdater Updater { get; init; }
     public required DuckDB DuckDb { get; init; }
     public required Query<T> Query { get; init; }
