@@ -60,7 +60,7 @@
     <PackageVersion Include="DuckDB.NativeBinaries" Version="1.4.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.8" />
     <PackageVersion Include="Reloaded.Memory" Version="9.4.2" />
-    <PackageVersion Include="System.CodeDom" Version="9.0.0" />
+    <PackageVersion Include="System.CodeDom" Version="11.0.0" />
     <PackageVersion Include="Weave" Version="2.1.0" />
   </ItemGroup>
   <ItemGroup>
@@ -94,7 +94,7 @@
     <PackageVersion Include="Markdown.Avalonia.Tight" Version="11.0.3-a1" />
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="7.2.0" />
-    <PackageVersion Include="System.IO.Hashing" Version="9.0.4" />
+    <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
     <PackageVersion Include="System.Linq.Async" Version="7.0.1" />
     <PackageVersion Include="System.Reactive" Version="7.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.WebUtilities" Version="9.0.8" />

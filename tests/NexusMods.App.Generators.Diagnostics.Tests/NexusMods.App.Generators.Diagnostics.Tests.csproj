@@ -2,6 +2,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing.XUnit"/>
+        <PackageReference Include="System.CodeDom" />
         <PackageReference Include="Verify.Xunit"/>
         <PackageReference Include="Verify.SourceGenerators"/>
 
