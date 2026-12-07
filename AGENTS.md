@@ -224,10 +224,11 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
    - DI registration files (`Services.cs` in each project, `src/NexusMods.App/Services.cs`)
    - localization `.resx` files under `src/NexusMods.App.UI/Resources`
    - `src/NexusMods.Networking.NexusWebApi/games.json` (only the Refresh Games List workflow should change it)
-6. **Database schema changes** (new MnemonicDB attributes or models) need a migration in
-   `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files registered in that project's
-   `Services.cs`; `_0008_...` is the latest registered one, upstream never registered `_0009_...`) and usually a
-   legacy-database test in `tests/NexusMods.DataModel.SchemaVersions.Tests`. Two branches adding
+6. **Database schema changes** (new MnemonicDB attributes or models) update the schema snapshot
+   `tests/NexusMods.DataModel.SchemaVersions.Tests/Schema.verified.md`. A change that has to rewrite data
+   already in a database needs a migration in `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files
+   registered in that project's `Services.cs`) with a test. There are none yet: the upstream migrations were
+   deleted because no databases from before Lilypad exist, so the first one is `_0001_`. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
    merges first.
 7. **Merging main into your branch** is preferred over rebasing once a PR is open. Never force-push a branch

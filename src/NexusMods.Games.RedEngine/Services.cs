@@ -13,9 +13,7 @@ public static class Services
     public static IServiceCollection AddRedEngineGames(this IServiceCollection services)
     {
         services.AddGame<Cyberpunk2077Game>()
-            .AddRedModInfoFileModel()
             .AddRedModSortOrderModel()
-            .AddRedModLoadoutGroupModel()
             .AddRedModSortOrderItemModel()
             .AddRedModQueriesSql()
             .AddSingleton<RedModSortOrderVariety, RedModSortOrderVariety>()

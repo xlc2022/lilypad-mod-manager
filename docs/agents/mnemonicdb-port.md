@@ -20,7 +20,7 @@ Port **0.28.2** (tag `v0.28.2`), not `main`.
 
 In the app: about 310 source files use its types, 75 model definition files (~240 attributes), 42 files use
 live observers (mostly screens), 6 SQL files (430 lines) run on HyperDuck, 9 schema migrations in
-`src/NexusMods.DataModel.SchemaVersions/Migrations`, and undo (`UndoService`) reads history.
+`src/NexusMods.DataModel.SchemaVersions/Migrations` (since deleted), and undo (`UndoService`) reads history.
 
 ## No existing databases: a fresh format
 
@@ -37,6 +37,9 @@ Two kinds of RocksDB databases did exist and were converted once, in phase 3, to
 - the **test fixtures** under `tests/NexusMods.DataModel.Tests/Resources/databases` and
   `tests/NexusMods.DataModel.SchemaVersions.Tests/Resources/Databases`, converted as they were (no migrations
   run), so the legacy-database tests still run every migration on real data, now on the Rust engine.
+  Later (2026-12-07, owner's choice) the 9 upstream migrations, the legacy-database tests and their fixtures were
+  deleted, and the `DataModel.Tests` snapshots were migrated once and exported again at the current schema, with
+  their migration bookkeeping excised. A new database now starts at schema version 0.
 
 The conversion read every index in total order. 0.28.2's own `ExportAsync` used prefix seeks and silently
 dropped datoms (for example 146,584 of 3,136,400 in one fixture, 322,646 of 2,231,350 in the hashes

@@ -33,7 +33,6 @@ public static class Services
             // Attributes
             .AddSMAPILoadoutItemModel()
             .AddSMAPIModDatabaseLoadoutFileModel()
-            .AddSMAPIModLoadoutItemModel()
             .AddSMAPIManifestLoadoutFileModel()
 
             // Misc

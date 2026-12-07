@@ -23,7 +23,6 @@ public static class Services
             .AddLoadoutModel()
             .AddLoadoutItemModel()
             .AddLoadoutItemGroupModel()
-            .AddLoadoutGameFilesGroupModel()
             .AddLoadoutOverridesGroupModel()
             .AddLibraryLinkedLoadoutItemModel()
             .AddLoadoutItemWithTargetPathModel()
