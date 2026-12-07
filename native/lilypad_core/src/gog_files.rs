@@ -36,10 +36,18 @@ pub struct ListRequest {
 pub struct GogFile {
     /// Path relative to the game folder, with `/` separators.
     pub path: String,
+    /// The contents the file may have. Depots of different languages can ship different content for the same path;
+    /// any of them counts as original.
+    pub variants: Vec<GogFileVariant>,
+}
+
+/// One possible content of a file.
+#[derive(Debug, Serialize, PartialEq, Eq, PartialOrd, Ord, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct GogFileVariant {
     pub size: u64,
-    /// MD5s (lowercase hex) the file may have. Depots of different languages can ship different content for the same
-    /// path; any of them counts as original.
-    pub md5s: Vec<String>,
+    /// MD5, lowercase hex.
+    pub md5: String,
 }
 
 /// The answer.
@@ -156,8 +164,8 @@ fn is_md5(value: &str) -> bool {
     value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Adds the files of one depot manifest to `files` (path -> size and MD5s).
-fn add_depot(depot: DepotManifest, files: &mut BTreeMap<String, (u64, BTreeSet<String>)>) {
+/// Adds the files of one depot manifest to `files` (path -> possible contents).
+fn add_depot(depot: DepotManifest, files: &mut BTreeMap<String, BTreeSet<GogFileVariant>>) {
     for item in depot.depot.items {
         if item.kind != "DepotFile" || item.path.is_empty() {
             continue;
@@ -185,8 +193,10 @@ fn add_depot(depot: DepotManifest, files: &mut BTreeMap<String, (u64, BTreeSet<S
             .replace('\\', "/")
             .trim_start_matches('/')
             .to_string();
-        let entry = files.entry(path).or_insert_with(|| (size, BTreeSet::new()));
-        entry.1.insert(md5);
+        files
+            .entry(path)
+            .or_default()
+            .insert(GogFileVariant { size, md5 });
     }
 }
 
@@ -342,10 +352,9 @@ pub fn list(request: &ListRequest, cancel: &AtomicBool) -> Result<FileList, Scan
         version_name: build.version_name,
         files: files
             .into_iter()
-            .map(|(path, (size, md5s))| GogFile {
+            .map(|(path, variants)| GogFile {
                 path,
-                size,
-                md5s: md5s.into_iter().collect(),
+                variants: variants.into_iter().collect(),
             })
             .collect(),
     })
@@ -418,21 +427,23 @@ mod tests {
         add_depot(english, &mut files);
         add_depot(french, &mut files);
 
-        let exe = &files["bin/x64/Cyberpunk2077.exe"];
-        assert_eq!(exe.0, 25);
+        let exe: Vec<_> = files["bin/x64/Cyberpunk2077.exe"].iter().cloned().collect();
         assert_eq!(
-            exe.1.iter().collect::<Vec<_>>(),
-            vec!["0123456789abcdef0123456789abcdef"]
+            exe,
+            vec![GogFileVariant {
+                size: 25,
+                md5: "0123456789abcdef0123456789abcdef".into()
+            }]
         );
 
         let archive = &files["archive/pc/content/lang_en.archive"];
         assert_eq!(
-            archive.1.len(),
+            archive.len(),
             2,
             "either language's content counts as original"
         );
 
-        assert_eq!(files["small.txt"].0, 3);
+        assert_eq!(files["small.txt"].iter().next().unwrap().size, 3);
         assert!(
             !files.contains_key("no-hash.bin"),
             "no whole-file MD5 to compare with"

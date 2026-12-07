@@ -9,7 +9,6 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
-using NexusMods.Native.FileSystems;
 using NexusMods.Native.Gog;
 using NexusMods.Native.Indexing;
 using NexusMods.Paths;
@@ -102,12 +101,12 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
         if (list.NeedsSignIn)
             throw new StoreSignInRequiredException($"GOG wants you to sign in before it lists the files of {installation.Game.DisplayName}.");
 
-        var storeFiles = new Dictionary<GamePath, (ulong Size, Md5Value[] Md5s)>();
+        var storeFiles = new Dictionary<GamePath, (ulong Size, Md5Value Md5)[]>();
         foreach (var file in list.Files)
         {
-            var md5s = file.Md5s.Select(md5 => Md5Value.FromHex(md5)).ToArray();
-            if (md5s.Length == 0) continue;
-            storeFiles[new GamePath(LocationId.Game, RelativePath.FromUnsanitizedInput(file.Path))] = (file.Size, md5s);
+            var variants = file.Variants.Select(v => (v.Size, Md5Value.FromHex(v.Md5))).ToArray();
+            if (variants.Length == 0) continue;
+            storeFiles[new GamePath(LocationId.Game, RelativePath.FromUnsanitizedInput(file.Path))] = variants;
         }
 
         // Make sure the disk state is current, as GOG may just have patched the game. This can run before the
@@ -125,13 +124,13 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
         var different = 0;
         var toRead = new List<(GamePath Path, DiskStateEntry.ReadOnly Disk, Md5Value[] Md5s)>();
 
-        foreach (var (path, storeFile) in storeFiles)
+        foreach (var (path, variants) in storeFiles)
         {
             // Confirmed before with the same content: no need to read it again. This also keeps a game file that a
             // mod replaced on disk, so it can be put back when the mod is removed.
             if (previous.TryGetValue(path, out var known) &&
                 LocalGameFile.StoreMd5.TryGetValue(known, out var knownMd5) &&
-                storeFile.Md5s.Contains(knownMd5))
+                variants.Any(v => v.Md5 == knownMd5))
             {
                 matching[path] = (known.Hash, known.Size, knownMd5);
                 if (diskState.TryGetValue(path, out var unchanged) && unchanged.Hash != known.Hash) different++;
@@ -139,13 +138,14 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
             }
 
             if (!diskState.TryGetValue(path, out var disk)) continue;
-            if (disk.Size.Value != storeFile.Size)
+            var sameSize = variants.Where(v => v.Size == disk.Size.Value).Select(v => v.Md5).ToArray();
+            if (sameSize.Length == 0)
             {
                 different++;
                 continue;
             }
 
-            toRead.Add((path, disk, storeFile.Md5s));
+            toRead.Add((path, disk, sameSize));
         }
 
         var readMd5s = await HashFiles(installation, toRead.Select(item => item.Path).ToArray(), cancellationToken);
@@ -196,31 +196,12 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
     }
 
     /// <summary>
-    /// MD5s of game files, read by the Rust library on the real disk.
+    /// MD5s of game files, read by the Rust library. <c>null</c> where a file could not be read.
     /// </summary>
-    private async Task<Md5Value?[]> HashFiles(GameInstallation installation, GamePath[] paths, CancellationToken cancellationToken)
+    private static async Task<Md5Value?[]> HashFiles(GameInstallation installation, GamePath[] paths, CancellationToken cancellationToken)
     {
-        var fullPaths = paths.Select(path => installation.Locations.ToAbsolutePath(path)).ToArray();
-        if (fullPaths.Length > 0 && RealDisk.Is(fullPaths[0].FileSystem))
-        {
-            var hex = await Task.Run(() => NativeFileIndexer.Md5Files(fullPaths.Select(p => p.ToNativeSeparators(p.FileSystem.OS)).ToArray(), cancellationToken: cancellationToken), cancellationToken);
-            return hex.Select(h => h is null ? (Md5Value?)null : Md5Value.FromHex(h)).ToArray();
-        }
-
-        // In-memory file systems (tests, Wine prefix overlays)
-        var result = new Md5Value?[fullPaths.Length];
-        await Parallel.ForEachAsync(Enumerable.Range(0, fullPaths.Length), new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (i, token) =>
-        {
-            try
-            {
-                await using var stream = fullPaths[i].Read();
-                result[i] = await Md5Hasher.HashAsync(stream, cancellationToken: token);
-            }
-            catch (IOException)
-            {
-                result[i] = null;
-            }
-        });
-        return result;
+        var fullPaths = paths.Select(path => installation.Locations.ToAbsolutePath(path)).Select(p => p.ToNativeSeparators(p.FileSystem.OS)).ToArray();
+        var hex = await Task.Run(() => NativeFileIndexer.Md5Files(fullPaths, cancellationToken: cancellationToken), cancellationToken);
+        return hex.Select(h => h is null ? (Md5Value?)null : Md5Value.FromHex(h)).ToArray();
     }
 }

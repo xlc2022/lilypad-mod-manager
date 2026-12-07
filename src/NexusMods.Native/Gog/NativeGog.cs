@@ -26,10 +26,17 @@ public record GogAccessToken(string? AccessToken, bool Rejected)
 /// A file GOG ships in a build.
 /// </summary>
 /// <param name="Path">Relative to the game folder, with <c>/</c> separators.</param>
-/// <param name="Size">Size in bytes.</param>
-/// <param name="Md5s">MD5s (lowercase hex) the file may have; depots of different languages can differ.</param>
+/// <param name="Variants">The contents the file may have; depots of different languages can differ.</param>
 [PublicAPI]
-public record GogFile(string Path, ulong Size, IReadOnlyList<string> Md5s);
+public record GogFile(string Path, IReadOnlyList<GogFileVariant> Variants);
+
+/// <summary>
+/// One possible content of a GOG file.
+/// </summary>
+/// <param name="Size">Size in bytes.</param>
+/// <param name="Md5">MD5, lowercase hex.</param>
+[PublicAPI]
+public record GogFileVariant(ulong Size, string Md5);
 
 /// <summary>
 /// The files of a GOG build.
