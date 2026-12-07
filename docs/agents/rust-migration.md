@@ -9,6 +9,10 @@ merged in #26. On 2026-12-06 the owner chose step 6 (Nx file store) next. It is 
 (merged in #27, which also fixed the native paths being off in the real app) and writing (merged in #29). On 2026-12-06 the owner asked for the
 `.lpd` import planning (manifest reading, record id translation, file checks) and the Nexus collection re-link
 matching to move to Rust as well (#33); writing to MnemonicDB, Nexus downloads and load orders stay in .NET.
+On 2026-12-07 the owner dropped step 4: "We can continue to rely on 7z for extraction." Archive extraction stays on
+the bundled `7zz` and is not a Rust candidate. The same day the owner said the MnemonicDB question (below, under
+"Never or last") is to be reopened once the loadout engine has moved to Rust; that move has been proposed but not
+yet approved.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
 shipping after every step. This file is the plan. It is not a commitment to rewrite everything; each step has
@@ -65,7 +69,8 @@ owner prefers to maintain. Each step measures what it actually changed.
   - **uniffi**: no first-party C# backend (only a third-party one); heavier than this needs.
   - **Rust sidecar process** (like `7zz` today), talking JSON over stdin/stdout: crash-isolated, no FFI risk,
     but slower to start and clumsier for progress. Reasonable for archive extraction, where crash isolation from
-    malformed archives is the reason upstream used a separate process. Step 4 decides between the two.
+    malformed archives is the reason upstream used a separate process. (Step 4 would have decided between
+    the two; it was dropped.)
   - **NativeAOT the other way** (Rust calling .NET): no; the app's entry point stays .NET while the UI is
     Avalonia.
 
@@ -103,7 +108,7 @@ tests into checks against expected values.
 | 1 | **Same-setup fingerprint** (STATUS item 2), new code written in Rust from the start: walk the built game folder, hash every file, produce a manifest and a fingerprint, compare two manifests and list differences. C# stores it in `.lpd` exports and shows a warning on mismatch (warn, never block). | New feature, so no regression risk and no C# code to replace. Directly serves the cross-machine goal. Doubles as a standalone `lilypad-fingerprint` CLI to check a folder on any machine. | 4–6 | Defining which files count (saves, logs and caches must be excluded). |
 | 2 | **Game folder indexing**: the full-hash and minimal-hash paths in `GameLocationsService.IndexGame` (`src/NexusMods.Backend/Games/GameLocationsService.cs`). Reuses step 1's walker and hasher. | Hot path on every rescan of a 60+ GB Cyberpunk folder; small, self-contained, easy to compare. | 3–4 | Hash must be bit-identical (XXH3-64, seed 0) or every file looks changed. Parity tests guard it. |
 | 3 | **`.lpd` container**: reading and writing the zip, manifest, and embedded blobs (`LoadoutPackage.cs`). Copying loadout datoms stays in C#. | Self-contained file format; stream handling of large embedded mods. | 4–5 | Exports made by today's version must keep importing; keep a versioned format and old-file fixtures. |
-| 4 | **Archive extraction**: 7z and zip in Rust (`sevenz-rust2`, `zip` crates); keep bundled `7zz` for RAR only (not as a fallback for 7z/zip). | Removes most calls to an external binary; better errors on broken archives. | 7–10 | Odd archives in real collections. Needs a corpus test of archives from the owner's collections. RAR stays on 7zz for licence reasons. |
+| ~~4~~ | **Dropped by the owner on 2026-12-07; extraction stays on `7zz`.** ~~Archive extraction: 7z and zip in Rust~~ Original row: 7z and zip in Rust (`sevenz-rust2`, `zip` crates); keep bundled `7zz` for RAR only (not as a fallback for 7z/zip). | Removes most calls to an external binary; better errors on broken archives. | 7–10 | Odd archives in real collections. Needs a corpus test of archives from the owner's collections. RAR stays on 7zz for licence reasons. |
 | 5 | **Steam library detection** (`libraryfolders.vdf`, `appmanifest_*.acf` parsing, replacing `GameFinder` for Steam only). | Small parser, matters for Proton paths on Linux. | 3–5 | Must wait until PR 15 and the Steam depot-check follow-up merge. SteamKit2 depot/CDN code stays C#. |
 | 6 | **Nx file store** (`NxFileStore.cs`, where all mod files are kept). | Largest storage component; only worth it if steps 0–4 went well. | 15–20 | Must read every Nx archive already on the owner's machines, byte for byte. Highest-risk step. |
 
