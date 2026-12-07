@@ -571,6 +571,52 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_db_import", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_db_import(LpDb* db, delegate* unmanaged[Cdecl]<void*, byte*, nuint, nint> callback, void* context, LpBuffer* @out);
 
+        /// <summary>
+        ///  Makes an empty set of observers. Free it with [`lp_observers_free`].
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern LpObservers* lp_observers_new();
+
+        /// <summary>
+        ///  Watches the keys between `from` and `to` (both included, in either order) under `id`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time; `from` and `to` must point to their lengths in bytes.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_add", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_add(LpObservers* observers, ulong id, byte* from, nuint from_len, byte* to, nuint to_len);
+
+        /// <summary>
+        ///  Stops watching for `id`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_remove", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_remove(LpObservers* observers, ulong id);
+
+        /// <summary>
+        ///  Frees a set of observers.
+        ///
+        ///  # Safety
+        ///  `observers` must come from [`lp_observers_new`] and must not be freed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_free(LpObservers* observers);
+
+        /// <summary>
+        ///  The changes transaction `tx` made (read from `snapshot`'s transaction log) and the observers they reach.
+        ///  Output, little-endian: `[u32 changes]` then per change `[u8 kind (0 add, 1 remove, 2 update)][u32 datom][u32
+        ///  previous datom, or u32::MAX]`, positions in the transaction's datoms in log order; then `[u32 observers]` and
+        ///  per observer `[u64 id][u32 count][count × u32 change position]`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time; `db` must be open; `snapshot` must be live; `out`
+        ///  must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_changes", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_observers_changes(LpObservers* observers, LpDb* db, LpSnapshot* snapshot, ulong tx, LpBuffer* @out);
+
 
     }
 
@@ -627,6 +673,14 @@ namespace NexusMods.Native
         public nuint key_len;
         public byte* extra;
         public nuint extra_len;
+    }
+
+    /// <summary>
+    ///  The observers of one connection's change feed (`lilypad_db::changes`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpObservers
+    {
     }
 
 

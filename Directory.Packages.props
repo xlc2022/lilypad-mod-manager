@@ -58,7 +58,6 @@
     <PackageVersion Include="ZString" Version="2.6.0" />
     <!-- Dependencies of the MnemonicDB 0.28.2 source in src/ (see docs/agents/mnemonicdb-port.md) -->
     <PackageVersion Include="DuckDB.NativeBinaries" Version="1.4.0" />
-    <PackageVersion Include="Halgari.Jamarino.IntervalTree" Version="1.0.0-alpha" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.8" />
     <PackageVersion Include="Reloaded.Memory" Version="9.4.2" />
     <PackageVersion Include="System.CodeDom" Version="9.0.0" />

@@ -135,6 +135,18 @@ public sealed unsafe class NativeDatabase : IDisposable
     internal void Forget(NativeSnapshot snapshot) => _snapshots.Remove(snapshot);
 
     /// <summary>
+    /// The changes transaction <paramref name="txId"/> made, read from <paramref name="snapshot"/>, and which of
+    /// <paramref name="observers"/> they reach.
+    /// </summary>
+    public NativeChanges Changes(NativeObservers observers, NativeSnapshot snapshot, ulong txId)
+    {
+        LpBuffer output;
+        var code = NativeMethods.lp_observers_changes(observers.Handle, Handle, snapshot.Pointer, txId, &output);
+        GC.KeepAlive(snapshot);
+        return NativeChanges.Read(Check(code, output));
+    }
+
+    /// <summary>
     /// Commits <paramref name="count"/> datoms in the <c>IndexSegment</c> layout.
     /// </summary>
     /// <exception cref="NativeUniqueConstraintException">A unique value would be held twice.</exception>
@@ -452,6 +464,18 @@ public sealed unsafe class NativeSnapshot : IDisposable
             if (code < 0) throw new NativeCallException("Reading the database failed");
             id = code == 1 ? found : 0;
             return code == 1;
+        }
+    }
+
+    internal LpSnapshot* Pointer
+    {
+        get
+        {
+            lock (_lock)
+            {
+                ObjectDisposedException.ThrowIf(_snapshot is null, this);
+                return _snapshot;
+            }
         }
     }
 

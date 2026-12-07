@@ -13,6 +13,7 @@
 //! cursors keep their read view alive on their own; free them before closing the database so that it can compact.
 
 use crate::{guarded_raw as guarded, slice, LpBuffer, LP_ERROR};
+use lilypad_db::changes::{changes, Observers};
 use lilypad_db::cursor::Cursor;
 use lilypad_db::key::{Datom, ValueTag};
 use lilypad_db::segment::decode_segment;
@@ -691,5 +692,97 @@ pub unsafe extern "C" fn lp_db_import(
     guarded(out, move || {
         let count = db.store.import(&mut reader).map_err(db_error)?;
         Ok(count.to_le_bytes().to_vec())
+    })
+}
+
+/// The observers of one connection's change feed (`lilypad_db::changes`).
+pub struct LpObservers {
+    observers: Observers,
+}
+
+/// Makes an empty set of observers. Free it with [`lp_observers_free`].
+#[no_mangle]
+pub extern "C" fn lp_observers_new() -> *mut LpObservers {
+    Box::into_raw(Box::new(LpObservers {
+        observers: Observers::new(),
+    }))
+}
+
+/// Watches the keys between `from` and `to` (both included, in either order) under `id`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time; `from` and `to` must point to their lengths in bytes.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_add(
+    observers: *mut LpObservers,
+    id: u64,
+    from: *const u8,
+    from_len: usize,
+    to: *const u8,
+    to_len: usize,
+) {
+    let (from, to) = (slice(from, from_len), slice(to, to_len));
+    (*observers).observers.add(id, from, to);
+}
+
+/// Stops watching for `id`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_remove(observers: *mut LpObservers, id: u64) {
+    (*observers).observers.remove(id);
+}
+
+/// Frees a set of observers.
+///
+/// # Safety
+/// `observers` must come from [`lp_observers_new`] and must not be freed twice.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_free(observers: *mut LpObservers) {
+    if !observers.is_null() {
+        drop(Box::from_raw(observers));
+    }
+}
+
+/// The changes transaction `tx` made (read from `snapshot`'s transaction log) and the observers they reach.
+/// Output, little-endian: `[u32 changes]` then per change `[u8 kind (0 add, 1 remove, 2 update)][u32 datom][u32
+/// previous datom, or u32::MAX]`, positions in the transaction's datoms in log order; then `[u32 observers]` and
+/// per observer `[u64 id][u32 count][count × u32 change position]`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time; `db` must be open; `snapshot` must be live; `out`
+/// must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_changes(
+    observers: *const LpObservers,
+    db: *const LpDb,
+    snapshot: *const LpSnapshot,
+    tx: u64,
+    out: *mut LpBuffer,
+) -> i32 {
+    let observers = &(*observers).observers;
+    let db = &*db;
+    let snapshot = &(*snapshot).snapshot;
+    guarded(out, move || {
+        let datoms = snapshot.transaction(tx).map_err(failure)?;
+        let changes = changes(&datoms, &db.store.attributes());
+        let matches = observers.matches(&datoms, &changes);
+        let mut bytes = Vec::with_capacity(8 + changes.len() * 9);
+        bytes.extend_from_slice(&(changes.len() as u32).to_le_bytes());
+        for c in &changes {
+            bytes.push(c.kind as u8);
+            bytes.extend_from_slice(&(c.datom as u32).to_le_bytes());
+            bytes.extend_from_slice(&c.previous.map_or(u32::MAX, |p| p as u32).to_le_bytes());
+        }
+        bytes.extend_from_slice(&(matches.len() as u32).to_le_bytes());
+        for (id, hits) in &matches {
+            bytes.extend_from_slice(&id.to_le_bytes());
+            bytes.extend_from_slice(&(hits.len() as u32).to_le_bytes());
+            for h in hits {
+                bytes.extend_from_slice(&(*h as u32).to_le_bytes());
+            }
+        }
+        Ok(bytes)
     })
 }

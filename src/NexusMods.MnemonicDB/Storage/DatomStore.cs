@@ -54,6 +54,11 @@ public sealed partial class DatomStore : IDatomStore
     internal Snapshot CurrentSnapshot { get; private set; } = null!;
 
     /// <summary>
+    /// The Rust database.
+    /// </summary>
+    internal NativeDatabase Database => _database;
+
+    /// <summary>
     /// DI constructor
     /// </summary>
     public DatomStore(

@@ -3,6 +3,7 @@
 //! The app reaches it through `lilypad_core`'s `lp_db_*` functions.
 
 pub mod attrs;
+pub mod changes;
 pub mod compare;
 pub mod cursor;
 pub mod history;
