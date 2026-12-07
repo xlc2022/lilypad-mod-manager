@@ -87,6 +87,41 @@ bytes) still apply.
 Total roughly 35–55 agent days. Phases 1 and 2 change nothing for users and can merge quickly. Phase 3 is the
 cutover and the highest risk.
 
+## Progress
+
+- Phase 1 (vendored source): done, #43.
+- Phase 2 (engine on its own): `native/lilypad_db` has the key layout, the value comparisons and five orderings,
+  the store on `redb` (one table, keys in `GlobalCompare` order), transaction processing with the 0.28.2 rules,
+  attribute definitions read from datoms, bootstrap, id allocation, snapshots and slices, the history and as-of
+  views (`history.rs`), and the transaction functions: `excise`, `scan_update`, `migrate_attributes`
+  (`SimpleMigration`) and `compact` (`FlushAndCompact`).
+- Differences from 0.28.2, each a bug fix, are listed at the top of `native/lilypad_db/src/store.rs` and
+  `history.rs`. In the transaction functions: `excise` and `migrate_attributes` commit in one transaction (0.28.2
+  used two or three commits), and turning an attribute's index on or off now fills or clears the history AVET from
+  the attribute's history (0.28.2 used its current values for both).
+
+### Storage benchmark (phase 2)
+
+`cargo run --release --example bench` in `native/lilypad_db`, against the same workload run on the vendored C#
+library with RocksDB (a throwaway console program, not committed). Workload: one loadout, 2,000 mods installed
+one transaction each, 75 files per mod, 7 attributes per file (1,056,000 datoms). Linux cloud sandbox, 2026-12-07.
+
+| Step | C# MnemonicDB + RocksDB | Rust + redb, durable commits | Rust + redb, no sync |
+| --- | --- | --- | --- |
+| Install 2,000 mods (one transaction each) | 6.0 s (3.0 ms each) | 8.7 s (4.3 ms each) | 4.6 s (2.3 ms each) |
+| Read every file of the loadout (152,000 entities) | 1,092 ms | 195 ms | 200 ms |
+| 10,000 lookups by hash | 106 ms | 15 ms | 13 ms |
+| Disable one mod (76 values replaced) | 7.2 ms | 3.3 ms | 1.4 ms |
+| One transaction of 450,000 datoms | 2.4 s | 2.0 s | 1.8 s |
+| Size on disk | 84 MB (Zstd) | 481 MB, 185 MB after `compact()` | 558 MB, 185 MB after `compact()` |
+
+RocksDB as MnemonicDB sets it up does not wait for the disk on each commit; durable `redb` commits do, which is
+safer and still fast enough. Reads are 5 to 7 times faster. The cost is size: `redb` does not compress, and its
+file keeps freed pages until it is compacted. Phase 3 should compact when the app closes (2.5 s for this
+database) or when freed space passes a threshold. An LSM engine with compression (`fjall`) would be smaller but
+only orders keys bytewise, and case-insensitive string values cannot be encoded so that byte order matches
+`GlobalCompare`; that rules it out without a format change.
+
 ## Risks
 
 - **Behaviour drift.** The app depends on MnemonicDB's exact semantics (ordering, history, unique checks,
