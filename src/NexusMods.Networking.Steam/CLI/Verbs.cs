@@ -21,7 +21,9 @@ public static class Verbs
             .AddModule("steam", "Verbs for interacting with Steam")
             .AddModule("steam app", "Verbs for querying app data")
             .AddVerb(() => IndexSteamApp)
-            .AddVerb(() => Login);
+            .AddVerb(() => Login)
+            .AddVerb(() => Status)
+            .AddVerb(() => Logout);
     
     [Verb("steam login", "Starts the login process for Steam")]
     private static async Task<int> Login(
@@ -34,6 +36,33 @@ public static class Verbs
     }
     
     
+    [Verb("steam status", "Shows which Steam account is signed in")]
+    private static async Task<int> Status(
+        [Injected] IRenderer renderer,
+        [Injected] ISteamAccount account)
+    {
+        var state = account.Current;
+        if (!state.IsSignedIn)
+        {
+            await renderer.TextLine(state.NeedsSignIn ? "Steam refused the saved sign-in. Sign in again with `steam login`." : "Not signed in to Steam.");
+            return 0;
+        }
+
+        var expires = state.ExpiresAt is { } at ? $", until {at:yyyy-MM-dd}" : "";
+        await renderer.TextLine($"Signed in to Steam as {state.AccountName}{expires}.");
+        return 0;
+    }
+
+    [Verb("steam logout", "Forgets the saved Steam sign-in on this computer")]
+    private static async Task<int> Logout(
+        [Injected] IRenderer renderer,
+        [Injected] ISteamAccount account)
+    {
+        await account.SignOutAsync();
+        await renderer.TextLine("Signed out of Steam.");
+        return 0;
+    }
+
     [Verb("steam app index", "Indexes a Steam app and updates the given output folder")]
     private static async Task<int> IndexSteamApp(
         [Injected] IRenderer renderer,

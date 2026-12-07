@@ -33,7 +33,7 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
     private readonly IConnection _connection;
     private readonly IFileHashesService _fileHashesService;
     private readonly ISteamSession? _steamSession;
-    private readonly IAuthStorage? _authStorage;
+    private readonly ISteamAccount? _account;
     private readonly IServiceProvider _serviceProvider;
 
     public SteamGameFileVerifier(IServiceProvider serviceProvider)
@@ -43,7 +43,7 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
         _connection = serviceProvider.GetRequiredService<IConnection>();
         _fileHashesService = serviceProvider.GetRequiredService<IFileHashesService>();
         _steamSession = serviceProvider.GetService<ISteamSession>();
-        _authStorage = serviceProvider.GetService<IAuthStorage>();
+        _account = serviceProvider.GetService<ISteamAccount>();
     }
 
     public bool Supports(GameInstallation installation)
@@ -53,11 +53,10 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
                uint.TryParse(installation.LocatorResult.StoreIdentifier, out _);
     }
 
-    public async ValueTask<bool> IsSignedIn()
+    public ValueTask<bool> IsSignedIn()
     {
-        if (_steamSession is null || _authStorage is null) return false;
-        var (success, data) = await _authStorage.TryLoad();
-        return success && data.Length > 0;
+        // One Steam sign-in is shared by every Steam game
+        return ValueTask.FromResult(_steamSession is not null && _account is not null && _account.Current.IsUsable);
     }
 
     public async Task<StoreGameFileVerification> VerifyAndRecord(GameInstallation installation, LocatorId[]? locatorIds = null, CancellationToken cancellationToken = default)

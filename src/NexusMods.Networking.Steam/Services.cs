@@ -14,6 +14,8 @@ public static class Services
     public static IServiceCollection AddSteam(this IServiceCollection services)
     {
         services.AddSingleton<ISteamSession, Session>();
+        services.AddSingleton<SteamAccount>();
+        services.AddSingleton<ISteamAccount>(s => s.GetRequiredService<SteamAccount>());
         return services;
     }
     
@@ -23,15 +25,6 @@ public static class Services
     public static IServiceCollection AddLoggingAuthenticationHandler(this IServiceCollection services)
     {
         services.AddSingleton<IAuthInterventionHandler, LoggingAuthInterventionHandler>();
-        return services;
-    }
-    
-    /// <summary>
-    /// Adds auth storage to the DI container that stores the auth data in the app directory
-    /// </summary>
-    public static IServiceCollection AddLocalAuthFileStorage(this IServiceCollection services)
-    {
-        services.AddSingleton<IAuthStorage, AppDirectoryAuthStorage>();
         return services;
     }
     
@@ -46,7 +39,6 @@ public static class Services
         );
         services.AddSteam();
         services.AddSingleton<IAuthInterventionHandler, RenderingAuthenticationHandler>();
-        services.AddLocalAuthFileStorage();
         services.AddSteamVerbs();
         return services;
     }

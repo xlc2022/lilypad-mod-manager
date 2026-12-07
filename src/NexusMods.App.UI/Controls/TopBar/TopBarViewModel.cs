@@ -8,13 +8,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.Types;
+using NexusMods.Abstractions.Steam;
 using NexusMods.Sdk.Settings;
 using NexusMods.Abstractions.Telemetry;
+using NexusMods.App.UI.Controls.MarkdownRenderer;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Dialog;
+using NexusMods.App.UI.Dialog.Enums;
 using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Pages.Changelog;
 using NexusMods.App.UI.Pages.Settings;
 using NexusMods.App.UI.Resources;
+using NexusMods.App.UI.Steam;
 using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.CrossPlatform;
@@ -22,6 +27,8 @@ using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Telemetry;
 using NexusMods.UI.Sdk;
+using NexusMods.UI.Sdk.Dialog;
+using NexusMods.UI.Sdk.Dialog.Enums;
 using R3;
 using ReactiveUI;
 using ReactiveUI.Fody.Helpers;
@@ -36,6 +43,9 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
     private readonly ILoginManager _loginManager;
     private readonly ILogger<TopBarViewModel> _logger;
     private readonly IWindowNotificationService _notificationService;
+    private readonly IServiceProvider _serviceProvider;
+    private readonly IWindowManager _windowManager;
+    private readonly ISteamAccount? _steamAccount;
 
     [Reactive] public string ActiveWorkspaceTitle { get; [UsedImplicitly] set; } = string.Empty;
     [Reactive] public string ActiveWorkspaceSubtitle { get; [UsedImplicitly] set; } = string.Empty;
@@ -67,6 +77,13 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
 
     [Reactive] public IPanelTabViewModel? SelectedTab { get; set; }
 
+    public bool IsSteamAvailable => _steamAccount is not null;
+    [Reactive] public SteamAccountState SteamAccount { get; private set; } = SteamAccountState.SignedOut;
+    [Reactive] public SteamAccountStatus SteamStatus { get; private set; } = SteamAccountStatus.SignedOut;
+    public R3.ReactiveCommand<R3.Unit> SteamSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; }
+
     public TopBarViewModel(
         IServiceProvider serviceProvider,
         ILogger<TopBarViewModel> logger,
@@ -81,6 +98,17 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
         _logger = logger;
         _loginManager = loginManager;
         _notificationService = notificationService;
+        _serviceProvider = serviceProvider;
+        _windowManager = windowManager;
+
+        // The Steam sign-in is optional: without it the Steam button is hidden.
+        _steamAccount = serviceProvider.GetService<ISteamAccount>();
+        if (_steamAccount is not null) SetSteamAccount(_steamAccount.Current);
+
+        // Drop: a second click while a sign-in or a dialog is open does nothing
+        SteamSignInCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignInToSteam(), AwaitOperation.Drop);
+        SteamSignOutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignOutOfSteam(), AwaitOperation.Drop);
+        SteamAboutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await ShowAboutSteamSignIn(), AwaitOperation.Drop);
 
         var workspaceController = windowManager.ActiveWorkspaceController;
 
@@ -195,6 +223,21 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
                     .ObserveOnUIThreadDispatcher()
                     .Subscribe(name => Username = name ?? "");
 
+                if (_steamAccount is not null)
+                {
+                    // changes can arrive on any thread
+                    _steamAccount.State
+                        .ObserveOnUIThreadDispatcher()
+                        .Subscribe(SetSteamAccount)
+                        .DisposeWith(d);
+
+                    // a sign-in can run out while the app is open, without a change from Steam
+                    R3.Observable.Interval(TimeSpan.FromMinutes(5))
+                        .ObserveOnUIThreadDispatcher()
+                        .Subscribe(_ => SteamStatus = SteamAccountText.GetStatus(SteamAccount))
+                        .DisposeWith(d);
+                }
+
                 workspaceController.WhenAnyValue(controller => controller.ActiveWorkspace.Title)
                     .BindToVM(this, vm => vm.ActiveWorkspaceTitle)
                     .DisposeWith(d);
@@ -241,5 +284,125 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
     {
         _logger.LogInformation("Logging out of Nexus Mods");
         await _loginManager.Logout();
+    }
+
+    private void SetSteamAccount(SteamAccountState state)
+    {
+        SteamAccount = state;
+        SteamStatus = SteamAccountText.GetStatus(state);
+    }
+
+    private async Task SignInToSteam()
+    {
+        if (_steamAccount is null) return;
+
+        while (true)
+        {
+            string? reason;
+
+            // closing the QR code window cancels this
+            using var signIn = new CancellationTokenSource();
+            SteamQrCodeAuthHandler.BeginSignIn(_serviceProvider, signIn);
+
+            try
+            {
+                _logger.LogInformation("Signing in to Steam");
+                var state = await Task.Run(async () => await _steamAccount.SignInAsync(signIn.Token));
+                _notificationService.ShowToast(SteamAccountText.SignedInToast(state.AccountName), ToastNotificationVariant.Success);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (SteamAccountException e)
+            {
+                _logger.LogWarning(e, "Failed to sign in to Steam");
+                reason = e.Message;
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Unexpected error while signing in to Steam");
+                reason = null;
+            }
+
+            var tryAgain = await ShowSteamDialog(
+                SteamAccountText.SignInFailedTitle,
+                SteamAccountText.SignInFailedMarkdown(reason),
+                new DialogButtonDefinition(SteamAccountText.Close, ButtonDefinitionId.Close, ButtonAction.Reject),
+                new DialogButtonDefinition(SteamAccountText.TryAgain, ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)
+            );
+            if (tryAgain != ButtonDefinitionId.Accept) return;
+        }
+    }
+
+    private async Task SignOutOfSteam()
+    {
+        if (_steamAccount is null) return;
+
+        var answer = await ShowSteamDialog(
+            SteamAccountText.SignOutTitle,
+            SteamAccountText.SignOutBody,
+            new DialogButtonDefinition(SteamAccountText.SignOutCancel, ButtonDefinitionId.Cancel, ButtonAction.Reject),
+            new DialogButtonDefinition(SteamAccountText.SignOutConfirm, ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)
+        );
+        if (answer != ButtonDefinitionId.Accept) return;
+
+        try
+        {
+            _logger.LogInformation("Signing out of Steam");
+            await Task.Run(async () => await _steamAccount.SignOutAsync());
+            _notificationService.ShowToast(SteamAccountText.SignedOutToast, ToastNotificationVariant.Success);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to sign out of Steam");
+            _notificationService.ShowToast(SteamAccountText.SignOutFailedToast, ToastNotificationVariant.Failure);
+        }
+    }
+
+    private async Task ShowAboutSteamSignIn()
+    {
+        if (_steamAccount is null) return;
+
+        var status = SteamAccountText.GetStatus(SteamAccount);
+        var markdown = SteamAccountText.AboutMarkdown(status, SteamAccount);
+
+        if (status == SteamAccountStatus.SignedIn)
+        {
+            await ShowSteamDialog(
+                SteamAccountText.AboutTitle,
+                markdown,
+                new DialogButtonDefinition(SteamAccountText.Close, ButtonDefinitionId.Close, ButtonAction.Accept, ButtonStyling.Primary)
+            );
+            return;
+        }
+
+        var answer = await ShowSteamDialog(
+            SteamAccountText.AboutTitle,
+            markdown,
+            new DialogButtonDefinition(SteamAccountText.Close, ButtonDefinitionId.Close, ButtonAction.Reject),
+            new DialogButtonDefinition(
+                status == SteamAccountStatus.NeedsSignIn ? SteamAccountText.SignInAgain : SteamAccountText.SignIn,
+                ButtonDefinitionId.Accept,
+                ButtonAction.Accept,
+                ButtonStyling.Primary
+            )
+        );
+        if (answer == ButtonDefinitionId.Accept) await SignInToSteam();
+    }
+
+    private async Task<ButtonDefinitionId> ShowSteamDialog(string title, string markdown, params DialogButtonDefinition[] buttons)
+    {
+        var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
+        markdownVm.Contents = markdown;
+
+        var dialog = DialogFactory.CreateStandardDialog(
+            title: title,
+            new StandardDialogParameters { Markdown = markdownVm },
+            buttonDefinitions: buttons
+        );
+
+        return (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
     }
 }

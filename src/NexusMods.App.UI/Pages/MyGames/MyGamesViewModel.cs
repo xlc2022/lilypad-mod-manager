@@ -539,15 +539,29 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         if (verifier is null || !verifier.Supports(installation)) return StoreCheckOutcome.NotChecked;
 
         var store = installation.LocatorResult.Store;
-        if (!await verifier.IsSignedIn())
+
+        // One Steam sign-in is shared by every Steam game; it is also shown in the top bar.
+        var steamAccount = store == GameStore.Steam ? _serviceProvider.GetService<ISteamAccount>() : null;
+        var isSignedIn = steamAccount is not null ? steamAccount.Current.IsUsable : await verifier.IsSignedIn();
+        var signInFirst = false;
+
+        if (!isSignedIn)
         {
             var (cancel, notNow, signIn) = (ButtonDefinitionId.Cancel, ButtonDefinitionId.From("notNow"), ButtonDefinitionId.Accept);
+
+            var signInNeeded = steamAccount?.Current is { IsSignedIn: true } or { NeedsSignIn: true }
+                ? $"Your {store} sign-in has expired, so this needs you to sign in to {store} again by scanning a QR code with the {store} mobile app."
+                : $"This needs you to sign in to {store} once by scanning a QR code with the {store} mobile app.";
+
+            var sharedSignIn = steamAccount is not null
+                ? $"\n\nThe sign-in is shared by all your {store} games. You can sign in or out at any time from the {store} button in the top bar."
+                : "";
 
             var markdownVm = _serviceProvider.GetRequiredService<IMarkdownRendererViewModel>();
             markdownVm.Contents = $"""
                 Your copy of {installation.Game.DisplayName} is a version that isn’t in our list of known game versions, usually because {store} updated the game after the list was last made.
 
-                We can ask {store} for the list of files in your version, so we know exactly which files are original. This needs you to sign in to {store} once by scanning a QR code with the {store} mobile app. Later {store} updates are then checked automatically.
+                We can ask {store} for the list of files in your version, so we know exactly which files are original. {signInNeeded} Later {store} updates are then checked automatically.{sharedSignIn}
                 """;
 
             var dialog = DialogFactory.CreateStandardDialog(
@@ -564,13 +578,16 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
             var answer = (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
             if (answer == notNow) return StoreCheckOutcome.NotChecked;
             if (answer != signIn) return StoreCheckOutcome.Cancelled;
+            signInFirst = steamAccount is not null;
         }
 
         using var signInCancellation = new CancellationTokenSource();
-        (_serviceProvider.GetService<IAuthInterventionHandler>() as SteamQrCodeAuthHandler)?.BeginSignIn(signInCancellation);
+        SteamQrCodeAuthHandler.BeginSignIn(_serviceProvider, signInCancellation);
 
         try
         {
+            if (signInFirst) await Task.Run(async () => await steamAccount!.SignInAsync(signInCancellation.Token));
+
             var result = await Task.Run(async () => await verifier.VerifyAndRecord(installation, cancellationToken: signInCancellation.Token));
             return result.MatchingFiles > 0 ? StoreCheckOutcome.Confirmed : StoreCheckOutcome.NotChecked;
         }

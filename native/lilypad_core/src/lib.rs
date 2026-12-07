@@ -18,6 +18,7 @@ pub mod nx;
 pub mod nx_write;
 pub mod package;
 pub mod steam;
+pub mod steam_account;
 pub mod vdf;
 
 use std::ffi::c_void;
@@ -386,6 +387,94 @@ pub unsafe extern "C" fn lp_steam_launch_options(
         progress_context,
         out,
         |r: steam::LaunchOptionsRequest, _, _| steam::launch_options(&r),
+    )
+}
+
+/// Says who is signed in to Steam, from the saved sign-in. `request` is a UTF-8 JSON
+/// `steam_account::AccountRequest`; the result is a JSON `steam_account::AccountStatus`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_account_status(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: steam_account::AccountRequest, _, _| steam_account::status(&r),
+    )
+}
+
+/// Returns the saved Steam account name and token, for logging on. `request` is a UTF-8 JSON
+/// `steam_account::AccountRequest`; the result is a JSON `steam_account::Credentials`. Fails when nobody is signed in.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_account_credentials(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: steam_account::AccountRequest, _, _| steam_account::credentials(&r),
+    )
+}
+
+/// Saves a Steam sign-in, replacing any earlier one. `request` is a UTF-8 JSON `steam_account::SaveRequest`; the
+/// result is a JSON `steam_account::AccountStatus`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_account_save(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: steam_account::SaveRequest, _, _| steam_account::save(&r),
+    )
+}
+
+/// Forgets the saved Steam sign-in. `request` is a UTF-8 JSON `steam_account::AccountRequest`; the result is a JSON
+/// `steam_account::AccountStatus` (signed out).
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_account_sign_out(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: steam_account::AccountRequest, _, _| steam_account::sign_out(&r),
     )
 }
 

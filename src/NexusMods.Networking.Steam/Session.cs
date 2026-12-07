@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Steam;
 using NexusMods.Abstractions.Steam.DTOs;
 using NexusMods.Abstractions.Steam.Values;
-using NexusMods.Networking.Steam.DTOs;
 using NexusMods.Networking.Steam.Exceptions;
 using NexusMods.Paths;
 using NexusMods.Sdk.IO;
@@ -55,18 +54,18 @@ public class Session : ISteamSession
     private readonly Client _cdnClient;
 
     private readonly CallbackManager _callbacks;
-    private readonly IAuthStorage _authStorage;
+    private readonly SteamAccount _account;
     private readonly CDNPool _cdnPool;
 
     private ConcurrentDictionary<(AppId, DepotId), byte[]> _depotKeys = new();
     private ConcurrentDictionary<(AppId, DepotId, ManifestId, string Branch), ulong> _manifestRequestCodes = new();
     internal readonly ResiliencePipeline _pipeline;
 
-    public Session(ILogger<Session> logger, IAuthInterventionHandler handler, IAuthStorage storage)
+    public Session(ILogger<Session> logger, IAuthInterventionHandler handler, SteamAccount account)
     {
         _logger = logger;
         _handler = handler;
-        _authStorage = storage;
+        _account = account;
 
         var steamConfiguration = SteamConfiguration.Create(configurator =>
         {
@@ -114,30 +113,61 @@ public class Session : ISteamSession
         return Task.CompletedTask;
     }
     
-    private async Task LoggedOnCallback(SteamUser.LoggedOnCallback callback)
+    private Task LoggedOnCallback(SteamUser.LoggedOnCallback callback)
     {
-        _isLoggedOn = true;
-        _logger.LogInformation("Logged on to Steam network.");
+        if (callback.Result == EResult.OK)
+        {
+            _isLoggedOn = true;
+            _logger.LogInformation("Logged on to Steam network.");
+            return Task.CompletedTask;
+        }
+
+        _logger.LogWarning("Steam refused the log on: {Result} ({ExtendedResult})", callback.Result, callback.ExtendedResult);
+        if (callback.Result is EResult.AccessDenied or EResult.InvalidPassword or EResult.Expired or EResult.Revoked or EResult.InvalidSignature)
+        {
+            _account.MarkRejected();
+            _loginError = new SteamAccountException("Steam didn't accept the saved sign-in. Sign in to Steam again.");
+        }
+        else
+        {
+            _loginError = new SteamAccountException($"Steam refused the sign-in ({callback.Result}).");
+        }
+
+        _steamClient.Disconnect();
+        return Task.CompletedTask;
     }
 
-    private async Task DisconnectedCallback(SteamClient.DisconnectedCallback callback)
+    private Task DisconnectedCallback(SteamClient.DisconnectedCallback callback)
     {
+        // The next request connects again
+        _isConnected = false;
+        _isLoggedOn = false;
         _logger.LogInformation("Disconnected from Steam network.");
+        return Task.CompletedTask;
     }
-    
+
+    /// <summary>
+    /// Why the last log on failed; thrown to the caller waiting for it, then cleared.
+    /// </summary>
+    private volatile Exception? _loginError;
+
+    /// <summary>
+    /// Set while <see cref="SignInWithQrCodeAsync"/> runs: ignore the saved sign-in and show a QR code.
+    /// </summary>
+    private volatile bool _forceQrCode;
+
     private async Task ConnectedCallback(SteamClient.ConnectedCallback callback)
     {
         _isConnected = true;
-        var (success, data) = await _authStorage.TryLoad();
-        if (success)
+        var saved = _forceQrCode ? null : _account.GetCredentials();
+        if (saved is not null)
         {
-            _logger.LogInformation("Using saved auth data to log in.");
-            var authData = AuthData.Load(data);
-            
+            _logger.LogInformation("Using the saved Steam sign-in to log in.");
+
             _steamUser.LogOn(new SteamUser.LogOnDetails
                 {
-                    Username = authData.Username,
-                    AccessToken = authData.RefreshToken,
+                    Username = saved.AccountName,
+                    AccessToken = saved.RefreshToken,
                 }
             );
         }
@@ -151,11 +181,7 @@ public class Session : ISteamSession
             });
             
             var pollResponse = await authSession.PollingWaitForResultAsync();
-            await _authStorage.SaveAsync(new AuthData
-            {
-                Username = pollResponse.AccountName,
-                RefreshToken = pollResponse.RefreshToken,
-            }.Save());
+            _account.Save(pollResponse.AccountName, pollResponse.RefreshToken);
             
             _steamUser.LogOn(new SteamUser.LogOnDetails
                 {
@@ -190,6 +216,8 @@ public class Session : ISteamSession
             {
                 // Let the next Connect start over with a fresh QR code
                 _logger.LogInformation(e, "Steam QR code login did not complete");
+                if (e is not OperationCanceledException)
+                    _loginError = new SteamAccountException($"The Steam sign-in didn't complete: {e.Message}", e);
                 _isConnected = false;
                 _steamClient.Disconnect();
                 return;
@@ -199,11 +227,19 @@ public class Session : ISteamSession
                 qrCodeCts.Cancel();
             }
 
-            await _authStorage.SaveAsync(new AuthData
+            try
             {
-                Username = pollResponse.AccountName,
-                RefreshToken = pollResponse.RefreshToken,
-            }.Save());
+                _account.Save(pollResponse.AccountName, pollResponse.RefreshToken);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "Couldn't save the Steam sign-in");
+                _loginError = new SteamAccountException($"Couldn't save the Steam sign-in: {e.Message}", e);
+                _isConnected = false;
+                _steamClient.Disconnect();
+                return;
+            }
+
             
             _steamUser.LogOn(new SteamUser.LogOnDetails
                 {
@@ -257,17 +293,58 @@ public class Session : ISteamSession
     }
 
     /// <summary>
+    /// Signs in with a new QR code even when a sign-in is saved, and saves the new one. Disconnects first.
+    /// </summary>
+    internal async Task SignInWithQrCodeAsync(CancellationToken cancellationToken)
+    {
+        Disconnect();
+        _forceQrCode = true;
+        try
+        {
+            await Connect(cancellationToken);
+        }
+        finally
+        {
+            _forceQrCode = false;
+        }
+    }
+
+    /// <summary>
+    /// Logs off and disconnects. The next request connects again with whatever sign-in is saved then.
+    /// </summary>
+    internal void Disconnect()
+    {
+        if (_isLoggedOn) _steamUser.LogOff();
+        _isLoggedOn = false;
+        _isConnected = false;
+        _loginError = null;
+        _steamClient.Disconnect();
+
+        // Keys and request codes were given to the old account
+        _depotKeys.Clear();
+        _manifestRequestCodes.Clear();
+    }
+
+    /// <summary>
     /// Performs a login if required, returns once the login is complete
     /// </summary>
     private async Task ConnectedAsync(CancellationToken cancellationToken)
     {
         if (!_isConnected)
         {
+            _loginError = null;
+            _isConnected = true;
             _steamClient.Connect();
         }
         
         while (!_isLoggedOn)
         {
+            if (_loginError is { } error)
+            {
+                _loginError = null;
+                throw error;
+            }
+
             await _callbacks.RunWaitCallbackAsync(cancellationToken);
         }
     }

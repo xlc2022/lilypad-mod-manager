@@ -1,7 +1,9 @@
 using System.Reactive;
 using Avalonia.Media;
 using NexusMods.Abstractions.NexusWebApi.Types;
+using NexusMods.Abstractions.Steam;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Steam;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.UI.Sdk;
 using ReactiveUI;
@@ -35,6 +37,25 @@ public interface ITopBarViewModel : IViewModelInterface
     public UserRole UserRole { get; }
     public IImage? Avatar { get; }
     public string? Username { get; }
+
+    /// <summary>
+    /// False when this build has no Steam sign-in; the Steam button is then hidden.
+    /// </summary>
+    public bool IsSteamAvailable { get; }
+
+    /// <summary>
+    /// The Steam sign-in, shared by every Steam game.
+    /// </summary>
+    public SteamAccountState SteamAccount { get; }
+
+    /// <summary>
+    /// What to show for <see cref="SteamAccount"/>. Changes by itself when the sign-in expires.
+    /// </summary>
+    public SteamAccountStatus SteamStatus { get; }
+
+    public R3.ReactiveCommand<R3.Unit> SteamSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; }
 
     public IAddPanelDropDownViewModel AddPanelDropDownViewModel { get; set; }
     

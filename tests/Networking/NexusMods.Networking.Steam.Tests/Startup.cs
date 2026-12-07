@@ -14,7 +14,6 @@ public class Startup
             .AddHttpDownloader()
             .AddSteam()
             .AddLoggingAuthenticationHandler()
-            .AddLocalAuthFileStorage()
             .AddFileSystem()
             .AddLogging(builder => builder.AddXunitOutput().SetMinimumLevel(LogLevel.Trace));
     }

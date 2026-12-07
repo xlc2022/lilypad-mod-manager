@@ -192,6 +192,37 @@
                                               Size="Medium"
                                               ToolTip.Tip="{x:Static resources:Language.SettingsView_Title}" />
 
+                <!-- Steam account: one sign-in shared by every Steam game. Label, tooltip and items are set in code-behind -->
+                <controls:StandardButton x:Name="SteamAccountButton"
+                                         Type="Tertiary"
+                                         Fill="None"
+                                         LeftIcon="{x:Static icons:IconValues.Steam}"
+                                         RightIcon="{x:Static icons:IconValues.WarningAmber}"
+                                         ShowIcon="Left"
+                                         Size="Medium"
+                                         IsVisible="False">
+                    <controls:StandardButton.Flyout>
+                        <MenuFlyout>
+                            <MenuItem x:Name="SteamSignInMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.Steam}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="SteamSignOutMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.Logout}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="-" />
+                            <MenuItem x:Name="SteamAboutMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.HelpOutline}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </controls:StandardButton.Flyout>
+                </controls:StandardButton>
+
                 <StackPanel Orientation="Horizontal" Spacing="0">
 
                     <!-- login button -->
