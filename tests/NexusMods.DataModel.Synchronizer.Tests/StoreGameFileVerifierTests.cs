@@ -34,14 +34,14 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
 
     private readonly UniversalStubbedGameLocator<Cyberpunk2077Game> _locator;
     private readonly FakeSteamSession _steam;
-    private readonly FakeAuthStorage _auth;
+    private readonly FakeSteamAccount _auth;
 
     public StoreGameFileVerifierTests(ITestOutputHelper helper) : base(helper)
     {
         _locator = ServiceProvider.GetServices<IGameLocator>().OfType<UniversalStubbedGameLocator<Cyberpunk2077Game>>().Single();
         _locator.LocatorIds = [StubbedFileHasherService.UnknownVersionLocatorId];
         _steam = (FakeSteamSession)ServiceProvider.GetRequiredService<ISteamSession>();
-        _auth = (FakeAuthStorage)ServiceProvider.GetRequiredService<IAuthStorage>();
+        _auth = (FakeSteamAccount)ServiceProvider.GetRequiredService<ISteamAccount>();
     }
 
     protected override IServiceCollection AddServices(IServiceCollection services)
@@ -53,7 +53,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
             .AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.61"), stores: [GameStore.Steam])
             .AddRedEngineGames()
             .AddSingleton<ISteamSession, FakeSteamSession>()
-            .AddSingleton<IAuthStorage, FakeAuthStorage>();
+            .AddSingleton<ISteamAccount, FakeSteamAccount>();
     }
 
     private IStoreGameFileVerifier Verifier => ServiceProvider.GetRequiredService<IStoreGameFileVerifier>();
@@ -195,14 +195,27 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         GameInstallation.Locations.ToAbsolutePath(ModFile).FileExists.Should().BeFalse("Steam confirmed it isn't a game file");
     }
 
-    private class FakeAuthStorage : IAuthStorage
+    private class FakeSteamAccount : ISteamAccount
     {
-        public bool SignedIn { get; set; } = true;
-        public Task<(bool Success, byte[] Data)> TryLoad() => Task.FromResult(SignedIn ? (true, new byte[] { 1 }) : (false, Array.Empty<byte>()));
-        public Task SaveAsync(byte[] data) => Task.CompletedTask;
+        private readonly R3.ReactiveProperty<SteamAccountState> _state = new(new SteamAccountState(true, "someone", 1, null, false));
+
+        public bool SignedIn
+        {
+            get => _state.Value.IsSignedIn;
+            set => _state.Value = value ? new SteamAccountState(true, "someone", 1, null, false) : SteamAccountState.SignedOut;
+        }
+
+        public SteamAccountState Current => _state.Value;
+        public R3.Observable<SteamAccountState> State => _state;
+        public Task<SteamAccountState> SignInAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Would show a QR code");
+        public Task SignOutAsync()
+        {
+            SignedIn = false;
+            return Task.CompletedTask;
+        }
     }
 
-    private class FakeSteamSession(IAuthStorage auth) : ISteamSession
+    private class FakeSteamSession(ISteamAccount account) : ISteamSession
     {
         private const uint DepotId = 1091501;
 
@@ -211,8 +224,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
 
         public async Task Connect(CancellationToken token)
         {
-            var (signedIn, _) = await auth.TryLoad();
-            if (!signedIn) throw new InvalidOperationException("Would show a QR code");
+            await Task.Yield();
+            if (!account.Current.IsSignedIn) throw new InvalidOperationException("Would show a QR code");
             ConnectCalls++;
         }
 

@@ -162,6 +162,46 @@ namespace NexusMods.Native
         internal static extern int lp_steam_launch_options(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Says who is signed in to Steam, from the saved sign-in. `request` is a UTF-8 JSON
+        ///  `steam_account::AccountRequest`; the result is a JSON `steam_account::AccountStatus`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_account_status", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_account_status(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Returns the saved Steam account name and token, for logging on. `request` is a UTF-8 JSON
+        ///  `steam_account::AccountRequest`; the result is a JSON `steam_account::Credentials`. Fails when nobody is signed in.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_account_credentials", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_account_credentials(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Saves a Steam sign-in, replacing any earlier one. `request` is a UTF-8 JSON `steam_account::SaveRequest`; the
+        ///  result is a JSON `steam_account::AccountStatus`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_account_save", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_account_save(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Forgets the saved Steam sign-in. `request` is a UTF-8 JSON `steam_account::AccountRequest`; the result is a JSON
+        ///  `steam_account::AccountStatus` (signed out).
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_account_sign_out", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_account_sign_out(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
         ///  Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".
         ///  `request` is a UTF-8 JSON `game_folder::InspectRequest`; the result is a JSON `game_folder::Inspection`. `cancel`
         ///  and `progress` are ignored.

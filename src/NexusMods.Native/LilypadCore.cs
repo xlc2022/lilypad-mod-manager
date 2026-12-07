@@ -148,6 +148,45 @@ public static unsafe class LilypadCore
     public static byte[] ImportCheckVersion(ReadOnlySpan<byte> requestJson)
         => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_import_check_version);
 
+    /// <summary>
+    /// Says who is signed in to Steam. See <c>steam_account::AccountRequest</c> and <c>steam_account::AccountStatus</c>.
+    /// </summary>
+    public static byte[] SteamAccountStatus(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_steam_account_status);
+
+    /// <summary>
+    /// The saved Steam account name and token. See <c>steam_account::Credentials</c>.
+    /// </summary>
+    public static byte[] SteamAccountCredentials(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_steam_account_credentials);
+
+    /// <summary>
+    /// Saves a Steam sign-in. See <c>steam_account::SaveRequest</c>.
+    /// </summary>
+    public static byte[] SteamAccountSave(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_steam_account_save);
+
+    /// <summary>
+    /// Forgets the saved Steam sign-in. See <c>steam_account::AccountRequest</c>.
+    /// </summary>
+    public static byte[] SteamAccountSignOut(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_steam_account_sign_out);
+
+    /// <summary>
+    /// Calls a native function that takes only a JSON request and returns JSON.
+    /// </summary>
+    private static byte[] InvokeSimple(ReadOnlySpan<byte> requestJson, delegate*<byte*, nuint, LpBuffer*, int> function)
+    {
+        int code;
+        LpBuffer output;
+        fixed (byte* request = requestJson)
+        {
+            code = function(request, (nuint)requestJson.Length, &output);
+        }
+
+        return TakeResult(code, output, CancellationToken.None);
+    }
+
     private static int IndexListAdapter(
         byte* request, nuint requestLen, LpCancel* cancel,
         delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
