@@ -1,11 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["lilypad_core"]
+members = ["lilypad_core", "lilypad_db"]
 
 [workspace.package]
 edition = "2021"
 license = "GPL-3.0-only"
-rust-version = "1.85"
+rust-version = "1.90"
 
 [profile.release]
 # Keep panics as unwinds so the FFI layer can catch them and return an error to .NET.
