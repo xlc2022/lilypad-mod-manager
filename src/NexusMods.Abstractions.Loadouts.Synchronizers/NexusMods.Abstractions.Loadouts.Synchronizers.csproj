@@ -6,6 +6,7 @@
       <ProjectReference Include="..\NexusMods.Abstractions.Games.FileHashes\NexusMods.Abstractions.Games.FileHashes.csproj" />
       <ProjectReference Include="..\NexusMods.Abstractions.GC\NexusMods.Abstractions.GC.csproj" />
       <ProjectReference Include="..\NexusMods.Abstractions.Loadouts\NexusMods.Abstractions.Loadouts.csproj" />
+      <ProjectReference Include="..\NexusMods.Native\NexusMods.Native.csproj" />
       <PackageReference Include="CommunityToolkit.HighPerformance" />
       <PackageReference Include="NexusMods.Hashing.xxHash3" />
       <PackageReference Include="NexusMods.Hashing.xxHash3.Paths" />

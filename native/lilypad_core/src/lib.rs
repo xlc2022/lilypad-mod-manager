@@ -22,6 +22,7 @@ pub mod nx_write;
 pub mod package;
 pub mod steam;
 pub mod steam_account;
+pub mod sync_plan;
 pub mod vdf;
 
 use std::ffi::c_void;
@@ -717,6 +718,32 @@ pub unsafe extern "C" fn lp_import_check_version(
         |r: import::VersionRequest, _, _| {
             import::check_version(&r.manifest, r.format_version).map(|()| serde_json::json!({}))
         },
+    )
+}
+
+/// Decides what the loadout synchronizer does with every file: matches the disk, previous and loadout states by path
+/// and looks up each path's actions in the rule table. `request` is a UTF-8 JSON `sync_plan::PlanRequest`; the result
+/// is a JSON `sync_plan::Plan`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_sync_plan(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: sync_plan::PlanRequest, _, _| sync_plan::plan(&r),
     )
 }
 

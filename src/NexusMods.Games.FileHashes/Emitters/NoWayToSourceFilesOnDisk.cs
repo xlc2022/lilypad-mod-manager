@@ -19,7 +19,6 @@ public class NoWayToSourceFilesOnDisk : ILoadoutDiagnosticEmitter
         
         var syncronizer = loadout.InstallationInstance.GetGame().Synchronizer;
         var syncTree = await syncronizer.BuildSyncTree(loadout);
-        syncronizer.ProcessSyncTree(syncTree);
         
         var totalSize = Size.Zero;
         var count = 0;

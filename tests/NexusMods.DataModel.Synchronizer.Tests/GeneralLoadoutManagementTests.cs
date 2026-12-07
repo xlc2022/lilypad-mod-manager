@@ -214,7 +214,6 @@ public class GeneralLoadoutManagementTests(ITestOutputHelper helper) : ACyberpun
         
         
         var tree = await Synchronizer.BuildSyncTree(loadoutA);
-        Synchronizer.ProcessSyncTree(tree);
         
         loadoutA = await Synchronizer.Synchronize(loadoutA);
         
