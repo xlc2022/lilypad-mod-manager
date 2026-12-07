@@ -13,6 +13,8 @@ public static class Services
     {
         services.AddGOGVerbs();
         services.AddSingleton<IClient, Client>();
+        services.AddSingleton<GogAccount>();
+        services.AddSingleton<IGogAccount>(s => s.GetRequiredService<GogAccount>());
         services.AddAuthInfoModel();
         services.AddOptionParser(s => ProductId.From(ulong.Parse(s)));
         return services;

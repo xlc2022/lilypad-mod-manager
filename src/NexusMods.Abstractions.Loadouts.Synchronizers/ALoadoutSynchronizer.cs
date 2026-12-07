@@ -600,10 +600,10 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
     private async Task RecordStoreUpdate(GameInstallation installation, LocatorId[] newLocatorIds)
     {
-        var verifier = _serviceProvider.GetService<IStoreGameFileVerifier>();
+        var verifier = _serviceProvider.GetServices<IStoreGameFileVerifier>().FirstOrDefault(v => v.Supports(installation));
 
         // Never ask the user to sign in from here: this runs in the background
-        if (verifier is not null && verifier.Supports(installation) && await verifier.IsSignedIn())
+        if (verifier is not null && await verifier.IsSignedIn())
         {
             try
             {
@@ -645,6 +645,8 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             tx.Add(localFile, LocalGameFile.Size, disk.Size);
             if (localFile.Contains(LocalGameFile.StoreSha1))
                 tx.Retract(localFile, LocalGameFile.StoreSha1, LocalGameFile.StoreSha1.Get(localFile));
+            if (localFile.Contains(LocalGameFile.StoreMd5))
+                tx.Retract(localFile, LocalGameFile.StoreMd5, LocalGameFile.StoreMd5.Get(localFile));
             changed++;
         }
 
@@ -1479,7 +1481,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         // If neither the hash database nor the store confirmed this version's files, files we can't match may still
         // be genuine game files. Put back everything that was in the game folder before the app first managed it,
         // instead of deleting it.
-        var storeConfirmedFiles = LocalGameFile.FindByGame(metadata.Db, metadata).Any(file => file.Contains(LocalGameFile.StoreSha1));
+        var storeConfirmedFiles = LocalGameFile.FindByGame(metadata.Db, metadata).Any(LocalGameFile.IsStoreConfirmed);
         if (!storeConfirmedFiles &&
             !_fileHashService.IsKnownVersion((installation.LocatorResult.Store, locatorIds)) &&
             metadata.Contains(Sdk.Games.GameInstallMetadata.InitialDiskStateTransaction))

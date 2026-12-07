@@ -102,6 +102,24 @@ public static class NativeFileIndexer
         return hashes;
     }
 
+    /// <summary>
+    /// MD5s (32 lowercase hex digits) of <paramref name="paths"/> (full paths), computed in parallel. One entry per
+    /// path, in the same order; <c>null</c> when the file couldn't be read. Blocking.
+    /// </summary>
+    public static string?[] Md5Files(IReadOnlyList<string> paths, Action<NativeProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (paths.Count == 0) return [];
+
+        var request = JsonSerializer.SerializeToUtf8Bytes(new HashRequest(paths, "md5", 0), SetupFingerprint.JsonOptions);
+        var json = LilypadCore.HashFiles(request, progress, cancellationToken);
+        var results = JsonSerializer.Deserialize<NativeHashResults>(json, SetupFingerprint.JsonOptions)
+                      ?? throw new NativeCallException("empty hash results");
+        if (results.Results.Count != paths.Count)
+            throw new NativeCallException($"expected {paths.Count} hash results, got {results.Results.Count}");
+
+        return results.Results.Select(result => result.Hash).ToArray();
+    }
+
     private record ListRequest(IReadOnlyList<FingerprintRoot> Roots);
 
     private record NativeListing(List<NativeListedFile> Files, List<FingerprintSkippedFile> Errors);

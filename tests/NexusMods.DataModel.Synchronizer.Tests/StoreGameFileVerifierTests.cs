@@ -56,7 +56,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
             .AddSingleton<ISteamAccount, FakeSteamAccount>();
     }
 
-    private IStoreGameFileVerifier Verifier => ServiceProvider.GetRequiredService<IStoreGameFileVerifier>();
+    private IStoreGameFileVerifier Verifier => ServiceProvider.GetServices<IStoreGameFileVerifier>().Single(v => v.Supports(GameInstallation));
 
     private async Task Write(GamePath path, string content)
     {

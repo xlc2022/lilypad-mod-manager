@@ -202,6 +202,66 @@ namespace NexusMods.Native
         internal static extern int lp_steam_account_sign_out(byte* request, nuint request_len, LpBuffer* @out);
 
         /// <summary>
+        ///  The GOG page to open in the browser to sign in. `request` is ignored (send `{}`); the result is a JSON
+        ///  `gog_account::LoginUrl`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_login_url", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_login_url(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Finishes a GOG sign-in with the code from GOG's page and saves it. `request` is a UTF-8 JSON
+        ///  `gog_account::SignInRequest`; the result is a JSON `gog_account::AccountStatus`. Talks to GOG; `cancel` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_sign_in", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_sign_in(byte* request, nuint request_len, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
+        ///  Says who is signed in to GOG. `request` is a UTF-8 JSON `gog_account::AccountRequest`; the result is a JSON
+        ///  `gog_account::AccountStatus`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_account_status", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_account_status(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Forgets the saved GOG sign-in. `request` is a UTF-8 JSON `gog_account::AccountRequest`; the result is a JSON
+        ///  `gog_account::AccountStatus` (signed out).
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_sign_out", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_sign_out(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  A usable GOG access token, refreshed first when it ran out. `request` is a UTF-8 JSON
+        ///  `gog_account::AccountRequest`; the result is a JSON `gog_account::AccessToken`. May talk to GOG; `cancel` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_access_token", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_access_token(byte* request, nuint request_len, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
+        ///  Lists the files of one build of a GOG game. `request` is a UTF-8 JSON `gog_files::ListRequest`; the result is a
+        ///  JSON `gog_files::FileList`. Talks to GOG; `cancel` may be null.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_gog_file_list", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_gog_file_list(byte* request, nuint request_len, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
         ///  Checks which of the given games a folder holds and which store installed it, for "add a game from a folder".
         ///  `request` is a UTF-8 JSON `game_folder::InspectRequest`; the result is a JSON `game_folder::Inspection`. `cancel`
         ///  and `progress` are ignored.

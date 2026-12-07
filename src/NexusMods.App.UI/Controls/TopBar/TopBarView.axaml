@@ -223,6 +223,37 @@
                     </controls:StandardButton.Flyout>
                 </controls:StandardButton>
 
+                <!-- GOG account: one sign-in shared by every GOG game, needed for few of them. Label, tooltip and items are set in code-behind -->
+                <controls:StandardButton x:Name="GogAccountButton"
+                                         Type="Tertiary"
+                                         Fill="None"
+                                         LeftIcon="{x:Static icons:IconValues.GOG}"
+                                         RightIcon="{x:Static icons:IconValues.WarningAmber}"
+                                         ShowIcon="Left"
+                                         Size="Medium"
+                                         IsVisible="False">
+                    <controls:StandardButton.Flyout>
+                        <MenuFlyout>
+                            <MenuItem x:Name="GogSignInMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.GOG}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="GogSignOutMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.Logout}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="-" />
+                            <MenuItem x:Name="GogAboutMenuItem">
+                                <MenuItem.Icon>
+                                    <icons:UnifiedIcon Value="{x:Static icons:IconValues.HelpOutline}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </controls:StandardButton.Flyout>
+                </controls:StandardButton>
+
                 <StackPanel Orientation="Horizontal" Spacing="0">
 
                     <!-- login button -->

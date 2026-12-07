@@ -93,6 +93,7 @@ public static class Services
         coll.AddDiskStateEntryModel();
         coll.AddLocalGameFileModel();
         coll.AddSingleton<IStoreGameFileVerifier, GameFiles.SteamGameFileVerifier>();
+        coll.AddSingleton<IStoreGameFileVerifier, GameFiles.GogGameFileVerifier>();
         coll.AddAllSingleton<ISynchronizerService, SynchronizerService>();
 
         coll.AddSingleton<ITypeFinder>(_ => new AssemblyTypeFinder(typeof(Services).Assembly));

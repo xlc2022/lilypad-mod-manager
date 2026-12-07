@@ -57,6 +57,8 @@ pub enum HashMode {
     Full,
     /// xxHash3-64 of the first, middle and last 64 KiB and the length; the whole file when it is 128 KiB or less.
     Minimal,
+    /// MD5 of the whole file (32 hex digits), to compare with store file lists (GOG).
+    Md5,
 }
 
 /// Files to hash.
@@ -77,7 +79,7 @@ pub struct HashResults {
     pub results: Vec<HashResult>,
 }
 
-/// The hash of one file (16 hex digits), or why it couldn't be read.
+/// The hash of one file (16 hex digits; 32 for MD5), or why it couldn't be read.
 #[derive(Debug, Serialize)]
 pub struct HashResult {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -184,6 +186,34 @@ pub fn minimal_hash(
 }
 
 /// Hashes the requested files in parallel. A file that can't be read gets an error instead of a hash.
+/// MD5 of a whole file, as 32 lowercase hex digits.
+pub fn md5_file(
+    path: &Path,
+    cancel: &AtomicBool,
+    bytes_done: &AtomicU64,
+) -> Result<String, String> {
+    use md5::{Digest, Md5};
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Md5::new();
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("cancelled".to_string());
+        }
+        let read = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        bytes_done.fetch_add(read as u64, Ordering::Relaxed);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 pub fn hash_files(
     request: &HashRequest,
     cancel: &AtomicBool,
@@ -224,14 +254,15 @@ pub fn hash_files(
             .map(|path| {
                 let path = Path::new(path);
                 let result = match request.mode {
-                    HashMode::Full => hash_file(path, cancel, &bytes_done),
-                    HashMode::Minimal => minimal_hash(path, cancel, &bytes_done),
+                    HashMode::Full => hash_file(path, cancel, &bytes_done).map(hash_to_hex),
+                    HashMode::Minimal => minimal_hash(path, cancel, &bytes_done).map(hash_to_hex),
+                    HashMode::Md5 => md5_file(path, cancel, &bytes_done),
                 };
                 files_done.fetch_add(1, Ordering::Relaxed);
                 maybe_report(false);
                 match result {
                     Ok(hash) => HashResult {
-                        hash: Some(hash_to_hex(hash)),
+                        hash: Some(hash),
                         error: None,
                     },
                     Err(error) => HashResult {
@@ -298,6 +329,28 @@ mod tests {
             let got = minimal_hash(&path, &AtomicBool::new(false), &AtomicU64::new(0)).unwrap();
             assert_eq!(got, reference_minimal(&bytes), "length {len}");
         }
+    }
+
+    #[test]
+    fn md5_of_known_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        fs::write(&a, b"The quick brown fox jumps over the lazy dog").unwrap();
+        let never = AtomicBool::new(false);
+        let request = HashRequest {
+            paths: vec![
+                a.to_string_lossy().into_owned(),
+                dir.path().join("missing").to_string_lossy().into_owned(),
+            ],
+            mode: HashMode::Md5,
+            threads: 0,
+        };
+        let results = hash_files(&request, &never, &|_| {}).unwrap().results;
+        assert_eq!(
+            results[0].hash.as_deref(),
+            Some("9e107d9d372bb6826bd81d3542a419d6")
+        );
+        assert!(results[1].error.is_some());
     }
 
     #[test]

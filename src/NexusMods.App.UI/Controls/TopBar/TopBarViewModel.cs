@@ -6,6 +6,7 @@ using DynamicData.Kernel;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.GOG;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Abstractions.Steam;
@@ -14,6 +15,7 @@ using NexusMods.App.UI.Controls.MarkdownRenderer;
 using NexusMods.App.UI.Controls.Navigation;
 using NexusMods.App.UI.Dialog;
 using NexusMods.App.UI.Dialog.Enums;
+using NexusMods.App.UI.Gog;
 using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Pages.Changelog;
 using NexusMods.App.UI.Pages.Settings;
@@ -44,6 +46,7 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
     private readonly IServiceProvider _serviceProvider;
     private readonly IWindowManager _windowManager;
     private readonly ISteamAccount? _steamAccount;
+    private readonly IGogAccount? _gogAccount;
 
     [Reactive] public string ActiveWorkspaceTitle { get; [UsedImplicitly] set; } = string.Empty;
     [Reactive] public string ActiveWorkspaceSubtitle { get; [UsedImplicitly] set; } = string.Empty;
@@ -82,6 +85,13 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
     public R3.ReactiveCommand<R3.Unit> SteamSignOutCommand { get; }
     public R3.ReactiveCommand<R3.Unit> SteamAboutCommand { get; }
 
+    public bool IsGogAvailable => _gogAccount is not null;
+    [Reactive] public GogAccountState GogAccount { get; private set; } = GogAccountState.SignedOut;
+    [Reactive] public GogAccountStatus GogStatus { get; private set; } = GogAccountStatus.SignedOut;
+    public R3.ReactiveCommand<R3.Unit> GogSignInCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogSignOutCommand { get; }
+    public R3.ReactiveCommand<R3.Unit> GogAboutCommand { get; }
+
     public TopBarViewModel(
         IServiceProvider serviceProvider,
         ILogger<TopBarViewModel> logger,
@@ -107,6 +117,14 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
         SteamSignInCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignInToSteam(), AwaitOperation.Drop);
         SteamSignOutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignOutOfSteam(), AwaitOperation.Drop);
         SteamAboutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await ShowAboutSteamSignIn(), AwaitOperation.Drop);
+
+        // The GOG sign-in is optional too: without it the GOG button is hidden.
+        _gogAccount = serviceProvider.GetService<IGogAccount>();
+        if (_gogAccount is not null) SetGogAccount(_gogAccount.Current);
+
+        GogSignInCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignInToGog(), AwaitOperation.Drop);
+        GogSignOutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await SignOutOfGog(), AwaitOperation.Drop);
+        GogAboutCommand = new R3.ReactiveCommand<R3.Unit>(async (_, _) => await ShowAboutGogSignIn(), AwaitOperation.Drop);
 
         var workspaceController = windowManager.ActiveWorkspaceController;
 
@@ -230,6 +248,15 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
                     R3.Observable.Interval(TimeSpan.FromMinutes(5))
                         .ObserveOnUIThreadDispatcher()
                         .Subscribe(_ => SteamStatus = SteamAccountText.GetStatus(SteamAccount))
+                        .DisposeWith(d);
+                }
+
+                if (_gogAccount is not null)
+                {
+                    // changes can arrive on any thread
+                    _gogAccount.State
+                        .ObserveOnUIThreadDispatcher()
+                        .Subscribe(SetGogAccount)
                         .DisposeWith(d);
                 }
 
@@ -399,5 +426,78 @@ public class TopBarViewModel : AViewModel<ITopBarViewModel>, ITopBarViewModel
         );
 
         return (await _windowManager.ShowDialog(dialog, DialogWindowType.Modal)).ButtonId;
+    }
+
+    private void SetGogAccount(GogAccountState state)
+    {
+        GogAccount = state;
+        GogStatus = GogAccountText.GetStatus(state);
+    }
+
+    private GogSignInFlow CreateGogSignInFlow() => new(_gogAccount!, _serviceProvider, _logger, _windowManager.ShowDialog);
+
+    private async Task SignInToGog()
+    {
+        if (_gogAccount is null) return;
+
+        var state = await CreateGogSignInFlow().SignIn();
+        if (state is not null) _notificationService.ShowToast(GogAccountText.SignedInToast(state.UserName), ToastNotificationVariant.Success);
+    }
+
+    private async Task SignOutOfGog()
+    {
+        if (_gogAccount is null) return;
+
+        var answer = await CreateGogSignInFlow().ShowDialog(
+            GogAccountText.SignOutTitle,
+            GogAccountText.SignOutBody,
+            new DialogButtonDefinition(GogAccountText.SignOutCancel, ButtonDefinitionId.Cancel, ButtonAction.Reject),
+            new DialogButtonDefinition(GogAccountText.SignOutConfirm, ButtonDefinitionId.Accept, ButtonAction.Accept, ButtonStyling.Primary)
+        );
+        if (answer != ButtonDefinitionId.Accept) return;
+
+        try
+        {
+            _logger.LogInformation("Signing out of GOG");
+            await Task.Run(async () => await _gogAccount.SignOutAsync());
+            _notificationService.ShowToast(GogAccountText.SignedOutToast, ToastNotificationVariant.Success);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to sign out of GOG");
+            _notificationService.ShowToast(GogAccountText.SignOutFailedToast, ToastNotificationVariant.Failure);
+        }
+    }
+
+    private async Task ShowAboutGogSignIn()
+    {
+        if (_gogAccount is null) return;
+
+        var flow = CreateGogSignInFlow();
+        var status = GogAccountText.GetStatus(GogAccount);
+        var markdown = GogAccountText.AboutMarkdown(status, GogAccount);
+
+        if (status == GogAccountStatus.SignedIn)
+        {
+            await flow.ShowDialog(
+                GogAccountText.AboutTitle,
+                markdown,
+                new DialogButtonDefinition(GogAccountText.Close, ButtonDefinitionId.Close, ButtonAction.Accept, ButtonStyling.Primary)
+            );
+            return;
+        }
+
+        var answer = await flow.ShowDialog(
+            GogAccountText.AboutTitle,
+            markdown,
+            new DialogButtonDefinition(GogAccountText.Close, ButtonDefinitionId.Close, ButtonAction.Reject),
+            new DialogButtonDefinition(
+                status == GogAccountStatus.NeedsSignIn ? GogAccountText.SignInAgain : GogAccountText.SignIn,
+                ButtonDefinitionId.Accept,
+                ButtonAction.Accept,
+                ButtonStyling.Primary
+            )
+        );
+        if (answer == ButtonDefinitionId.Accept) await SignInToGog();
     }
 }

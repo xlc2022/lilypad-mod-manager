@@ -30,8 +30,8 @@ public enum SteamAccountStatus
 public static class SteamAccountText
 {
     public const string ButtonLabelSignedOut = "Steam";
-    public const string ButtonLabelSignedInWithoutName = "Signed in";
-    public const string ButtonLabelNeedsSignIn = "Sign in again";
+    public const string ButtonLabelSignedInWithoutName = StoreAccountLabel.SignedInWithoutName;
+    public const string ButtonLabelNeedsSignIn = StoreAccountLabel.NeedsSignIn;
 
     public const string AutomationName = "Steam account";
 
@@ -82,18 +82,10 @@ public static class SteamAccountText
     /// </summary>
     public static string ButtonLabel(SteamAccountStatus status, string? accountName) => status switch
     {
-        SteamAccountStatus.SignedIn => string.IsNullOrWhiteSpace(accountName) ? ButtonLabelSignedInWithoutName : Shorten(accountName),
+        SteamAccountStatus.SignedIn => string.IsNullOrWhiteSpace(accountName) ? ButtonLabelSignedInWithoutName : StoreAccountLabel.Shorten(accountName),
         SteamAccountStatus.NeedsSignIn => ButtonLabelNeedsSignIn,
         _ => ButtonLabelSignedOut,
     };
-
-    // A long account name must not push the other top bar buttons away. The tooltip and the dialog show it in full.
-    private const int MaxButtonLabelLength = 24;
-
-    private static string Shorten(string accountName)
-    {
-        return accountName.Length <= MaxButtonLabelLength ? accountName : accountName[..(MaxButtonLabelLength - 1)] + "…";
-    }
 
     /// <summary>
     /// One sentence that says whether the user is signed in. Also the name screen readers announce for the top bar button.

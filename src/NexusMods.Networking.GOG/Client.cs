@@ -31,18 +31,10 @@ internal class Client : IClient
     private readonly ILogger<Client> _logger;
     private readonly IConnection _connection;
     private readonly HttpClient _client;
-    private readonly SemaphoreSlim _semaphore = new(1, 1);
+    private readonly GogAccount _account;
     private readonly JsonSerializerOptions _jsonSerializerOptions;
     private readonly IOSInterop _osInterop;
 
-    private static readonly Uri AuthorizationUri = new("https://auth.gog.com/auth");
-    private static readonly Uri RedirectUrl = new("nxm://gog-auth");
-    
-    private const string ClientId = "58276512461627742";
-    private const string ClientSecret = "211e87c957cb191888bdd333b794ee87757367883eb04f79653053302e291734";
-    
-    private static readonly Uri TokenUri = new("https://auth.gog.com/token");
-    
     // A cache of secure URLs, which are CDN urls and associated auth data
     private readonly Dictionary<ProductId, SecureUrl[]> _secureUrls = new();
     
@@ -59,18 +51,15 @@ internal class Client : IClient
     /// </summary>
     private static readonly TimeSpan CacheTime = TimeSpan.FromMinutes(5);
     
-    /// <summary>
-    /// A channel for incoming auth URLs.
-    /// </summary>
-    private Channel<NXMGogAuthUrl> _authUrls = Channel.CreateUnbounded<NXMGogAuthUrl>();
 
     internal readonly ResiliencePipeline _pipeline;
 
     /// <summary>
     /// Standard DI constructor.
     /// </summary>
-    public Client(ILogger<Client> logger, IConnection connection, IOSInterop osInterop, HttpClient client, JsonSerializerOptions jsonSerializerOptions)
+    public Client(ILogger<Client> logger, IConnection connection, IOSInterop osInterop, HttpClient client, JsonSerializerOptions jsonSerializerOptions, GogAccount account)
     {
+        _account = account;
         _osInterop = osInterop;
         _client = client;
         _logger = logger;
@@ -96,153 +85,32 @@ internal class Client : IClient
     internal HttpClient HttpClient => _client;
 
     /// <summary>
-    /// Start the login process.
+    /// Start the login process. The sign-in is the app's shared GOG sign-in (<see cref="GogAccount"/>).
     /// </summary>
     public async Task Login(CancellationToken token)
     {
-        var authQuery = new Dictionary<string, string?>()
-        {
-            { "client_id", ClientId },
-            { "client_secret", ClientSecret },
-            { "response_type", "code" },
-            { "redirect_uri", RedirectUrl.ToString() },
-        };
-
-        var urlTask = _authUrls.Reader.ReadAsync(token).AsTask();
-        
-        _osInterop.OpenUri(new Uri(QueryHelpers.AddQueryString(AuthorizationUri.ToString(), authQuery)));
-
-        var code = "";
         try
         {
-            var result = await urlTask;
-            code = result.Code;
+            await _account.SignInAsync(token);
         }
-        catch (OperationCanceledException ex)
+        catch (Exception e) when (e is OperationCanceledException or GogAccountException)
         {
-            _logger.LogError(ex, "Failed to get the OAuth code.");
-            return;
+            _logger.LogError(e, "Failed to sign in to GOG.");
         }
-        
-        // Request the token
-        var tokenQuery = new Dictionary<string, string?>
-        {
-            { "client_id", ClientId },
-            { "client_secret", ClientSecret },
-            { "code", code },
-            { "grant_type", "authorization_code" },
-            { "redirect_uri", RedirectUrl.ToString() },
-        };
-
-        var uri = new Uri(QueryHelpers.AddQueryString(TokenUri.ToString(), tokenQuery));
-
-        var tokenResponse = await _client.GetFromJsonAsync<TokenResponse>(uri, token);
-
-        if (tokenResponse == null)
-        {
-            _logger.LogError("The OAuth login request did not return a token.");
-            return;
-        }
-
-        // Save the login information
-        using var tx = _connection.BeginTransaction();
-        var e = tx.TempId();
-        if (TryGetAuthInfo(out var found))
-            e = found.Id;
-
-        tx.Add(e, AuthInfo.AccessToken, tokenResponse.AccessToken);
-        tx.Add(e, AuthInfo.RefreshToken, tokenResponse.RefreshToken);
-        tx.Add(e, AuthInfo.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(tokenResponse.ExpiresIn));
-        tx.Add(e, AuthInfo.SessionId, tokenResponse.SessionId);
-        tx.Add(e, AuthInfo.UserId, ulong.Parse(tokenResponse.UserId));
-        await tx.Commit();
-        _logger.LogInformation("Logged in successfully to GOG.");
     }
-    
 
     /// <summary>
     /// Create a new HttpRequestMessage with the OAuth token.
     /// </summary>
     private async ValueTask<HttpRequestMessage> CreateMessage(Uri uri, CancellationToken token)
     {
-        if (!TryGetAuthInfo(out var authInfo))
-            throw new InvalidOperationException("No authentication information found.");
+        var accessToken = await _account.GetAccessTokenAsync(token);
+        if (accessToken is null)
+            throw new InvalidOperationException("Not signed in to GOG.");
 
-        if (NeedsRefresh(authInfo))
-            authInfo = await RefreshToken(token);
-        
         var message = new HttpRequestMessage(HttpMethod.Get, uri);
-        message.Headers.Authorization = new("Bearer", authInfo.AccessToken);
+        message.Headers.Authorization = new("Bearer", accessToken);
         return message;
-    }
-    
-    /// <summary>
-    /// Returns true if the OAuth token needs to be refreshed.
-    /// </summary>
-    private bool NeedsRefresh(AuthInfo.ReadOnly authInfo)
-    {
-        return authInfo.ExpiresAt < DateTimeOffset.UtcNow + TimeSpan.FromMinutes(1);
-    }
-
-    /// <summary>
-    /// Refresh the OAuth token.
-    /// </summary>
-    private async Task<AuthInfo.ReadOnly> RefreshToken(CancellationToken token)
-    {
-        // Lock so we don't refresh multiple times
-        await _semaphore.WaitAsync(token);
-        try
-        {
-            if (!TryGetAuthInfo(out var authInfo))
-                throw new InvalidOperationException("No authentication information found.");
-
-            if (!NeedsRefresh(authInfo))
-                return authInfo;
-
-            var tokenQuery = new Dictionary<string, string?>
-            {
-                { "client_id", ClientId },
-                { "client_secret", ClientSecret },
-                { "grant_type", "refresh_token" },
-                { "refresh_token", authInfo.RefreshToken },
-            };
-        
-            var uri = new Uri(QueryHelpers.AddQueryString(TokenUri.ToString(), tokenQuery));
-        
-            var tokenResponse = await _client.GetFromJsonAsync<TokenResponse>(uri, token);
-            if (tokenResponse == null)
-            {
-                throw new Exception("The OAuth login request did not return a token.");
-            }
-        
-            using var tx = _connection.BeginTransaction();
-            var e = authInfo.Id;
-            tx.Add(e, AuthInfo.AccessToken, tokenResponse.AccessToken);
-            tx.Add(e, AuthInfo.RefreshToken, tokenResponse.RefreshToken);
-            tx.Add(e, AuthInfo.ExpiresAt, DateTimeOffset.UtcNow.AddSeconds(tokenResponse.ExpiresIn));
-            tx.Add(e, AuthInfo.SessionId, tokenResponse.SessionId);
-            tx.Add(e, AuthInfo.UserId, ulong.Parse(tokenResponse.UserId));
-            var result = await tx.Commit();
-            return authInfo.Rebase(result.Db);
-        }
-        finally
-        {
-            _semaphore.Release();
-        }
-    }
-    
-    /// <summary>
-    /// Try to get the authentication information from the database.
-    /// </summary>
-    public bool TryGetAuthInfo(out AuthInfo.ReadOnly authInfo)
-    {
-        foreach (var found in AuthInfo.All(_connection.Db))
-        {
-            authInfo = found;
-            return true;
-        }
-        authInfo = default(AuthInfo.ReadOnly);
-        return false;
     }
 
     public async ValueTask<(OSPlatform OS, Uri DownloadLink)[]> GetInstallers(ProductId productId, CancellationToken token)
@@ -377,19 +245,7 @@ internal class Client : IClient
     /// <summary>
     /// Try to log out the user.
     /// </summary>
-    public async Task LogOut()
-    {
-        using var tx = _connection.BeginTransaction();
-        var infos = AuthInfo.All(_connection.Db).Select(ent => ent.Id).ToArray();
-        foreach (var found in infos)
-        {
-            tx.Delete(found, false);
-        }
-        await tx.Commit();
-
-        await _connection.Excise(infos);
-
-    }
+    public Task LogOut() => _account.SignOutAsync();
 
     /// <summary>
     /// Gets the build details for a build, including all the depots
@@ -536,8 +392,5 @@ internal class Client : IClient
     /// Feed a new auth URL into the client.
     /// </summary>
     /// <param name="url"></param>
-    public void AuthUrl(NXMGogAuthUrl url)
-    {
-        _authUrls.Writer.TryWrite(url);
-    }
+    public void AuthUrl(NXMGogAuthUrl url) => _account.ReceiveCode(url);
 }

@@ -16,3 +16,8 @@ allow = [
 ]
 confidence-threshold = 0.9
 private = { ignore = true }
+
+# Only the platforms the app ships for. Some crates pull extra crates on other targets (for example Android root
+# certificates under rustls-platform-verifier), which never end up in the app.
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
