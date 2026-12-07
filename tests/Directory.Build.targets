@@ -4,4 +4,9 @@
     <PropertyGroup Condition="'$(UseTUnit)' != 'true' AND '$(IsTestHelperLibrary)' != 'true'">
         <OutputType>Exe</OutputType>
     </PropertyGroup>
+
+    <!-- The xunit package marks every project that references it as a test project; helper libraries are not. -->
+    <PropertyGroup Condition="'$(IsTestHelperLibrary)' == 'true'">
+        <IsTestProject>false</IsTestProject>
+    </PropertyGroup>
 </Project>

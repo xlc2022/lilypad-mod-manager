@@ -71,10 +71,12 @@ jobs:
 
       # Every test project runs on Microsoft.Testing.Platform (global.json). --treenode-filter is the filter both
       # the xUnit (YTest.MTP.XUnit2) and TUnit projects understand; xUnit traits are its [properties].
+      # Exit code 8 means "no test ran": projects whose tests all need the network have none left after the filter.
       - name: Test
         run: >
           dotnet test --solution NexusMods.App.sln -c Release --no-build
           --treenode-filter "/**[(RequiresNetworking!=True)&(FlakeyTest!=True)]"
+          --ignore-exit-code 8
           --hangdump --hangdump-timeout 20m
 
   # Every Rust crate shipped in the app must have a GPL-3.0-compatible licence.

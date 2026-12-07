@@ -4,6 +4,13 @@
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp.SourceGenerators.Testing.XUnit"/>
         <PackageReference Include="Verify.Xunit"/>
         <PackageReference Include="Verify.SourceGenerators"/>
+        <!--
+            Verify.SourceGenerators is built against Roslyn 4.9, and the test app (an executable since the move to
+            Microsoft.Testing.Platform) loads it at startup, so this project needs Roslyn 4.9 or newer at run time.
+            The generators themselves stay on the central 4.8 so that they keep loading in older compilers.
+        -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="4.9.2" />
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" VersionOverride="4.9.2" />
 
         <PackageReference Remove="Xunit.DependencyInjection" />
         <PackageReference Remove="Xunit.DependencyInjection.Logging" />

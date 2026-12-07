@@ -35,7 +35,7 @@
         <PackageReference Include="YTest.MTP.XUnit2" />
     </ItemGroup>
 
-    <!-- Lets CI write a dump of a test run that hangs (`dotnet test ... --hangdump`). -->
+    <!-- Lets CI write a dump of a test run that hangs (the hangdump option of dotnet test). -->
     <ItemGroup Condition="'$(IsTestHelperLibrary)' != 'true'">
         <PackageReference Include="Microsoft.Testing.Extensions.HangDump" />
     </ItemGroup>
