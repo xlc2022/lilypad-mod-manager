@@ -23,6 +23,8 @@ Last reviewed: 2026-12-06.
 | Add a game from a folder (My Games button, CLI `game add-folder / check-folder / folders / forget-folder`); replaces upstream's unused "manually added game" hack | #25 |
 | Imported Nexus collections keep their Nexus Mods link (update checks work); setup import planning moved to Rust; setup format 3 | #33 |
 | Delete the disabled telemetry code; Nexus Mods links no longer carry campaign parameters | #39 |
+| One Steam sign-in for every game (top bar button, CLI `steam status / logout`); saved sign-in read and written in Rust | #34 |
+| GOG sign-in (top bar button) and GOG game file checks by MD5, all in Rust | #35 |
 
 ## Open, in priority order
 
