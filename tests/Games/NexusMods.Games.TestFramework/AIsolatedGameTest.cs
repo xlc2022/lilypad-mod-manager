@@ -575,6 +575,12 @@ public abstract class AIsolatedGameTest<TTest, TGame> : IAsyncLifetime where TGa
             // still running on a DuckDB thread can read a closed RocksDB snapshot and crash the
             // test host with a segfault (seen in RedEngine tests on Linux, about 1 run in 10).
             // DuckDB.DisposeAsync waits for the live query loop to finish and is safe to call twice.
+            // The sort order manager goes first: its change handlers query DuckDB on background
+            // threads, and one still running when DuckDB closes crashes the test host (0xC0000005 on
+            // Windows). Disposing it waits for those handlers; the host disposing it again is a no-op.
+            if (_host.Services.GetService<SortOrderManager>() is { } sortOrderManager)
+                await sortOrderManager.DisposeAsync().AsTask().WaitAsync(timeout: TimeSpan.FromSeconds(35));
+
             if (_host.Services.GetService<IQueryEngine>() is NexusMods.MnemonicDB.QueryEngine queryEngine)
                 await queryEngine.DuckDb.DisposeAsync().AsTask().WaitAsync(timeout: TimeSpan.FromSeconds(5));
 

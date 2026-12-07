@@ -12,8 +12,8 @@ using Xunit.Abstractions;
 namespace NexusMods.DataModel.Synchronizer.Tests;
 
 /// <summary>
-/// Steam games are found by the Rust library. These tests build a Steam installation on disk and check that it finds
-/// the same games, depots and Proton prefixes as GameFinder, which it replaces.
+/// Steam games are found by the Rust library. These tests build a Steam installation on disk and check the games,
+/// depots, Proton prefixes and launch options it finds.
 /// </summary>
 public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<NativeSteamLocatorTests>(helper), IDisposable
 {
@@ -25,8 +25,8 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
     public void Dispose() => _root.Delete(recursive: true);
 
     /// <summary>
-    /// A file system whose home and program files folders are inside the test folder, so both GameFinder and the
-    /// native code find the fake Steam installation at its default location.
+    /// A file system whose home and program files folders are inside the test folder, so the locator finds the fake
+    /// Steam installation at its default location.
     /// </summary>
     private (IFileSystem FileSystem, AbsolutePath Steam) FakeSteam()
     {
@@ -61,8 +61,8 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
 
     private static string Escape(AbsolutePath path) => path.ToString().Replace("\\", "\\\\");
 
-    private SteamLocator Locator(IFileSystem fileSystem, bool native)
-        => new(ServiceProvider.GetServices<IGameData>(), ServiceProvider.GetRequiredService<ILoggerFactory>(), fileSystem, registry: null, useNative: native);
+    private SteamLocator Locator(IFileSystem fileSystem)
+        => new(ServiceProvider.GetServices<IGameData>(), ServiceProvider.GetRequiredService<ILoggerFactory>(), fileSystem, registry: null);
 
     private static object Describe(GameLocatorResult result) => new
     {
@@ -76,15 +76,7 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
     };
 
     [Fact]
-    public void TheAppUsesTheRustCodeByDefault()
-    {
-        // The app's file system comes from AddFileSystem(), which is a FileSystem but not FileSystem.Shared.
-        var locator = new SteamLocator(ServiceProvider.GetServices<IGameData>(), ServiceProvider.GetRequiredService<ILoggerFactory>(), ServiceProvider.GetRequiredService<IFileSystem>(), registry: null);
-        locator.UsesNative.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task FindsTheSameGamesAsGameFinder()
+    public async Task FindsGamesDepotsAndProtonPrefixes()
     {
         var (fileSystem, steam) = FakeSteam();
         var library = fileSystem.FromUnsanitizedFullPath(_root.FullName).Combine("library");
@@ -123,31 +115,42 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
             }
             """);
 
-        var managed = Locator(fileSystem, native: false).LocateManaged().ToArray();
-        var native = Locator(fileSystem, native: true).LocateNative();
+        var found = Locator(fileSystem).Locate().ToArray();
 
-        native.Should().NotBeNull();
-        managed.Should().ContainSingle();
-        native!.Select(Describe).Should().BeEquivalentTo(managed.Select(Describe), o => o.WithStrictOrdering());
-        native[0].LocatorIds.Select(x => x.Value).Should().Equal("7442526744440893932", "18446744073709551615");
+        var gameFolder = library.Combine("steamapps/common/Cyberpunk 2077");
+        var prefix = library.Combine($"steamapps/compatdata/{CyberpunkAppId}/pfx");
+        found.Select(Describe).Should().BeEquivalentTo(new[]
+        {
+            new
+            {
+                Game = "Cyberpunk 2077",
+                Path = gameFolder.ToString(),
+                LocatorIds = new[] { "7442526744440893932", "18446744073709551615" },
+                Platform = System.Runtime.InteropServices.OSPlatform.Windows,
+                StoreIdentifier = CyberpunkAppId.ToString(),
+                Store = GameStore.Steam,
+                Prefix = (string?)prefix.ToString(),
+            },
+        }, o => o.WithStrictOrdering());
 
-        var nativeOverrides = await native[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None);
-        var managedOverrides = await managed[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None);
-        nativeOverrides.Should().NotBeEmpty();
-        nativeOverrides.Should().BeEquivalentTo(managedOverrides);
+        var overrides = await found[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None);
+        overrides.Select(x => x.DllName).Should().Equal("winmm", "version");
+        foreach (var dll in overrides)
+            dll.OverrideTypes.Should().Equal(WineDllOverrideType.Native, WineDllOverrideType.BuiltIn);
 
-        // Without a Proton prefix the game counts as a native one, the same for both.
+        // Without a Proton prefix the game counts as a native one.
         Directory.Delete(library.Combine("steamapps/compatdata").ToString(), recursive: true);
-        var nativeWithoutPrefix = Locator(fileSystem, native: true).LocateNative()!;
-        nativeWithoutPrefix.Select(Describe).Should().BeEquivalentTo(Locator(fileSystem, native: false).LocateManaged().Select(Describe));
-        nativeWithoutPrefix[0].LinuxCompatabilityDataProvider.Should().BeNull();
+        var withoutPrefix = Locator(fileSystem).Locate().ToArray();
+        withoutPrefix.Should().ContainSingle();
+        withoutPrefix[0].Path.Should().Be(gameFolder);
+        withoutPrefix[0].Platform.Should().Be(OSInformation.Shared.Platform);
+        withoutPrefix[0].LinuxCompatabilityDataProvider.Should().BeNull();
     }
 
     [Fact]
     public void NoSteamFindsNothing()
     {
         var (fileSystem, _) = FakeSteam();
-        Locator(fileSystem, native: true).LocateNative().Should().BeEmpty();
-        Locator(fileSystem, native: false).LocateManaged().Should().BeEmpty();
+        Locator(fileSystem).Locate().Should().BeEmpty();
     }
 }

@@ -17,6 +17,7 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native;
 using NexusMods.Native.Collections;
 using NexusMods.Native.Packaging;
@@ -288,8 +289,10 @@ public class LoadoutImporter
         }
         catch (NativeCallException e)
         {
-            _logger.LogWarning(e, "Couldn't match the setup's collections with this machine");
-            warnings.Add("Couldn't restore the Nexus Mods link of the setup's collections; they were imported as editable local collections.");
+            // A failure of the Rust code, not a collection that isn't on Nexus Mods: log it as an error and show the
+            // reason. The import still goes on (cross-machine problems never block an import).
+            _logger.LogError(e, "Couldn't match the setup's collections with this machine");
+            warnings.Add($"Couldn't restore the Nexus Mods link of the setup's collections ({e.Message}); they were imported as editable local collections.");
             return (new Dictionary<ulong, EntityId>(), 0);
         }
 
@@ -467,9 +470,9 @@ public class LoadoutImporter
         try
         {
             await Task.Run(() => NativePackage.Extract(
-                packagePath.ToNativeSeparators(packagePath.FileSystem.OS),
+                RealDisk.PathOf(packagePath),
                 missing.Select(b => b.Hash),
-                folder.Path.ToNativeSeparators(folder.Path.FileSystem.OS),
+                RealDisk.PathOf(folder.Path),
                 cancellationToken: cancellationToken), cancellationToken);
         }
         catch (NativeCallException e)

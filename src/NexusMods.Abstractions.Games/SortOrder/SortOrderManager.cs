@@ -16,7 +16,7 @@ namespace NexusMods.Abstractions.Games;
 /// Implementation for ISortOrderManager
 /// Responsible for subscribing and updating sortOrders for all registered varieties when loadouts or collections change.
 /// </summary>
-public class SortOrderManager : ISortOrderManager, IDisposable
+public class SortOrderManager : ISortOrderManager, IDisposable, IAsyncDisposable
 {
     private readonly IServiceProvider _serviceProvider; 
     private readonly IConnection _connection;
@@ -24,6 +24,17 @@ public class SortOrderManager : ISortOrderManager, IDisposable
     private readonly ILogger<SortOrderManager> _logger;
     
     private FrozenDictionary<SortOrderVarietyId, ISortOrderVariety> _sortOrderVarieties;
+
+    // Change handlers run on background threads and query the database. Dispose has to wait for the
+    // ones already running: the host disposes the database right after this manager, and a handler
+    // that is still querying a closed database crashes the whole process (seen as 0xC0000005 in
+    // DuckDB on Windows CI).
+    private static readonly TimeSpan DisposeWaitTimeout = TimeSpan.FromSeconds(30);
+    private readonly Lock _handlerLock = new();
+    private readonly CancellationTokenSource _disposeCts = new();
+    private int _runningHandlers;
+    private TaskCompletionSource? _handlersFinished;
+    private bool _disposed;
 
     public SortOrderManager(IServiceProvider serviceProvider)
     {
@@ -107,7 +118,7 @@ public class SortOrderManager : ISortOrderManager, IDisposable
             .StartWithEmpty()
             .FilterImmutable(l => l.Installation.GameId == nexusModsGameId)
             .ToObservable()
-            .SubscribeAwait(this, static async (changes, state, token) =>
+            .SubscribeAwait(this, static (changes, state, subscriptionToken) => state.RunHandler(subscriptionToken, async token =>
                 {
                     foreach (var change in changes)
                     {
@@ -130,8 +141,7 @@ public class SortOrderManager : ISortOrderManager, IDisposable
                                 break;
                         }
                     }
-                }
-            )
+                }))
             .AddTo(compositeDisposable);
         
         
@@ -140,7 +150,7 @@ public class SortOrderManager : ISortOrderManager, IDisposable
             .StartWithEmpty()
             .FilterImmutable(cg => cg.AsLoadoutItemGroup().AsLoadoutItem().Loadout.Installation.GameId == nexusModsGameId)
             .ToObservable()
-            .SubscribeAwait(this, static async (changes, state, token) =>
+            .SubscribeAwait(this, static (changes, state, subscriptionToken) => state.RunHandler(subscriptionToken, async token =>
                 {
                     foreach (var change in changes)
                     {
@@ -164,8 +174,7 @@ public class SortOrderManager : ISortOrderManager, IDisposable
                                 break;
                         }
                     }
-                }
-            )
+                }))
             .AddTo(compositeDisposable);
         
 
@@ -174,7 +183,7 @@ public class SortOrderManager : ISortOrderManager, IDisposable
         // TODO: listen to changes to Game files too
         SortOrderQueries.TrackLoadoutItemChanges(_connection, nexusModsGameId)
             .ToObservable()
-            .SubscribeAwait(this, static async (changes, state, token) =>
+            .SubscribeAwait(this, static (changes, state, subscriptionToken) => state.RunHandler(subscriptionToken, async token =>
             {
                 // Filter out updates where nothing changed
                 var filteredChanges = changes
@@ -208,15 +217,103 @@ public class SortOrderManager : ISortOrderManager, IDisposable
                 {
                     await state.UpdateLoadOrders(pair.Value, Optional.Some(pair.Key), token: token);
                 }
-            })
+            }))
             .AddTo(compositeDisposable);
         
         _subscription = compositeDisposable;
     }
 
+    /// <summary>
+    /// Runs a change handler unless the manager is disposed, and counts it as running until it ends,
+    /// so that dispose can wait for it. The handler's token is cancelled by either the subscription
+    /// or dispose.
+    /// </summary>
+    private async ValueTask RunHandler(CancellationToken subscriptionToken, Func<CancellationToken, ValueTask> handler)
+    {
+        lock (_handlerLock)
+        {
+            if (_disposed) return;
+            _runningHandlers++;
+        }
+
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(subscriptionToken, _disposeCts.Token);
+            await handler(linked.Token);
+        }
+        catch (OperationCanceledException) when (_disposeCts.IsCancellationRequested || subscriptionToken.IsCancellationRequested)
+        {
+            // Shutting down: nothing to report.
+        }
+        finally
+        {
+            TaskCompletionSource? finished = null;
+            lock (_handlerLock)
+            {
+                _runningHandlers--;
+                if (_runningHandlers == 0) finished = _handlersFinished;
+            }
+
+            finished?.TrySetResult();
+        }
+    }
+
+    /// <summary>
+    /// Stops listening for changes, cancels the handlers that are running and waits for them to end.
+    /// Safe to call more than once.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        var finished = BeginDispose();
+        if (finished is null) return;
+
+        try
+        {
+            await finished.WaitAsync(DisposeWaitTimeout);
+        }
+        catch (TimeoutException)
+        {
+            _logger.LogWarning("Sort order updates were still running {Timeout} after shutdown started", DisposeWaitTimeout);
+        }
+    }
+
+    /// <inheritdoc cref="DisposeAsync"/>
     public void Dispose()
     {
+        var finished = BeginDispose();
+        if (finished is null) return;
+
+        if (!finished.Wait(DisposeWaitTimeout))
+            _logger.LogWarning("Sort order updates were still running {Timeout} after shutdown started", DisposeWaitTimeout);
+    }
+
+    /// <summary>
+    /// Marks the manager disposed, stops the subscriptions and cancels running handlers.
+    /// Returns a task that completes when no handler is running, or null when an earlier dispose
+    /// found nothing to wait for.
+    /// </summary>
+    private Task? BeginDispose()
+    {
+        Task finished;
+        lock (_handlerLock)
+        {
+            if (_disposed) return _handlersFinished?.Task;
+            _disposed = true;
+
+            if (_runningHandlers == 0)
+            {
+                finished = Task.CompletedTask;
+            }
+            else
+            {
+                _handlersFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                finished = _handlersFinished.Task;
+            }
+        }
+
+        _disposeCts.Cancel();
         _subscription?.Dispose();
+        return finished;
     }
 }
 
