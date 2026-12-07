@@ -6,7 +6,6 @@ using Avalonia.Interactivity;
 using Avalonia.ReactiveUI;
 using AvaloniaEdit.Search;
 using JetBrains.Annotations;
-using NexusMods.Telemetry;
 using R3;
 using ReactiveUI;
 using static NexusMods.App.UI.Controls.Filters.Filter;
@@ -34,7 +33,7 @@ public partial class SearchControl : UserControl
         AvaloniaProperty.Register<SearchControl, ISearchableTreeDataGridAdapter?>(nameof(Adapter));
 
     /// <summary>
-    /// The name of the page for telemetry tracking.
+    /// The name of the page the search belongs to.
     /// </summary>
     public static readonly StyledProperty<string> PageNameProperty =
         AvaloniaProperty.Register<SearchControl, string>(nameof(PageName), defaultValue: "Unknown");
@@ -105,8 +104,6 @@ public partial class SearchControl : UserControl
                     // Focus the textbox when the search panel becomes visible
                     SearchTextBox.Focus();
 
-                    // Tracking
-                    Tracking.AddEvent(Events.Search.OpenSearch, new EventMetadata(name: PageName));
                 }
             });
     }
