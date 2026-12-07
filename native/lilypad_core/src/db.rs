@@ -47,7 +47,7 @@ pub struct LpCursor {
 
 enum AnyCursor {
     Current(Cursor),
-    View(ViewCursor),
+    View(Box<ViewCursor>),
 }
 
 impl AnyCursor {
@@ -322,7 +322,10 @@ pub unsafe extern "C" fn lp_cursor_new_view(
         ViewMode::History
     };
     Box::into_raw(Box::new(LpCursor {
-        cursor: AnyCursor::View(ViewCursor::new((*snapshot).snapshot.clone(), mode)),
+        cursor: AnyCursor::View(Box::new(ViewCursor::new(
+            (*snapshot).snapshot.clone(),
+            mode,
+        ))),
         error: None,
     }))
 }
