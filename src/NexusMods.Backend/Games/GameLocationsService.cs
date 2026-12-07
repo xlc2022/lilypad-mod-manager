@@ -1,6 +1,4 @@
-using System.Collections.Concurrent;
 using System.Collections.Frozen;
-using System.IO.Hashing;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,7 +7,6 @@ using NexusMods.Abstractions.Games.FileHashes.Models;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Hashing.xxHash3;
-using NexusMods.Hashing.xxHash3.Paths;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Native;
 using NexusMods.Native.Fingerprint;
@@ -22,37 +19,18 @@ using NexusMods.Native.FileSystems;
 namespace NexusMods.Backend.Games;
 
 /// <summary>
-/// Which code reads the game folder during a rescan.
+/// Rescans game folders. The disk work (listing, sizes, times, hashing) is done by the Rust library; there is no .NET
+/// fallback, so a failure of the library is reported instead of being hidden.
 /// </summary>
-internal enum GameIndexer
-{
-    /// <summary>The Rust library (default). Falls back to <see cref="Managed"/> if it fails.</summary>
-    Native,
-
-    /// <summary>The original .NET code.</summary>
-    Managed,
-}
-
 internal class GameLocationsService : IGameLocationsService
 {
-    /// <summary>
-    /// Set this environment variable to <c>1</c> to rescan game folders with the original .NET code instead of the
-    /// Rust library.
-    /// </summary>
-    internal const string ManagedIndexingVariable = "LILYPAD_MANAGED_INDEXING";
-
     private readonly ILogger _logger;
     private readonly IFileHashesService _fileHashesService;
-    private readonly GameIndexer _indexer;
 
     public GameLocationsService(IServiceProvider serviceProvider)
-        : this(serviceProvider, Environment.GetEnvironmentVariable(ManagedIndexingVariable) == "1" ? GameIndexer.Managed : GameIndexer.Native) { }
-
-    internal GameLocationsService(IServiceProvider serviceProvider, GameIndexer indexer)
     {
         _logger = serviceProvider.GetRequiredService<ILogger<GameLocationsService>>();
         _fileHashesService = serviceProvider.GetRequiredService<IFileHashesService>();
-        _indexer = indexer;
     }
 
     public async Task<IndexGameResult> IndexGame(
@@ -62,25 +40,12 @@ internal class GameLocationsService : IGameLocationsService
         CancellationToken outerToken = default)
     {
         var topLevel = installation.Locations.GetTopLevelLocations().ToArray();
-        if (_indexer == GameIndexer.Native && CanIndexNatively(topLevel))
-        {
-            try
-            {
-                return await Task.Run(() => IndexGameNative(installation, topLevel, previousDiskState, filter, outerToken), outerToken);
-            }
-            catch (Exception e) when (e is NativeCallException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-            {
-                _logger.LogWarning(e, "Native game indexing failed; falling back to the .NET indexer");
-            }
-        }
-
-        return await IndexGameManaged(installation, previousDiskState, filter, outerToken);
+        return await Task.Run(() => IndexGameNative(installation, topLevel, previousDiskState, filter, outerToken), outerToken);
     }
 
     /// <summary>
-    /// Rescan using the Rust library for the disk work (listing, sizes, times, hashing). The decisions are the same as
-    /// <see cref="IndexGameManaged"/>: unchanged size and time means unchanged file, and the file hash database is
-    /// used (via the minimal hash) before reading a whole file.
+    /// Rescan using the Rust library for the disk work (listing, sizes, times, hashing). Unchanged size and time means
+    /// unchanged file, and the file hash database is used (via the minimal hash) before reading a whole file.
     /// </summary>
     internal IndexGameResult IndexGameNative(
         GameInstallation installation,
@@ -95,7 +60,7 @@ internal class GameLocationsService : IGameLocationsService
         {
             var name = locationId.ToString();
             if (!rootPaths.TryAdd(name, path)) continue;
-            roots.Add(new FingerprintRoot(name, path.ToNativeSeparators(path.FileSystem.OS)));
+            roots.Add(new FingerprintRoot(name, RealDisk.PathOf(path)));
         }
 
         var listing = NativeFileIndexer.List(roots, cancellationToken);
@@ -210,131 +175,5 @@ internal class GameLocationsService : IGameLocationsService
         return results;
     }
 
-    /// <summary>
-    /// The Rust library reads paths as they are on disk. Paths from another file system (in-memory test file systems,
-    /// or a Wine prefix overlay that maps <c>C:/...</c> to a folder) mean something else to it, so those games are
-    /// indexed by the .NET code.
-    /// </summary>
-    internal static bool CanIndexNatively(IEnumerable<KeyValuePair<LocationId, AbsolutePath>> locations)
-        => locations.All(kv => RealDisk.Is(kv.Value.FileSystem));
-
-    private static string NativePath(AbsolutePath path) => path.ToNativeSeparators(path.FileSystem.OS);
-
-    /// <summary>
-    /// The original .NET rescan.
-    /// </summary>
-    internal async Task<IndexGameResult> IndexGameManaged(
-        GameInstallation installation,
-        FrozenDictionary<GamePath, DiskStateEntry.ReadOnly> previousDiskState,
-        IGamePathFilter filter,
-        CancellationToken outerToken = default)
-    {
-        var topLevelLocations = installation.Locations.GetTopLevelLocations();
-        var enumerable = topLevelLocations.Where(kv => kv.Value.DirectoryExists()).SelectMany(kv => kv.Value.EnumerateFiles()).ToAsyncEnumerable();
-
-        var seenPaths = new ConcurrentDictionary<GamePath, bool>();
-        var newFiles = new ConcurrentDictionary<GamePath, IndexFileResult>();
-        var modifiedFiles = new ConcurrentDictionary<GamePath, IndexFileResult>();
-
-        await Parallel.ForEachAsync(enumerable, cancellationToken: outerToken, async (file, token) =>
-        {
-            try
-            {
-                var gamePath = installation.Locations.ToGamePath(file);
-                if (filter.ShouldFilter(gamePath)) return;
-                if (!seenPaths.TryAdd(gamePath, true)) return;
-
-                if (previousDiskState.TryGetValue(gamePath, out var previousDiskStateEntry))
-                {
-                    if (HasFileChanged(file, previousDiskStateEntry))
-                    {
-                        var indexFileResult = await IndexFile(file, gamePath, token);
-                        modifiedFiles[gamePath] = indexFileResult;
-                    }
-                }
-                else
-                {
-                    var indexFileResult = await IndexFile(file, gamePath, token);
-                    newFiles[gamePath] = indexFileResult;
-                }
-            }
-            catch (Exception e)
-            {
-                _logger.LogWarning(e, "Exception indexing file `{Path}`", file);
-            }
-        });
-
-        var removedFiles = previousDiskState.Keys.Except(seenPaths.Keys).ToFrozenSet();
-        var result = new IndexGameResult(
-            NewFiles: newFiles.ToFrozenDictionary(),
-            ModifiedFiles: modifiedFiles.ToFrozenDictionary(),
-            RemovedFiles: removedFiles
-        );
-
-        return result;
-    }
-
-    private static bool HasFileChanged(AbsolutePath file, DiskStateEntry.ReadOnly previousState)
-    {
-        var fileInfo= file.FileInfo;
-        var currentLastModified = new DateTimeOffset(fileInfo.LastWriteTimeUtc);
-        var currentSize = fileInfo.Size;
-
-        return currentLastModified != previousState.LastModified || currentSize != previousState.Size;
-    }
-
-    private async ValueTask<IndexFileResult> IndexFile(
-        AbsolutePath file,
-        GamePath gamePath,
-        CancellationToken cancellationToken)
-    {
-        var fileInfo= file.FileInfo;
-        var currentLastModified = new DateTimeOffset(fileInfo.LastWriteTimeUtc);
-        var currentSize = fileInfo.Size;
-
-        var newHash = await HashFile(file, gamePath, cancellationToken);
-        return new IndexFileResult(gamePath, newHash, currentSize, currentLastModified);
-    }
-
-    private async ValueTask<Hash> HashFile(AbsolutePath file, GamePath gamePath, CancellationToken cancellationToken)
-    {
-        var existingHash = await GetExistingHash(hashesDb: _fileHashesService.Current, file, gamePath, cancellationToken);
-        if (existingHash.HasValue) return existingHash.Value;
-
-        _logger.LogDebug("Didn't find matching hash data for file `{Path}`, falling back to a full hash", file);
-        var hash = await file.XxHash3Async(token: cancellationToken);
-        return hash;
-    }
-
-    private static async ValueTask<Optional<Hash>> GetExistingHash(IDb hashesDb, AbsolutePath file, GamePath gamePath, CancellationToken cancellationToken)
-    {
-        var pathHashRelations = PathHashRelation.FindByPath(hashesDb, gamePath.Path);
-        if (pathHashRelations.Count == 0) return Optional<Hash>.None;
-
-        var minimalHash = await GetMinimalHash(file, cancellationToken);
-
-        var foundHash = Optional<Hash>.None;
-        foreach (var pathHashRelation in pathHashRelations)
-        {
-            var existingHashes = pathHashRelation.Hash;
-            if (existingHashes.Size != file.FileInfo.Size) continue;
-            if (existingHashes.MinimalHash != minimalHash) continue;
-
-            if (!foundHash.HasValue)
-            {
-                foundHash = existingHashes.XxHash3;
-                continue;
-            }
-
-            if (existingHashes.XxHash3 != foundHash) return Optional<Hash>.None;
-        }
-
-        return foundHash;
-    }
-
-    private static async ValueTask<Hash> GetMinimalHash(AbsolutePath file, CancellationToken cancellationToken)
-    {
-        await using var fileStream = file.Read();
-        return await MinimalHash.HashAsync<Hash, XxHash3, Xx3Hasher>(fileStream, cancellationToken: cancellationToken);
-    }
+    private static string NativePath(AbsolutePath path) => RealDisk.PathOf(path);
 }

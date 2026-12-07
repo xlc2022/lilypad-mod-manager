@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Native.Games;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Steam;
 using NexusMods.Paths;
 using NexusMods.Sdk;
@@ -52,13 +53,13 @@ internal class GameFolderLocator : IGameLocator
             var steamLocator = serviceProvider.GetServices<IGameLocator>().OfType<SteamLocator>().FirstOrDefault();
             if (steamLocator is null) return null;
 
-            var roots = steamLocator.SteamRoots().Select(root => root.ToNativeSeparators(_fileSystem.OS)).Distinct().ToArray();
+            var roots = steamLocator.SteamRoots().Select(RealDisk.PathOf).Distinct().ToArray();
             // app id 0 is no game: only the Steam folder is wanted, not a list of every installed game
             return NativeSteam.Find(roots, appIds: [0u]).SteamPath;
         }
         catch (Exception e)
         {
-            _logger.LogDebug("Couldn't find the Steam installation, so launch options of added Steam folders aren't read: {Reason}", e.Message);
+            _logger.LogError(e, "Couldn't find the Steam installation, so launch options of added Steam folders aren't read");
             return null;
         }
     }
