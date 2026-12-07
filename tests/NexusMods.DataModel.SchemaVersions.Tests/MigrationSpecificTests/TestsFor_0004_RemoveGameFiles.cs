@@ -22,7 +22,7 @@ public class TestsFor_0004_RemoveGameFiles(ITestOutputHelper helper) : ALegacyDa
         var db = tempConnection.Connection.Db;
         foreach (var loadout in Loadout.All(db))
         {
-            if (databaseName != "SDV.2_5_2025.rocksdb.zip") 
+            if (databaseName != "SDV.2_5_2025.zip") 
                 loadout.Contains(Loadout.LocatorIds).Should().BeTrue("Loadout should contain LocatorIds");
             loadout.Contains(Loadout.GameVersion).Should().BeTrue("Loadout should contain GameVersion");
         }

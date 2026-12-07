@@ -20,7 +20,6 @@ using NexusMods.HyperDuck.Adaptor.Impls.ValueAdaptor;
 using NexusMods.MnemonicDB;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Storage.Abstractions;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
@@ -64,12 +63,10 @@ public static class Services
                     path.CreateDirectory();
                 return new DatomStoreSettings
                 {
-                    Path = settings.MnemonicDBPath.ToPath(fileSystem),
+                    Path = path / DataModelSettings.DatabaseFileName,
                 };
             }
         );
-        
-        coll.AddSingleton<IStoreBackend>(_ => new Backend());
 
         coll.AddSingleton<JsonConverter, AbsolutePathConverter>();
         coll.AddSingleton<JsonConverter, RelativePathConverter>();

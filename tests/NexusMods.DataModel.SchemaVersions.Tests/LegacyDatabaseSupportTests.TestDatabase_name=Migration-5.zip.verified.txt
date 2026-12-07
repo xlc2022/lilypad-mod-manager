@@ -1,5 +1,5 @@
 ﻿{
-  Name: Migration-5.rocksdb.zip,
+  Name: Migration-5.zip,
   OldId: 4,
   NewId: 8,
   Loadouts: 1,

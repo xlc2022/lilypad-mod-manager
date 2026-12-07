@@ -1,11 +1,15 @@
-using System;
+using System.Runtime.InteropServices;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.DatomIterators;
-using NexusMods.MnemonicDB.Abstractions.Query;
+using NexusMods.MnemonicDB.Abstractions.Internals;
 using NexusMods.MnemonicDB.Storage;
+using NexusMods.Native.Database;
 
 namespace NexusMods.MnemonicDB.InternalTxFunctions;
 
+/// <summary>
+/// Rewrites or deletes stored datoms of every index in place, without a new transaction.
+/// </summary>
 internal class ScanUpdate : AInternalFn
 {
     private readonly IConnection.ScanFunction _function;
@@ -13,43 +17,29 @@ internal class ScanUpdate : AInternalFn
     public ScanUpdate(IConnection.ScanFunction function)
     {
         _function = function;
-        
     }
-    
+
     public override void Execute(DatomStore store)
     {
-        using var batch = store.Backend.CreateBatch();
-        using var writer = new PooledMemoryBufferWriter();
-
-        var changes = false;
-        foreach (var segment in store.CurrentSnapshot.DatomsChunked(SliceDescriptor.All, 1024))
+        using var value = new PooledMemoryBufferWriter();
+        store.ScanUpdate((datom, replacement) =>
         {
-            foreach (var datom in segment)
+            var prefix = MemoryMarshal.Read<KeyPrefix>(datom);
+            value.Reset();
+            var type = _function(ref prefix, datom[KeyPrefix.Size..], value);
+            switch (type)
             {
-                var prefix = datom.Prefix;
-                writer.Reset();
-                var type = _function(ref prefix, datom.ValueSpan, writer);
-                switch (type)
-                {
-                    case ScanResultType.None:
-                        break;
-                    case ScanResultType.Update:
-                        batch.Delete(datom);
-                        var newDatom = new Datom(prefix, writer.WrittenMemory); 
-                        batch.Add(newDatom);
-                        changes = true;
-                        break;
-                    case ScanResultType.Delete:
-                        batch.Delete(datom);
-                        changes = true;
-                        break;
-                }
+                case ScanResultType.Update:
+                    var span = replacement.GetSpan(KeyPrefix.Size + value.Length);
+                    MemoryMarshal.Write(span, prefix);
+                    value.GetWrittenSpan().CopyTo(span[KeyPrefix.Size..]);
+                    replacement.Advance(KeyPrefix.Size + value.Length);
+                    return NativeScanAction.Replace;
+                case ScanResultType.Delete:
+                    return NativeScanAction.Delete;
+                default:
+                    return NativeScanAction.Keep;
             }
-        }
-        
-        if (changes)
-        {
-            store.LogDatoms(batch, Array.Empty<Datom>(), advanceTx: false);
-        }
+        });
     }
 }

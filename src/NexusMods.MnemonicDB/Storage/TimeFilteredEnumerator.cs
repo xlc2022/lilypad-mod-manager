@@ -1,7 +1,7 @@
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.Internals;
 
-namespace NexusMods.MnemonicDB.Storage.RocksDbBackend;
+namespace NexusMods.MnemonicDB.Storage;
 
 /// <summary>
 /// An enumerator that filters out all datoms that are newer than a given transaction id

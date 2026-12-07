@@ -25,12 +25,16 @@ public static class GeneralVerbs
     [Verb("datamodel export", "Export the data model to a file")]
     private static async Task<int> Export([Injected] IRenderer renderer, 
         [Injected] IConnection connection,
-        [Option("o", "output", "Output file, the contents will be compressed with deflate")] AbsolutePath output)
+        [Option("o", "output", "Output file: a zip archive holding the export as database.mdbx")] AbsolutePath output)
     {
         await using var stream = output.Create();
         await renderer.RenderAsync(Renderable.Text("Exporting data model to file"));
-        await using var deflateStream = new DeflateStream(stream, CompressionLevel.Optimal); 
-        await connection.DatomStore.ExportAsync(deflateStream);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("database.mdbx", CompressionLevel.SmallestSize);
+            await using var entryStream = entry.Open();
+            await connection.DatomStore.ExportAsync(entryStream);
+        }
         await renderer.RenderAsync(Renderable.Text("Exported data model to file"));
         return 0;
     }

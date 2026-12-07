@@ -42,7 +42,6 @@ public class BuildHashesDb : IAsyncDisposable
     private readonly JsonSerializerOptions _jsonOptions;
     
     private readonly Dictionary<(RelativePath Path, EntityId HashId), EntityId> _knownHashPaths = new();
-    private readonly MnemonicDB.Storage.RocksDbBackend.Backend _backend;
     private readonly IGameRegistry _gameRegistry;
 
     public BuildHashesDb(IRenderer renderer, IServiceProvider provider, TemporaryFileManager temporaryFileManager, IGameRegistry gameRegistry)
@@ -55,12 +54,11 @@ public class BuildHashesDb : IAsyncDisposable
         
         
         
-        _backend = new MnemonicDB.Storage.RocksDbBackend.Backend();
         var settings = new DatomStoreSettings
         {
-            Path = _tempFolder,
+            Path = _tempFolder.Path / "lilypad.db",
         };
-        _datomStore = new DatomStore(provider.GetRequiredService<ILogger<DatomStore>>(), settings, _backend);
+        _datomStore = new DatomStore(provider.GetRequiredService<ILogger<DatomStore>>(), settings);
         _connection = new Connection(provider.GetRequiredService<ILogger<Connection>>(), _datomStore, provider, []);
     }
     
@@ -83,11 +81,7 @@ public class BuildHashesDb : IAsyncDisposable
         }
 
         await _renderer.TextLine("Exporting database");
-        await _connection.FlushAndCompact();
-        
-        _datomStore.Dispose();
-        _backend.Dispose();
-        
+
         if (output.FileExists)
             output.Delete();
         
@@ -96,7 +90,16 @@ public class BuildHashesDb : IAsyncDisposable
             hashesDbPath.Delete();
         
         var manifestPath = output / "manifest.json";
-        ZipFile.CreateFromDirectory(_tempFolder.Path.ToString(), hashesDbPath.ToString(), CompressionLevel.SmallestSize, false);
+        // The archive holds the database export (database.mdbx), which the app imports into its own file.
+        await using (var zipStream = hashesDbPath.Create())
+        using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("database.mdbx", CompressionLevel.SmallestSize);
+            await using var entryStream = entry.Open();
+            await _datomStore.ExportAsync(entryStream);
+        }
+
+        _datomStore.Dispose();
 
         var zipHash = await hashesDbPath.XxHash3Async();
 

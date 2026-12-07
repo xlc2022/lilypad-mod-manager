@@ -1,5 +1,5 @@
 ﻿{
-  Name: Issue-2608.rocksdb.zip,
+  Name: Issue-2608.zip,
   OldId: 1,
   NewId: 8,
   Loadouts: 1,

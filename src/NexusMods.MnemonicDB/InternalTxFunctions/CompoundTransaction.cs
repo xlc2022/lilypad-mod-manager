@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Extensions.Logging;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.IndexSegments;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
-using NexusMods.MnemonicDB.Caching;
 using NexusMods.MnemonicDB.Storage;
 
 namespace NexusMods.MnemonicDB.InternalTxFunctions;
@@ -35,12 +33,13 @@ internal sealed class CompoundTransaction : AInternalFn
     /// <inheritdoc />
     public override void Execute(DatomStore store)
     {
-        var secondaryBuilder = new IndexSegmentBuilder(store.AttributeCache);
+        using var builder = new IndexSegmentBuilder(store.AttributeCache);
+        builder.Add(_segment);
         try
         {
             var db = store.CurrentSnapshot.MakeDb(store.AsOfTxId, store.AttributeCache, Connection);
-            var tx = new InternalTransaction(db, secondaryBuilder);
-            
+            var tx = new InternalTransaction(db, builder);
+
             foreach (var fn in _userFunctions)
             {
                 fn.Apply(tx, db);
@@ -51,9 +50,7 @@ internal sealed class CompoundTransaction : AInternalFn
             store.Logger.LogError(ex, "Failed to apply transaction functions");
             throw;
         }
-        var secondaryData = secondaryBuilder.Build();
-        var datoms = _segment.Concat(secondaryData);
 
-        store.LogDatoms(datoms, enableStats: store.Logger.IsEnabled(LogLevel.Debug));
+        store.LogDatoms(builder.Build());
     }
 }

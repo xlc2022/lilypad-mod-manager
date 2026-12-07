@@ -9,7 +9,7 @@ public class TestsFor_0006_DirectDownload(ITestOutputHelper helper) : ALegacyDat
     [Fact]
     public async Task Test()
     {
-        await using var tempConnection = await ConnectionFor("Migration-6.rocksdb.zip");
+        await using var tempConnection = await ConnectionFor("Migration-6.zip");
 
         var db = tempConnection.Connection.Db;
 

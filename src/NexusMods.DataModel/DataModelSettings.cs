@@ -20,9 +20,14 @@ public record DataModelSettings : ISettings
     public bool UseInMemoryDataModel { get; set; }
     
     /// <summary>
-    /// Path of the folder containing the MnemonicDB database.
+    /// Path of the folder containing the database file (<see cref="DatabaseFileName"/>).
     /// </summary>
     public ConfigurablePath MnemonicDBPath { get; set; }
+
+    /// <summary>
+    /// Name of the database file inside <see cref="MnemonicDBPath"/>.
+    /// </summary>
+    public const string DatabaseFileName = "lilypad.db";
 
     /// <summary>
     /// Preconfigured locations [full paths] where mod archives can/will be stored.
@@ -63,7 +68,7 @@ public record DataModelSettings : ISettings
 
         return new DataModelSettings
         {
-            MnemonicDBPath = new ConfigurablePath(baseKnownPath, $"{baseDirectoryName}/{DataModelFolderName}/MnemonicDB.rocksdb"),
+            MnemonicDBPath = new ConfigurablePath(baseKnownPath, $"{baseDirectoryName}/{DataModelFolderName}/Database"),
             ArchiveLocations = [
                 new ConfigurablePath(baseKnownPath, $"{baseDirectoryName}/{DataModelFolderName}/Archives"),
             ],

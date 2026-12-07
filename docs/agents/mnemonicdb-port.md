@@ -26,7 +26,21 @@ live observers (mostly screens), 6 SQL files (430 lines) run on HyperDuck, 9 sch
 
 The owner confirmed on 2026-12-07 that no Lilypad databases exist yet anywhere, so there is nothing to convert
 and no on-disk compatibility with `MnemonicDB.rocksdb` to keep. The Rust store uses its own file and format
-(`<data folder>/lilypad.db`); the old folder is ignored.
+(`<data folder>/Database/lilypad.db`); old RocksDB folders are ignored.
+
+Two kinds of RocksDB databases did exist and were converted once, in phase 3, to MnemonicDB's export format
+(`MDBX` version 1, a zip with one `database.mdbx` entry), which the Rust store imports:
+- the **game file hashes database** that Nexus Mods published (`Nexus-Mods/game-hashes`, frozen since
+  2025-09-30). The owner chose (2026-12-07) to keep the converted file in this repository,
+  `src/NexusMods.Games.FileHashes/Resources/` (`game_hashes_db.zip` and `manifest.json`); the build embeds it,
+  the app checks the `main` copy of `manifest.json` for a newer one, and imports it into `<hashes folder>/<id>/lilypad.db`;
+- the **test fixtures** under `tests/NexusMods.DataModel.Tests/Resources/databases` and
+  `tests/NexusMods.DataModel.SchemaVersions.Tests/Resources/Databases`, converted as they were (no migrations
+  run), so the legacy-database tests still run every migration on real data, now on the Rust engine.
+
+The conversion read every index in total order. 0.28.2's own `ExportAsync` used prefix seeks and silently
+dropped datoms (for example 146,584 of 3,136,400 in one fixture, 322,646 of 2,231,350 in the hashes
+database), so never convert with it.
 
 What the port must keep is the **behaviour** the app relies on, not the bytes: datoms (entity, attribute,
 value, transaction, retract), the EAVT/AEVT/AVET/VAET/TxLog orderings, current vs history, as-of reads,
@@ -78,7 +92,7 @@ bytes) still apply.
 | --- | --- | --- | --- | --- |
 | 1 | **Vendor 0.28.2** source (the four projects above) into `src/`, built from source instead of NuGet. No behaviour change. Needed because later phases replace its internals in place. | NuGet references | 1–2 | No |
 | 2 | **Rust engine**: `lilypad_db` crate on `redb` with datoms, the five orderings, current/history, transaction processing (retracts, `NoHistory`, unique constraints, id allocation), tx functions (`Excise`, `ScanUpdate`, `FlushAndCompact`, `SimpleMigration`), snapshots and as-of/history reads. Rust tests only; the app does not use it yet. Includes the storage benchmark. | Nothing yet | 8–12 | No |
-| 3 | **Cutover**: the app's database opens through Rust (`lilypad.db`). The vendored C# API calls the engine over the binary ABI. Delete the 9 upstream migrations and the legacy-database fixtures and tests (they only upgraded databases that don't exist); keep the migration mechanism for future schema changes. | RocksDB backend, `DatomStore`, `TxProcessing`, comparators, RocksDbSharp, old migrations | 8–12 | Yes: a real-machine run on Windows and Linux (install, sync, undo, export/import) |
+| 3 | **Cutover**: the app's database opens through Rust (`lilypad.db`). The vendored C# API calls the engine over the binary ABI. The 9 upstream migrations stay (they are the schema baseline and, with the converted fixtures, test the engine on real data). | RocksDB backend, `DatomStore` transaction processing, id cache, RocksDB comparators and prefix extractor, RocksDbSharp | 8–12 | Yes: a real-machine run on Windows and Linux (install, sync, undo, export/import) |
 | 4 | **Change feed and observers** from Rust commits; C# observers become thin wrappers. | Observer and event plumbing in `Connection` | 3–5 | Screen check on a real machine |
 | 5 | **Query layer**: `mdb_*` DuckDB table functions in Rust (`duckdb` crate, `vtab`), the app's 6 SQL files run there unchanged where possible. | `NexusMods.HyperDuck` | 10–15 | No |
 | 6 | **Schema and migrations in Rust**: attribute registration and the migration runner; future migrations are written in Rust. | Migration runner | 3–6 | No |
@@ -99,6 +113,17 @@ cutover and the highest risk.
   `history.rs`. In the transaction functions: `excise` and `migrate_attributes` commit in one transaction (0.28.2
   used two or three commits), and turning an attribute's index on or off now fills or clears the history AVET from
   the attribute's history (0.28.2 used its current values for both).
+
+- Phase 3 (cutover): the app's database is the Rust store. `lilypad_core/src/db.rs` is the binary C ABI
+  (`lp_db_*`, `lp_snapshot_*`, `lp_cursor_*`), `src/NexusMods.Native/Database/NativeDatabase.cs` its wrapper, and
+  `src/NexusMods.MnemonicDB/Storage` (`DatomStore`, `Snapshot`, `NativeIterator`) the client: transactions go
+  to Rust as `IndexSegment` bytes; reads drive a Rust cursor (seek, next, previous) one datom at a time, as the
+  slice descriptors drove RocksDB iterators. Hashed blobs keep their hash in the key and the rest in the stored
+  value, as on RocksDB. The database compacts when it closes (owner's choice, 2026-12-07); `FlushAndCompact`
+  changes nothing (every commit is already on disk). Export/import (`MDBX`) is done by Rust. Still C# for now:
+  the as-of and history merges (`TimeFiltered*Enumerator`, `HistoryRefDatomEnumerator`) over raw cursors, and the
+  slice descriptors' bound checks (`GlobalComparer`); phase 4/7 move or delete them, and `history.rs` is not yet
+  used by the app.
 
 ### Storage benchmark (phase 2)
 
@@ -121,6 +146,24 @@ file keeps freed pages until it is compacted. Phase 3 should compact when the ap
 database) or when freed space passes a threshold. An LSM engine with compression (`fjall`) would be smaller but
 only orders keys bytewise, and case-insensitive string values cannot be encoded so that byte order matches
 `GlobalCompare`; that rules it out without a format change.
+
+### Through the app's C# layer (phase 3)
+
+The same workload through `IConnection` (transactions built in C#, reads through slice descriptors), vendored
+0.28.2 on RocksDB against this branch, same sandbox:
+
+| Step | RocksDB (0.28.2) | Rust store |
+| --- | --- | --- |
+| Install 2,000 mods (one transaction each) | 5.7 s (2.8 ms each) | 9.7 s (4.8 ms each) |
+| Read every file of the loadout | 961 ms | 378 ms |
+| 10,000 lookups by hash | 77 ms | 35 ms |
+| Disable one mod (76 values replaced) | 8.6 ms | 16.7 ms |
+| One transaction of 450,000 datoms | 2.2 s | 2.6 s |
+| Size before closing | 84 MB | 202 MB (about 185 MB after the compaction on close) |
+
+Reads are 2 to 3 times faster. Writes are slower because each commit waits for the disk; RocksDB as 0.28.2 set
+it up returned before its log reached the disk. A non-durable redb commit would be faster but is lost if the
+app crashes, so commits stay durable.
 
 ## Risks
 

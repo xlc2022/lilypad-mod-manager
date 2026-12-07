@@ -1,11 +1,11 @@
 ﻿using System;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.IndexSegments;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
+using NexusMods.MnemonicDB.Storage;
 
 namespace NexusMods.MnemonicDB;
 
-using ResultIterator = HistoryRefDatomEnumerator<TimeFilteredRetractionEnumerator<RocksDbIteratorWrapper>, TimeFilteredEnumerator<RocksDbIteratorWrapper>>;
+using ResultIterator = HistoryRefDatomEnumerator<TimeFilteredRetractionEnumerator<NativeIterator>, TimeFilteredEnumerator<NativeIterator>>;
 
 /// <summary>
 /// This is a wrapper around snapshots that allows you to query the snapshot as of a specific transaction
@@ -29,8 +29,8 @@ internal class AsOfSnapshot(Snapshot inner, TxId asOfTxId, AttributeCache attrib
         // I don't want to hear it, this looks like absolute garbage, but it's fast, and C# needs better generic support
         // and/or macros
         return new ResultIterator(
-            new TimeFilteredRetractionEnumerator<RocksDbIteratorWrapper>(inner.GetRefDatomEnumerator(totalOrder), asOfTxId),
-            new TimeFilteredEnumerator<RocksDbIteratorWrapper>(inner.GetRefDatomEnumerator(totalOrder), asOfTxId));
+            new TimeFilteredRetractionEnumerator<NativeIterator>(inner.GetRefDatomEnumerator(totalOrder), asOfTxId),
+            new TimeFilteredEnumerator<NativeIterator>(inner.GetRefDatomEnumerator(totalOrder), asOfTxId));
 
     }
 

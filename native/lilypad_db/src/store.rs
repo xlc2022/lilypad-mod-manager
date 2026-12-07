@@ -76,7 +76,7 @@ impl Key for GlobalKey {
     }
 }
 
-const DATOMS: TableDefinition<GlobalKey, ()> = TableDefinition::new("datoms");
+const DATOMS: TableDefinition<GlobalKey, &[u8]> = TableDefinition::new("datoms");
 
 /// Errors of the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,7 +85,8 @@ pub enum Error {
     Storage(String),
     /// A unique attribute would hold the same value on two entities (`UniqueConstraintException`).
     UniqueConstraint { attribute: u16, value: Vec<u8> },
-    /// The transaction is not valid (for example a unique value retracted twice).
+    /// The request is not valid (for example a unique value retracted twice in a transaction, or a damaged
+    /// export file).
     Invalid(String),
 }
 
@@ -96,7 +97,7 @@ impl std::fmt::Display for Error {
             Error::UniqueConstraint { attribute, .. } => {
                 write!(f, "unique constraint violated for attribute {attribute}")
             }
-            Error::Invalid(m) => write!(f, "invalid transaction: {m}"),
+            Error::Invalid(m) => write!(f, "database: {m}"),
         }
     }
 }
@@ -314,6 +315,71 @@ impl Store {
         Ok(Snapshot { table, tx_id })
     }
 
+    /// Writes every key of every index in MnemonicDB's export format (`DatomStore.ExportAsync`). Returns the number of
+    /// datoms written.
+    pub fn export(&self, out: &mut impl std::io::Write) -> Result<u64> {
+        let snapshot = self.snapshot()?;
+        crate::segment::write_export_header(out)?;
+        let mut chunk: Vec<Datom> = Vec::new();
+        let mut chunk_index = IndexType::None;
+        let mut exported = 0u64;
+        for item in snapshot.table.iter()? {
+            let (k, v) = item?;
+            let d = Datom::from_entry(k.value(), v.value());
+            let index = d.prefix.index();
+            if index == IndexType::None {
+                continue;
+            }
+            if index != chunk_index || chunk.len() == crate::segment::EXPORT_CHUNK {
+                if !chunk.is_empty() {
+                    crate::segment::write_export_chunk(out, chunk_index, &chunk)?;
+                    exported += chunk.len() as u64;
+                    chunk.clear();
+                }
+                chunk_index = index;
+            }
+            chunk.push(d);
+        }
+        if !chunk.is_empty() {
+            crate::segment::write_export_chunk(out, chunk_index, &chunk)?;
+            exported += chunk.len() as u64;
+        }
+        Ok(exported)
+    }
+
+    /// Replaces everything in the store with the contents of an export (`DatomStore.ImportAsync`), in one commit.
+    /// An export without transactions leaves a freshly bootstrapped store. Returns the number of datoms read.
+    pub fn import(&self, input: &mut impl std::io::Read) -> Result<u64> {
+        let mut writer = self.writer.lock().unwrap();
+        let mut write = self.db.begin_write()?;
+        if !self.options.durable {
+            write.set_durability(Durability::None)?;
+        }
+        write.delete_table(DATOMS)?;
+        let imported = {
+            let mut table = write.open_table(DATOMS)?;
+            crate::segment::read_export(input, |d| {
+                table.insert(&d.to_key()[..], d.extra())?;
+                Ok(())
+            })?
+        };
+        write.commit()?;
+        writer.next_ids = [0; 256];
+        let last_tx = {
+            let read = self.db.begin_read()?;
+            let table = read.open_table(DATOMS)?;
+            max_id_in_partition(&table, PARTITION_TRANSACTIONS)?
+        };
+        writer.last_tx = last_tx.unwrap_or(TX_MIN);
+        drop(writer);
+        *self.attrs.write().unwrap() = Arc::new(AttributeCache::built_in());
+        match last_tx {
+            None => self.bootstrap()?,
+            Some(_) => self.refresh_attributes()?,
+        }
+        Ok(imported)
+    }
+
     /// Commits a transaction (`IndexSegmentTransaction`). Entity ids in [`PARTITION_TEMP`] are replaced by new
     /// ids, in the entity and in reference values; the transaction id of each datom is ignored.
     pub fn transact(&self, datoms: &[Datom]) -> Result<TxResult> {
@@ -396,19 +462,25 @@ impl Store {
         {
             let mut table = write.open_table(DATOMS)?;
             for item in before.iter()? {
-                let key = item?.0;
+                let (key, extra) = item?;
+                let datom = Datom::from_entry(key.value(), extra.value());
                 let key = key.value();
-                let mut prefix = KeyPrefix::read(key);
-                match f(&mut prefix, &key[PREFIX_SIZE..]) {
+                let mut prefix = datom.prefix;
+                match f(&mut prefix, &datom.value) {
                     ScanResult::None => {}
+                    ScanResult::Abort => {
+                        drop(table);
+                        write.abort()?;
+                        return Err(Error::Invalid("the scan update was stopped".into()));
+                    }
                     ScanResult::Delete => {
                         table.remove(key)?;
                         changes = true;
                     }
                     ScanResult::Update(value) => {
                         table.remove(key)?;
-                        let new_key = Datom::new(prefix, value).to_key();
-                        table.insert(&new_key[..], ())?;
+                        let new = Datom::new(prefix, value);
+                        table.insert(&new.to_key()[..], new.extra())?;
                         changes = true;
                     }
                 }
@@ -603,6 +675,8 @@ pub enum ScanResult {
     Update(Vec<u8>),
     /// Delete the key.
     Delete,
+    /// Stop: nothing is changed and the scan returns an error.
+    Abort,
 }
 
 /// An attribute as the app declares it (`IAttribute`).
@@ -645,7 +719,7 @@ pub fn retract(e: u64, a: u16, tag: ValueTag, value: Vec<u8>) -> Datom {
 
 /// A read view of the store at one transaction.
 pub struct Snapshot {
-    pub(crate) table: ReadOnlyTable<GlobalKey, ()>,
+    pub(crate) table: ReadOnlyTable<GlobalKey, &'static [u8]>,
     /// The last transaction this view contains.
     pub tx_id: u64,
 }
@@ -662,11 +736,13 @@ impl Snapshot {
         let mut out = Vec::new();
         if reverse {
             for item in range.rev() {
-                out.push(Datom::from_key(item?.0.value()));
+                let (k, v) = item?;
+                out.push(Datom::from_entry(k.value(), v.value()));
             }
         } else {
             for item in range {
-                out.push(Datom::from_key(item?.0.value()));
+                let (k, v) = item?;
+                out.push(Datom::from_entry(k.value(), v.value()));
             }
         }
         Ok(out)
@@ -682,7 +758,8 @@ impl Snapshot {
         let from = KeyPrefix::new(0, 0, tx, false, ValueTag::Null, IndexType::TxLog);
         let mut out = Vec::new();
         for item in self.table.range(&from.to_bytes()[..]..)? {
-            let d = Datom::from_key(item?.0.value());
+            let (k, v) = item?;
+            let d = Datom::from_entry(k.value(), v.value());
             if d.prefix.index() != IndexType::TxLog || d.t() != tx {
                 break;
             }
@@ -697,12 +774,15 @@ impl Snapshot {
     }
 }
 
-fn entity_datoms<T: ReadableTable<GlobalKey, ()>>(table: &T, e: u64) -> Result<Vec<Datom>> {
+fn entity_datoms<T: ReadableTable<GlobalKey, &'static [u8]>>(
+    table: &T,
+    e: u64,
+) -> Result<Vec<Datom>> {
     entity_datoms_in(table, e, IndexType::EavtCurrent)
 }
 
 /// Every datom of an entity in an EAVT index (current or history).
-pub(crate) fn entity_datoms_in<T: ReadableTable<GlobalKey, ()>>(
+pub(crate) fn entity_datoms_in<T: ReadableTable<GlobalKey, &'static [u8]>>(
     table: &T,
     e: u64,
     index: IndexType,
@@ -710,18 +790,18 @@ pub(crate) fn entity_datoms_in<T: ReadableTable<GlobalKey, ()>>(
     let start = KeyPrefix::new(e, 0, TX_MIN, false, ValueTag::Null, index).to_bytes();
     let mut out = Vec::new();
     for item in table.range(&start[..]..)? {
-        let key = item?.0;
+        let (key, extra) = item?;
         let p = KeyPrefix::read(key.value());
         if p.index() != index || p.e() != e {
             break;
         }
-        out.push(Datom::from_key(key.value()));
+        out.push(Datom::from_entry(key.value(), extra.value()));
     }
     Ok(out)
 }
 
 /// Every datom of an attribute in an AEVT index (current or history).
-pub(crate) fn attribute_datoms_in<T: ReadableTable<GlobalKey, ()>>(
+pub(crate) fn attribute_datoms_in<T: ReadableTable<GlobalKey, &'static [u8]>>(
     table: &T,
     a: u16,
     index: IndexType,
@@ -729,17 +809,17 @@ pub(crate) fn attribute_datoms_in<T: ReadableTable<GlobalKey, ()>>(
     let start = KeyPrefix::new(0, a, TX_MIN, false, ValueTag::Null, index).to_bytes();
     let mut out = Vec::new();
     for item in table.range(&start[..]..)? {
-        let key = item?.0;
+        let (key, extra) = item?;
         let p = KeyPrefix::read(key.value());
         if p.index() != index || p.a() != a {
             break;
         }
-        out.push(Datom::from_key(key.value()));
+        out.push(Datom::from_entry(key.value(), extra.value()));
     }
     Ok(out)
 }
 
-fn max_id_in_partition<T: ReadableTable<GlobalKey, ()>>(
+fn max_id_in_partition<T: ReadableTable<GlobalKey, &'static [u8]>>(
     table: &T,
     partition: u8,
 ) -> Result<Option<u64>> {
@@ -776,7 +856,7 @@ fn max_id_in_partition<T: ReadableTable<GlobalKey, ()>>(
     Ok(best)
 }
 
-fn next_id<T: ReadableTable<GlobalKey, ()>>(
+fn next_id<T: ReadableTable<GlobalKey, &'static [u8]>>(
     next_ids: &mut [u64; 256],
     table: &T,
     partition: u8,
@@ -825,8 +905,8 @@ enum UniqueState {
 
 pub(crate) struct TxWriter<'a, 't> {
     /// The store as it was before this transaction; every lookup reads it, as `DatomStore` reads its snapshot.
-    before: &'a ReadOnlyTable<GlobalKey, ()>,
-    table: Table<'t, GlobalKey, ()>,
+    before: &'a ReadOnlyTable<GlobalKey, &'static [u8]>,
+    table: Table<'t, GlobalKey, &'static [u8]>,
     attrs: &'a AttributeCache,
     this_tx: u64,
     next_ids: &'a mut [u64; 256],
@@ -866,7 +946,7 @@ impl TxWriter<'_, '_> {
 
     fn put(&mut self, index: IndexType, d: &Datom) -> Result<()> {
         let key = d.with_index(index).to_key();
-        self.table.insert(&key[..], ())?;
+        self.table.insert(&key[..], d.extra())?;
         Ok(())
     }
 
@@ -1007,7 +1087,10 @@ impl TxWriter<'_, '_> {
         );
         let (lk, hk) = (low.to_key(), high.to_key());
         let prev = match self.before.range(&lk[..]..=&hk[..])?.next() {
-            Some(item) => Datom::from_key(item?.0.value()),
+            Some(item) => {
+                let (k, v) = item?;
+                Datom::from_entry(k.value(), v.value())
+            }
             None => return Ok(()),
         };
         self.delete(IndexType::EavtCurrent, &prev)?;

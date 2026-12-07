@@ -74,7 +74,7 @@ public static class DependencyInjectionHelper
             .OverrideSettingsForTests<DataModelSettings>(settings => settings with
             {
                 UseInMemoryDataModel = true,
-                MnemonicDBPath = new ConfigurablePath(baseKnownPath, $"{baseDirectory}/MnemonicDB.rocksdb"),
+                MnemonicDBPath = new ConfigurablePath(baseKnownPath, $"{baseDirectory}/Database"),
                 ArchiveLocations = [
                     new ConfigurablePath(baseKnownPath, $"{baseDirectory}/Archives"),
                 ],

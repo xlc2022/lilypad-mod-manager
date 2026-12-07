@@ -95,7 +95,7 @@ public class Program
             var fileSystem = services.GetRequiredService<IFileSystem>();
             var osInterop = services.GetRequiredService<IOSInterop>();
 
-            var modelExists = dataModelSettings.MnemonicDBPath.ToPath(fileSystem).DirectoryExists();
+            var modelExists = (dataModelSettings.MnemonicDBPath.ToPath(fileSystem) / DataModelSettings.DatabaseFileName).FileExists;
 
             _ = Task.Run(async () =>
             {

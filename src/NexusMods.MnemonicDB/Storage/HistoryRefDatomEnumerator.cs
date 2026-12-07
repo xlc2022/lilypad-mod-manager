@@ -2,7 +2,7 @@ using System;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.Internals;
 
-namespace NexusMods.MnemonicDB.Storage.RocksDbBackend;
+namespace NexusMods.MnemonicDB.Storage;
 
 public struct HistoryRefDatomEnumerator<THistory, TCurrent> : IRefDatomEnumerator 
     where THistory : IRefDatomEnumerator 

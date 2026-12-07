@@ -10,7 +10,7 @@ public class TestsFor_0007_AddSortOrderParentEntity(ITestOutputHelper helper) : 
     [Fact]
     public async Task Test()
     {
-        await using var tempConnection = await ConnectionFor("Migration-7.rocksdb.zip");
+        await using var tempConnection = await ConnectionFor("Migration-7.zip");
 
         var db = tempConnection.Connection.Db;
 

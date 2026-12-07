@@ -1,5 +1,5 @@
 ﻿{
-  Name: SDV.4_11_2024.rocksdb.zip,
+  Name: SDV.4_11_2024.zip,
   NewId: 8,
   LoadoutItemGroups: 200,
   Files: 12932,
