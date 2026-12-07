@@ -535,8 +535,8 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
     /// </summary>
     private async Task<StoreCheckOutcome> CheckGameFilesWithStore(GameInstallation installation)
     {
-        var verifier = _serviceProvider.GetService<IStoreGameFileVerifier>();
-        if (verifier is null || !verifier.Supports(installation)) return StoreCheckOutcome.NotChecked;
+        var verifier = _serviceProvider.GetServices<IStoreGameFileVerifier>().FirstOrDefault(v => v.Supports(installation));
+        if (verifier is null) return StoreCheckOutcome.NotChecked;
 
         var store = installation.LocatorResult.Store;
 

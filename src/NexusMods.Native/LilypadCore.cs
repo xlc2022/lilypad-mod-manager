@@ -173,6 +173,57 @@ public static unsafe class LilypadCore
         => InvokeSimple(requestJson, &NativeMethods.lp_steam_account_sign_out);
 
     /// <summary>
+    /// The GOG sign-in page. See <c>gog_account::LoginUrl</c>.
+    /// </summary>
+    public static byte[] GogLoginUrl(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_gog_login_url);
+
+    /// <summary>
+    /// Finishes a GOG sign-in (talks to GOG). See <c>gog_account::SignInRequest</c>.
+    /// </summary>
+    public static byte[] GogSignIn(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &GogSignInAdapter);
+
+    /// <summary>
+    /// Says who is signed in to GOG. See <c>gog_account::AccountStatus</c>.
+    /// </summary>
+    public static byte[] GogAccountStatus(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_gog_account_status);
+
+    /// <summary>
+    /// Forgets the saved GOG sign-in. See <c>gog_account::AccountRequest</c>.
+    /// </summary>
+    public static byte[] GogSignOut(ReadOnlySpan<byte> requestJson)
+        => InvokeSimple(requestJson, &NativeMethods.lp_gog_sign_out);
+
+    /// <summary>
+    /// A usable GOG access token (may talk to GOG). See <c>gog_account::AccessToken</c>.
+    /// </summary>
+    public static byte[] GogAccessToken(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &GogAccessTokenAdapter);
+
+    /// <summary>
+    /// Lists the files of a GOG build (talks to GOG). See <c>gog_files::ListRequest</c> and <c>gog_files::FileList</c>.
+    /// </summary>
+    public static byte[] GogFileList(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &GogFileListAdapter);
+
+    private static int GogSignInAdapter(
+        byte* request, nuint requestLen, LpCancel* cancel,
+        delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
+        => NativeMethods.lp_gog_sign_in(request, requestLen, cancel, output);
+
+    private static int GogAccessTokenAdapter(
+        byte* request, nuint requestLen, LpCancel* cancel,
+        delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
+        => NativeMethods.lp_gog_access_token(request, requestLen, cancel, output);
+
+    private static int GogFileListAdapter(
+        byte* request, nuint requestLen, LpCancel* cancel,
+        delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* context, LpBuffer* output)
+        => NativeMethods.lp_gog_file_list(request, requestLen, cancel, output);
+
+    /// <summary>
     /// Calls a native function that takes only a JSON request and returns JSON.
     /// </summary>
     private static byte[] InvokeSimple(ReadOnlySpan<byte> requestJson, delegate*<byte*, nuint, LpBuffer*, int> function)

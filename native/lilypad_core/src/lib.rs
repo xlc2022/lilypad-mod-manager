@@ -12,6 +12,9 @@
 pub mod collection_link;
 pub mod fingerprint;
 pub mod game_folder;
+pub mod gog_account;
+pub mod gog_files;
+pub mod http;
 pub mod import;
 pub mod index;
 pub mod nx;
@@ -475,6 +478,141 @@ pub unsafe extern "C" fn lp_steam_account_sign_out(
         std::ptr::null_mut(),
         out,
         |r: steam_account::AccountRequest, _, _| steam_account::sign_out(&r),
+    )
+}
+
+/// The GOG page to open in the browser to sign in. `request` is ignored (send `{}`); the result is a JSON
+/// `gog_account::LoginUrl`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_login_url(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |_: serde_json::Value, _, _| Ok(gog_account::login_url()),
+    )
+}
+
+/// Finishes a GOG sign-in with the code from GOG's page and saves it. `request` is a UTF-8 JSON
+/// `gog_account::SignInRequest`; the result is a JSON `gog_account::AccountStatus`. Talks to GOG; `cancel` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_sign_in(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: gog_account::SignInRequest, flag, _| gog_account::sign_in(&r, flag),
+    )
+}
+
+/// Says who is signed in to GOG. `request` is a UTF-8 JSON `gog_account::AccountRequest`; the result is a JSON
+/// `gog_account::AccountStatus`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_account_status(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: gog_account::AccountRequest, _, _| gog_account::status(&r),
+    )
+}
+
+/// Forgets the saved GOG sign-in. `request` is a UTF-8 JSON `gog_account::AccountRequest`; the result is a JSON
+/// `gog_account::AccountStatus` (signed out).
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_sign_out(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        std::ptr::null(),
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: gog_account::AccountRequest, _, _| gog_account::sign_out(&r),
+    )
+}
+
+/// A usable GOG access token, refreshed first when it ran out. `request` is a UTF-8 JSON
+/// `gog_account::AccountRequest`; the result is a JSON `gog_account::AccessToken`. May talk to GOG; `cancel` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_access_token(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: gog_account::AccountRequest, flag, _| gog_account::access_token_for(&r, flag),
+    )
+}
+
+/// Lists the files of one build of a GOG game. `request` is a UTF-8 JSON `gog_files::ListRequest`; the result is a
+/// JSON `gog_files::FileList`. Talks to GOG; `cancel` may be null.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_gog_file_list(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        None,
+        std::ptr::null_mut(),
+        out,
+        |r: gog_files::ListRequest, flag, _| gog_files::list(&r, flag),
     )
 }
 

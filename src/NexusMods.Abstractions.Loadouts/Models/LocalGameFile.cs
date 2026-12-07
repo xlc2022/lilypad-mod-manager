@@ -44,7 +44,18 @@ public partial class LocalGameFile : IModelDefinition
     public static readonly Sha1Attribute StoreSha1 = new(Namespace, nameof(StoreSha1)) { IsOptional = true };
 
     /// <summary>
+    /// The MD5 the game store lists for this file (GOG), when the store confirmed it rather than the user.
+    /// Lets a later check skip reading files whose content hasn't changed.
+    /// </summary>
+    public static readonly Md5Attribute StoreMd5 = new(Namespace, nameof(StoreMd5)) { IsOptional = true };
+
+    /// <summary>
     /// The owning game installation.
     /// </summary>
     public static readonly ReferenceAttribute<Sdk.Games.GameInstallMetadata> Game = new(Namespace, nameof(Game));
+
+    /// <summary>
+    /// Whether the game store confirmed this file (rather than the user).
+    /// </summary>
+    public static bool IsStoreConfirmed(ReadOnly file) => file.Contains(StoreSha1) || file.Contains(StoreMd5);
 }
