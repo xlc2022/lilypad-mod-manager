@@ -56,6 +56,8 @@ internal static class PortabilityVerbs
             var result = await importer.Import(input, targets[0], new LoadoutImportOptions { Name = name }, token);
             await renderer.TextLine("Imported `{0}` as loadout `{1}`", manifest.LoadoutName, result.Loadout.Name);
             await renderer.TextLine("Downloaded {0} mods, reused {1} from the library, restored {2} files from the setup file", result.Downloaded, result.ReusedFromLibrary, result.RestoredFromPackage);
+            if (result.RelinkedCollections > 0)
+                await renderer.TextLine("Kept the Nexus Mods link of {0} collection(s)", result.RelinkedCollections);
             foreach (var warning in result.Warnings)
                 await renderer.TextLine("Warning: {0}", warning);
             return 0;

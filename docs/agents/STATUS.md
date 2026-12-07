@@ -21,6 +21,7 @@ Last reviewed: 2026-12-06.
 | Check game files with Steam (QR sign-in) when adding a game and after Steam patches | #17 |
 | Rust core library (`native/`, steps 0 and 1 of the Rust plan) and the same-setup fingerprint: stored in exports, "check setup" button on loadout cards, CLI `loadout fingerprint / compare-export` | #18 |
 | Add a game from a folder (My Games button, CLI `game add-folder / check-folder / folders / forget-folder`); replaces upstream's unused "manually added game" hack | #25 |
+| Imported Nexus collections keep their Nexus Mods link (update checks work); setup import planning moved to Rust; setup format 3 | #33 |
 
 ## Open, in priority order
 
@@ -33,10 +34,8 @@ Last reviewed: 2026-12-06.
    (`Cyberpunk2077Game.SetupFingerprintExcludes`) is a first guess; files the owner sees reported as different
    for a harmless reason belong there. Possible follow-up: store the expected fingerprint at import so the check
    runs automatically after the first apply, without picking the setup file again.
-3. **Re-link imported Nexus collections.** Imported collections currently become editable local collections;
-   the manifest already records slug and revision so a later version can restore the link for update checks.
-4. **"Embed all mods" option in the export UI.** The CLI has `--embed-all`; the app does not offer it yet.
-5. **Real-machine check of export/import and the fingerprint check** on the owner's Windows and Linux Cyberpunk
+3. **"Embed all mods" option in the export UI.** The CLI has `--embed-all`; the app does not offer it yet.
+4. **Real-machine check of export/import and the fingerprint check** on the owner's Windows and Linux Cyberpunk
    installs (needs the owner; agents cannot do this).
 
 ## Housekeeping

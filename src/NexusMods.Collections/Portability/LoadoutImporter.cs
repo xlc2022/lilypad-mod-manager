@@ -7,7 +7,10 @@ using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Games.FileHashes;
 using NexusMods.Abstractions.Library;
 using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.NexusModsLibrary;
+using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Abstractions.NexusWebApi;
+using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Abstractions.Telemetry;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
@@ -15,6 +18,7 @@ using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
 using NexusMods.Native;
+using NexusMods.Native.Collections;
 using NexusMods.Native.Packaging;
 using NexusMods.Networking.NexusWebApi;
 using NexusMods.Paths;
@@ -51,7 +55,13 @@ public record LoadoutImportResult(
     int Downloaded,
     int ReusedFromLibrary,
     int RestoredFromPackage,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>
+    /// Nexus Mods collections that kept their link to Nexus Mods (update checks work for them).
+    /// </summary>
+    public int RelinkedCollections { get; init; }
+}
 
 /// <summary>
 /// A mod that has to be downloaded by hand because automatic downloads need Nexus Mods Premium.
@@ -121,8 +131,26 @@ public class LoadoutImporter
     /// </summary>
     public static async Task<LoadoutPackageManifest> ReadManifest(AbsolutePath packagePath, CancellationToken cancellationToken = default)
     {
+        var (_, manifest) = await ReadPackage(packagePath, cancellationToken);
+        return manifest;
+    }
+
+    /// <summary>
+    /// Reads the manifest of a package; the Rust library checks its format version.
+    /// </summary>
+    private static async Task<(string Json, LoadoutPackageManifest Manifest)> ReadPackage(AbsolutePath packagePath, CancellationToken cancellationToken)
+    {
         var contents = await Task.Run(() => LoadoutPackage.ReadContents(packagePath, cancellationToken), cancellationToken);
-        return LoadoutPackage.ParseManifest(contents.Manifest);
+        try
+        {
+            NativeSetupImport.CheckVersion(contents.Manifest, LoadoutPackage.CurrentFormatVersion);
+        }
+        catch (NativeCallException e)
+        {
+            throw new InvalidDataException(e.Message, e);
+        }
+
+        return (contents.Manifest, LoadoutPackage.ParseManifest(contents.Manifest));
     }
 
     /// <summary>
@@ -149,7 +177,7 @@ public class LoadoutImporter
         options ??= new LoadoutImportOptions();
         var warnings = new List<string>();
 
-        var manifest = await ReadManifest(packagePath, cancellationToken);
+        var (manifestJson, manifest) = await ReadPackage(packagePath, cancellationToken);
 
         if (installation.Game.NexusModsGameId.Value != manifest.GameId)
             throw new InvalidOperationException($"This setup is for {manifest.GameName}, not {installation.Game.DisplayName}.");
@@ -166,13 +194,26 @@ public class LoadoutImporter
         // 2. Put the stored file contents into the file store.
         var restored = await RestoreBlobs(packagePath, manifest, cancellationToken);
 
-        // 3. Make sure every file of the loadout is now available.
-        await CheckAllFilesAvailable(manifest, cancellationToken);
+        // 3. Point Nexus Mods collections at the same revisions on this machine, so they keep their link to Nexus Mods.
+        //    A collection that can't be linked is imported as an editable local collection.
+        var (collectionIds, relinked) = await RelinkCollections(manifest, warnings, cancellationToken);
 
-        // 4. Write the records.
-        var loadout = await WriteRecords(manifest, metadata, installation, resolvedLibraryItems, embeddedToCreate, options, warnings);
+        // 4. Plan the records with the Rust library: which values to write, with record ids translated for this machine.
+        var external = new Dictionary<ulong, EntityId>(resolvedLibraryItems)
+        {
+            [manifest.InstallationEntity] = metadata.Id,
+        };
+        foreach (var (from, to) in collectionIds) external.TryAdd(from, to);
+        var plan = await PlanRecords(manifestJson, manifest, external, embeddedToCreate, cancellationToken);
+        warnings.AddRange(plan.Warnings);
 
-        // 5. Report a different game version. This never blocks the import.
+        // 5. Make sure every file of the loadout is now available.
+        await CheckAllFilesAvailable(plan, cancellationToken);
+
+        // 6. Write the records.
+        var loadout = await WriteRecords(manifest, plan, metadata, installation, options, warnings);
+
+        // 7. Report a different game version. This never blocks the import.
         if (manifest.GameVersion is not null && loadout.Contains(Loadout.GameVersion) && !string.Equals(manifest.GameVersion, loadout.GameVersion.Value, StringComparison.OrdinalIgnoreCase))
         {
             warnings.Add($"The setup was exported from game version {manifest.GameVersion}, but this machine has {loadout.GameVersion.Value}. Saves may not load the same way.");
@@ -187,7 +228,137 @@ public class LoadoutImporter
 
         foreach (var warning in warnings) _logger.LogWarning("Import of `{Path}`: {Warning}", packagePath, warning);
 
-        return new LoadoutImportResult(loadout, downloaded, reused, restored, warnings);
+        return new LoadoutImportResult(loadout, downloaded, reused, restored, warnings) { RelinkedCollections = relinked };
+    }
+
+    /// <summary>
+    /// Finds this machine's records for the Nexus Mods collections in the package, downloading a collection revision
+    /// from Nexus Mods when it isn't known here yet. The matching is done by the Rust library.
+    /// </summary>
+    /// <returns>Record ids of the exporting machine and the matching ids here, and how many collections were linked.</returns>
+    private async Task<(IReadOnlyDictionary<ulong, EntityId> Ids, int Linked)> RelinkCollections(
+        LoadoutPackageManifest manifest,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        var exported = manifest.Collections
+            .Where(c => c is { Slug: not null, Revision: not null, Link: not null })
+            .Select(c => new ExportedCollectionLink(
+                c.Link!.Group,
+                c.Name,
+                c.Slug!,
+                c.Revision!.Value,
+                c.Link.Collection,
+                c.Link.RevisionEntity,
+                c.Link.LibraryFile,
+                c.Link.Downloads.Select(d => new CollectionLinkDownload(d.Entity, d.Index)).ToArray()))
+            .ToArray();
+
+        if (exported.Length == 0) return (new Dictionary<ulong, EntityId>(), 0);
+
+        var local = new List<LocalCollectionRevision>();
+        var unavailable = new Dictionary<ulong, string>();
+        foreach (var revisionKey in exported.Select(c => (c.Slug, c.Revision)).Distinct())
+        {
+            var slug = CollectionSlug.From(revisionKey.Slug);
+            var revisionNumber = RevisionNumber.From(revisionKey.Revision);
+
+            var revision = FindRevision(_connection.Db, slug, revisionNumber);
+            if (!revision.HasValue)
+            {
+                var problem = await TryDownloadRevision(slug, revisionNumber, cancellationToken);
+                if (problem is not null)
+                {
+                    foreach (var collection in exported.Where(c => c.Slug == revisionKey.Slug && c.Revision == revisionKey.Revision))
+                        unavailable[collection.Group] = problem;
+                    continue;
+                }
+
+                revision = FindRevision(_connection.Db, slug, revisionNumber);
+                if (!revision.HasValue) continue;
+            }
+
+            local.Add(ToLocalRevision(_connection.Db, revision.Value));
+        }
+
+        CollectionLinkPlan plan;
+        try
+        {
+            plan = await Task.Run(() => NativeCollectionLink.Plan(exported, local), cancellationToken);
+        }
+        catch (NativeCallException e)
+        {
+            _logger.LogWarning(e, "Couldn't match the setup's collections with this machine");
+            warnings.Add("Couldn't restore the Nexus Mods link of the setup's collections; they were imported as editable local collections.");
+            return (new Dictionary<ulong, EntityId>(), 0);
+        }
+
+        foreach (var notLinked in plan.NotLinked)
+        {
+            var why = unavailable.TryGetValue(notLinked.Group, out var problem) ? problem : notLinked.Reason switch
+            {
+                CollectionNotLinkedReason.RevisionUnavailable => "its revision isn't available on this machine",
+                CollectionNotLinkedReason.ArchiveMissing => "its collection file isn't in the library",
+                CollectionNotLinkedReason.DownloadsDiffer => $"the revision on Nexus Mods now lists different mods ({notLinked.Missing} missing)",
+                _ => "it conflicts with another collection in the setup",
+            };
+            warnings.Add($"The collection `{notLinked.Name}` was imported as an editable local collection without its Nexus Mods link: {why}. Update checks won't work for it.");
+        }
+
+        var ids = plan.Ids.ToDictionary(kv => kv.Key, kv => EntityId.From(kv.Value));
+        return (ids, plan.Linked.Count);
+    }
+
+    /// <summary>
+    /// Downloads a collection revision's file and information from Nexus Mods.
+    /// </summary>
+    /// <returns><c>null</c> when it worked, otherwise why it didn't, as part of a sentence.</returns>
+    private async Task<string?> TryDownloadRevision(CollectionSlug slug, RevisionNumber revisionNumber, CancellationToken cancellationToken)
+    {
+        var loginManager = _serviceProvider.GetService<ILoginManager>();
+        if (loginManager is null || !loginManager.IsLoggedIn)
+            return "sign in to Nexus Mods before importing to keep the link";
+
+        try
+        {
+            await _serviceProvider.GetRequiredService<CollectionDownloader>().GetOrAddRevision(slug, revisionNumber, cancellationToken);
+            return null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.LogWarning(e, "Couldn't download revision {Revision} of collection `{Slug}`", revisionNumber, slug);
+            return $"revision {revisionNumber} couldn't be downloaded from Nexus Mods ({e.Message.TrimEnd('.')})";
+        }
+    }
+
+    private static CollectionRevisionMetadata.ReadOnly? FindRevision(IDb db, CollectionSlug slug, RevisionNumber revisionNumber)
+    {
+        foreach (var revision in CollectionRevisionMetadata.FindByRevisionNumber(db, revisionNumber))
+        {
+            if (revision.Collection.Slug == slug) return revision;
+        }
+
+        return null;
+    }
+
+    private static LocalCollectionRevision ToLocalRevision(IDb db, CollectionRevisionMetadata.ReadOnly revision)
+    {
+        var slug = revision.Collection.Slug;
+        ulong? libraryFile = null;
+        foreach (var file in NexusModsCollectionLibraryFile.FindByCollectionSlug(db, slug))
+        {
+            if (file.CollectionRevisionNumber != revision.RevisionNumber) continue;
+            libraryFile = file.Id.Value;
+            break;
+        }
+
+        return new LocalCollectionRevision(
+            slug.Value,
+            revision.RevisionNumber.Value,
+            revision.CollectionId.Value.Value,
+            revision.Id.Value,
+            libraryFile,
+            revision.Downloads.Select(d => new CollectionLinkDownload(d.Id.Value, d.ArrayIndex)).ToArray());
     }
 
     private async Task<(Dictionary<ulong, EntityId> Resolved, List<PackageLibraryItem> EmbeddedToCreate, int Downloaded, int Reused)> ResolveLibraryItems(
@@ -317,23 +488,54 @@ public class LoadoutImporter
         return missing.Count;
     }
 
-    private async Task CheckAllFilesAvailable(LoadoutPackageManifest manifest, CancellationToken cancellationToken)
+    private static readonly ImportSpecialAttributes SpecialAttributes = new(
+        SortOrderParent: SortOrderParentEntity,
+        SortOrderType: SortOrderTypeId,
+        SortOrderItemParent: SortOrderItemParent,
+        FileHash: LoadoutFile.Hash.Id.Id,
+        CollectionReadOnly: CollectionReadOnly,
+        NexusCollectionNamespace: NexusCollectionNamespace,
+        SetOnImport: LoadoutAttributesSetOnImport.ToArray());
+
+    private Task<ImportPlan> PlanRecords(
+        string manifestJson,
+        LoadoutPackageManifest manifest,
+        Dictionary<ulong, EntityId> external,
+        List<PackageLibraryItem> embeddedToCreate,
+        CancellationToken cancellationToken)
     {
-        var hashAttribute = manifest.Attributes.FindIndex(a => a.Name == LoadoutFile.Hash.Id.Id);
-        if (hashAttribute < 0) return;
+        // This machine's attributes for the names the setup uses.
+        var cache = _connection.Db.AttributeCache;
+        var attributes = new List<ImportAttribute>();
+        foreach (var attribute in manifest.Attributes)
+        {
+            if (!cache.TryGetAttributeId(Symbol.Intern(attribute.Name), out var attributeId)) continue;
+            attributes.Add(new ImportAttribute(attribute.Name, attributeId.Value, (byte)cache.GetValueTag(attributeId)));
+        }
 
-        var hashes = manifest.Entities
-            .SelectMany(e => e.Datoms)
-            .Where(d => d.A == hashAttribute && d.V.Length == sizeof(ulong))
-            .Select(d => Hash.From(BitConverter.ToUInt64(d.V)))
-            .Distinct()
-            .ToArray();
+        var externalIds = external.Select(kv => new ImportExternalId(kv.Key, kv.Value.Value)).ToArray();
+        var embedded = embeddedToCreate.Select(item => item.Id).ToArray();
 
+        return Task.Run(() =>
+        {
+            try
+            {
+                return NativeSetupImport.Plan(manifestJson, LoadoutPackage.CurrentFormatVersion, attributes, embedded, externalIds, SpecialAttributes, cancellationToken);
+            }
+            catch (NativeCallException e)
+            {
+                throw new InvalidDataException(LoadoutPackage.Sentence(e.Message), e);
+            }
+        }, cancellationToken);
+    }
+
+    private async Task CheckAllFilesAvailable(ImportPlan plan, CancellationToken cancellationToken)
+    {
         var missing = 0;
-        foreach (var hash in hashes)
+        foreach (var hash in plan.FileHashes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await _fileStore.HaveFile(hash)) missing++;
+            if (!await _fileStore.HaveFile(Hash.From(hash))) missing++;
         }
 
         if (missing > 0)
@@ -342,33 +544,13 @@ public class LoadoutImporter
 
     private async Task<Loadout.ReadOnly> WriteRecords(
         LoadoutPackageManifest manifest,
+        ImportPlan plan,
         GameInstallMetadata.ReadOnly metadata,
         GameInstallation installation,
-        Dictionary<ulong, EntityId> resolvedLibraryItems,
-        List<PackageLibraryItem> embeddedToCreate,
         LoadoutImportOptions options,
         List<string> warnings)
     {
         var db = _connection.Db;
-        var attributeIds = MapAttributes(manifest, db.AttributeCache, warnings);
-
-        // Load orders are written in a second step: their owner is stored as a plain number, which the
-        // database can't point at a record that is created in the same step.
-        var sortOrderParentIndex = manifest.Attributes.FindIndex(a => a.Name == SortOrderParentEntity);
-        var sortOrderItemParentIndex = manifest.Attributes.FindIndex(a => a.Name == SortOrderItemParent);
-        var sortOrders = manifest.Entities.Where(e => e.Datoms.Any(d => d.A == sortOrderParentIndex)).ToList();
-        var sortOrderIds = sortOrders.Select(e => e.Id).ToHashSet();
-        var sortOrderItems = manifest.Entities.Where(e => e.Datoms.Any(d => d.A == sortOrderItemParentIndex)).ToList();
-        var sortOrderItemIds = sortOrderItems.Select(e => e.Id).ToHashSet();
-
-        var entities = manifest.Entities.Where(e => !sortOrderIds.Contains(e.Id) && !sortOrderItemIds.Contains(e.Id)).ToList();
-        foreach (var item in embeddedToCreate) entities.AddRange(item.Entities ?? []);
-
-        // Records outside the package that the package points to.
-        var external = new Dictionary<ulong, EntityId>(resolvedLibraryItems)
-        {
-            [manifest.InstallationEntity] = metadata.Id,
-        };
 
         // Step 1: the loadout, its mods and files, conflict rules, and restored library items.
         Dictionary<ulong, EntityId> realIds;
@@ -376,13 +558,10 @@ public class LoadoutImporter
         using (var tx = _connection.BeginTransaction())
         {
             var newIds = new Dictionary<ulong, EntityId>();
-            foreach (var entity in entities) newIds[entity.Id] = tx.TempId();
+            foreach (var record in plan.Records) newIds[record.Id] = tx.TempId();
 
-            foreach (var entity in entities)
-            {
-                WriteEntity(tx, manifest, attributeIds, entity, newIds[entity.Id], Resolve,
-                    skip: name => entity.Id == manifest.LoadoutEntity && LoadoutAttributesSetOnImport.Contains(name));
-            }
+            foreach (var record in plan.Records)
+                WriteRecord(tx, record, newIds[record.Id], id => newIds[id]);
 
             // Values that belong to this machine.
             var loadoutNewId = newIds[manifest.LoadoutEntity];
@@ -403,42 +582,29 @@ public class LoadoutImporter
             var result = await tx.Commit();
             realIds = newIds.ToDictionary(kv => kv.Key, kv => result[kv.Value]);
             loadoutId = realIds[manifest.LoadoutEntity];
-
-            EntityId? Resolve(ulong id) => newIds.TryGetValue(id, out var mapped) ? mapped : external.TryGetValue(id, out mapped) ? mapped : null;
         }
 
         // Step 2: load orders, through the game's load order manager, which also keeps them up to date
         // in the background. It may already have made an empty load order for the new loadout or a
         // collection in it; GetOrCreateSortOrderFor returns that one.
-        if (sortOrders.Count > 0)
-            await WriteLoadOrders(manifest, installation, attributeIds, sortOrders, sortOrderItems, realIds, external, LoadoutId.From(loadoutId), warnings);
+        if (plan.LoadOrders.Count > 0)
+            await WriteLoadOrders(plan, installation, realIds, LoadoutId.From(loadoutId), warnings);
 
         return Loadout.Load(_connection.Db, loadoutId);
     }
 
     private async Task WriteLoadOrders(
-        LoadoutPackageManifest manifest,
+        ImportPlan plan,
         GameInstallation installation,
-        AttributeId?[] attributeIds,
-        List<PackageEntity> sortOrders,
-        List<PackageEntity> sortOrderItems,
         Dictionary<ulong, EntityId> realIds,
-        Dictionary<ulong, EntityId> external,
         LoadoutId loadoutId,
         List<string> warnings)
     {
         var varieties = installation.GetGame().SortOrderManager.GetSortOrderVarieties();
-        var parentIndex = manifest.Attributes.FindIndex(a => a.Name == SortOrderParentEntity);
-        var typeIndex = manifest.Attributes.FindIndex(a => a.Name == SortOrderTypeId);
-        var itemParentIndex = manifest.Attributes.FindIndex(a => a.Name == SortOrderItemParent);
 
-        foreach (var sortOrder in sortOrders)
+        foreach (var loadOrder in plan.LoadOrders)
         {
-            var typeDatom = sortOrder.Datoms.FirstOrDefault(d => d.A == typeIndex);
-            var parentDatom = sortOrder.Datoms.First(d => d.A == parentIndex);
-            if (typeDatom is null || typeDatom.V.Length != 16 || parentDatom.V.Length != 16) continue;
-
-            var typeId = new Guid(typeDatom.V);
+            var typeId = new Guid(loadOrder.TypeId);
             var variety = varieties.FirstOrDefault(v => v.SortOrderVarietyId.Value == typeId);
             if (variety is null)
             {
@@ -446,11 +612,8 @@ public class LoadoutImporter
                 continue;
             }
 
-            // The owner is stored as the record id in the low 64 bits and the kind (0 = loadout, 1 = collection) above it.
-            var ownerId = BitConverter.ToUInt64(parentDatom.V, 0);
-            var ownerKind = BitConverter.ToUInt64(parentDatom.V, 8);
-            if (!realIds.TryGetValue(ownerId, out var owner)) continue;
-            OneOf<LoadoutId, CollectionGroupId> parent = ownerKind == 0
+            if (!realIds.TryGetValue(loadOrder.Owner, out var owner)) continue;
+            OneOf<LoadoutId, CollectionGroupId> parent = loadOrder.OwnerKind == 0
                 ? LoadoutId.From(owner)
                 : CollectionGroupId.From(owner);
 
@@ -464,7 +627,6 @@ public class LoadoutImporter
             }
 
             var sortOrderId = found.HasValue ? found.Value : await variety.GetOrCreateSortOrderFor(loadoutId, parent);
-            var items = sortOrderItems.Where(e => e.Datoms.Any(d => d.A == itemParentIndex && BitConverter.ToUInt64(d.V) == sortOrder.Id)).ToList();
 
             // The load order manager may be updating the same load order right now. Write only if nobody
             // changed it since we looked, and try again otherwise.
@@ -477,9 +639,9 @@ public class LoadoutImporter
                 foreach (var existing in db.Datoms(Abstractions.Games.SortOrderItem.ParentSortOrder, sortOrderId))
                     tx.Delete(existing.E, recursive: false);
 
-                var newIds = items.ToDictionary(e => e.Id, _ => tx.TempId());
-                foreach (var item in items)
-                    WriteEntity(tx, manifest, attributeIds, item, newIds[item.Id], Resolve, skip: static _ => false);
+                var newIds = loadOrder.Items.ToDictionary(e => e.Id, _ => tx.TempId());
+                foreach (var item in loadOrder.Items)
+                    WriteRecord(tx, item, newIds[item.Id], Resolve);
 
                 tx.Add(sortOrderId.Value, lastChange, (_, txDb, id, expected) =>
                 {
@@ -497,13 +659,11 @@ public class LoadoutImporter
                     _logger.LogDebug("Load order {SortOrderId} changed during import, retrying", sortOrderId);
                 }
 
-                EntityId? Resolve(ulong id)
+                EntityId Resolve(ulong id)
                 {
-                    if (id == sortOrder.Id) return sortOrderId.Value;
+                    if (id == loadOrder.Id) return sortOrderId.Value;
                     if (newIds.TryGetValue(id, out var mapped)) return mapped;
-                    if (realIds.TryGetValue(id, out mapped)) return mapped;
-                    if (external.TryGetValue(id, out mapped)) return mapped;
-                    return null;
+                    return realIds[id];
                 }
             }
 
@@ -520,6 +680,28 @@ public class LoadoutImporter
     }
 
     /// <summary>
+    /// Writes one planned record as <paramref name="newId"/>, filling in the ids of records written by the import.
+    /// </summary>
+    private static void WriteRecord(ITransaction tx, ImportRecord record, EntityId newId, Func<ulong, EntityId> resolve)
+    {
+        foreach (var datom in record.Datoms)
+        {
+            var value = datom.V;
+            if (datom.Refs is { Count: > 0 } refs)
+            {
+                value = (byte[])value.Clone();
+                foreach (var slot in refs)
+                    BitConverter.TryWriteBytes(value.AsSpan(slot.Offset, sizeof(ulong)), resolve(slot.Id).Value);
+            }
+
+            tx.Add(newId, AttributeId.From(datom.A), (ValueTag)datom.Tag, value, isRetract: false);
+        }
+
+        // A Nexus Mods collection that lost its link becomes a local collection you can edit.
+        if (record.MakeEditable) tx.Add(newId, CollectionGroup.IsReadOnly, false);
+    }
+
+    /// <summary>
     /// The last transaction that changed a load order or any of its items.
     /// </summary>
     private static TxId LastChange(IDb db, SortOrderId sortOrderId)
@@ -532,116 +714,5 @@ public class LoadoutImporter
         }
 
         return last;
-    }
-
-    private static AttributeId?[] MapAttributes(LoadoutPackageManifest manifest, AttributeCache cache, List<string> warnings)
-    {
-        var attributeIds = new AttributeId?[manifest.Attributes.Count];
-        for (var i = 0; i < manifest.Attributes.Count; i++)
-        {
-            var attribute = manifest.Attributes[i];
-            if (!cache.TryGetAttributeId(Symbol.Intern(attribute.Name), out var attributeId))
-            {
-                warnings.Add($"Skipped `{attribute.Name}`: this version of the app doesn't know it.");
-                continue;
-            }
-
-            if ((byte)cache.GetValueTag(attributeId) != attribute.Tag)
-            {
-                warnings.Add($"Skipped `{attribute.Name}`: its type changed between app versions.");
-                continue;
-            }
-
-            attributeIds[i] = attributeId;
-        }
-
-        return attributeIds;
-    }
-
-    /// <summary>
-    /// Writes one exported record as <paramref name="newId"/>, pointing every id it holds at the
-    /// matching record on this machine.
-    /// </summary>
-    private static void WriteEntity(
-        ITransaction tx,
-        LoadoutPackageManifest manifest,
-        AttributeId?[] attributeIds,
-        PackageEntity entity,
-        EntityId newId,
-        Func<ulong, EntityId?> resolve,
-        Func<string, bool> skip)
-    {
-        // Kinds of record (attribute namespaces) that point at something that doesn't exist here are
-        // dropped from this record, e.g. the link from a collection to its Nexus Mods page.
-        var droppedNamespaces = new HashSet<string>();
-        foreach (var datom in entity.Datoms)
-        {
-            if (attributeIds[datom.A] is null) continue;
-            var attribute = manifest.Attributes[datom.A];
-            var unresolved = false;
-            RemapValue(attribute, datom.V, buffer: null, id =>
-            {
-                if (resolve(id.Value) is null) unresolved = true;
-                return id;
-            });
-            if (unresolved) droppedNamespaces.Add(NamespaceOf(attribute.Name));
-        }
-
-        var wasNexusCollection = droppedNamespaces.Contains(NexusCollectionNamespace);
-        var buffer = new byte[256];
-
-        foreach (var datom in entity.Datoms)
-        {
-            if (attributeIds[datom.A] is not { } attributeId) continue;
-            var attribute = manifest.Attributes[datom.A];
-            if (droppedNamespaces.Contains(NamespaceOf(attribute.Name))) continue;
-            if (skip(attribute.Name)) continue;
-            if (wasNexusCollection && attribute.Name == CollectionReadOnly) continue;
-
-            if (buffer.Length < datom.V.Length) buffer = new byte[datom.V.Length];
-            datom.V.CopyTo(buffer, 0);
-            RemapValue(attribute, datom.V, buffer, id => resolve(id.Value) ?? id);
-
-            tx.Add(newId, attributeId, (ValueTag)attribute.Tag, buffer.AsSpan(0, datom.V.Length), isRetract: false);
-        }
-
-        // A Nexus Mods collection becomes a local collection you can edit, since its link to Nexus Mods doesn't travel.
-        if (wasNexusCollection) tx.Add(newId, CollectionGroup.IsReadOnly, false);
-    }
-
-    private static byte[] RawValue(IDb db, EntityId id, IAttribute attribute)
-    {
-        var attributeId = db.AttributeCache.GetAttributeId(attribute.Id);
-        foreach (var datom in db.Get(id))
-        {
-            if (datom.A == attributeId) return datom.ValueSpan.ToArray();
-        }
-
-        return [];
-    }
-
-    /// <summary>
-    /// Calls <paramref name="remap"/> for every record id stored in a value, and writes the
-    /// returned ids into <paramref name="buffer"/> when it isn't null.
-    /// </summary>
-    private static void RemapValue(PackageAttribute attribute, byte[] value, byte[]? buffer, Func<EntityId, EntityId> remap)
-    {
-        // The parent of a load order is stored as a number (record id + kind), not as a reference.
-        if (attribute.Name == SortOrderParentEntity && value.Length == 16)
-        {
-            var low = BitConverter.ToUInt64(value, 0);
-            var mapped = remap(EntityId.From(low));
-            if (buffer is not null) BitConverter.TryWriteBytes(buffer.AsSpan(0, 8), mapped.Value);
-            return;
-        }
-
-        var target = buffer is not null ? buffer.AsSpan(0, value.Length) : value.ToArray().AsSpan();
-        ((ValueTag)attribute.Tag).Remap(target, remap);
-    }
-
-    private static string NamespaceOf(string attributeName)
-    {
-        var slash = attributeName.LastIndexOf('/');
-        return slash < 0 ? attributeName : attributeName[..slash];
     }
 }

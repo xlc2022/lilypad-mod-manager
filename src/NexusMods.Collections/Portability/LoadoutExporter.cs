@@ -183,10 +183,21 @@ public class LoadoutExporter
             var nexusCollection = NexusCollectionLoadoutGroup.Load(db, id);
             if (nexusCollection.IsValid())
             {
+                var link = new PackageCollectionLink(
+                    Group: id.Value,
+                    Collection: nexusCollection.CollectionId.Value.Value,
+                    RevisionEntity: nexusCollection.RevisionId.Value.Value,
+                    LibraryFile: nexusCollection.LibraryFileId.Value.Value,
+                    Downloads: nexusCollection.Revision.Downloads
+                        .Select(d => new PackageCollectionDownload(d.Id.Value, d.ArrayIndex))
+                        .OrderBy(d => d.Index)
+                        .ToList());
+
                 collections.Add(new PackageCollection(
                     collectionGroup.AsLoadoutItemGroup().AsLoadoutItem().Name,
                     nexusCollection.Collection.Slug.Value,
-                    nexusCollection.Revision.RevisionNumber.Value));
+                    nexusCollection.Revision.RevisionNumber.Value,
+                    link));
             }
             else
             {
