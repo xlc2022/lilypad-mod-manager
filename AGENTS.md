@@ -73,12 +73,6 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   whatever is already in `native/target/release`. Rules for Rust code and the C ABI are in
   [`docs/agents/rust-migration.md`](docs/agents/rust-migration.md). Rust crates must have GPL-3.0-compatible
   licences (`native/deny.toml`, checked in CI).
-- **No C# fallbacks for Rust code** (owner's rule). When logic moves to Rust, delete the C# implementation in the
-  same PR: no environment-variable switch back to .NET, no `catch` that quietly runs the old code, no "this file
-  system isn't the real disk, so use .NET" gate. A failure of the Rust library must surface as an exception or an
-  error in the log. While coding, run parity tests against the old C# code as much as you like; the final PR
-  deletes the old code, and the tests that stay check the Rust results against expected values (or against what
-  the test itself reads from disk).
 - Game folder rescans (`GameLocationsService`) read the disk through the Rust library.
 - Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
   GameFinder is still used only for the default Steam folder list and the Windows registry lookup. Steam's text
