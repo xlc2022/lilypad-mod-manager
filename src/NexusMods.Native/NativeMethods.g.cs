@@ -434,6 +434,18 @@ namespace NexusMods.Native
         internal static extern LpCursor* lp_cursor_new(LpSnapshot* snapshot);
 
         /// <summary>
+        ///  Opens a cursor on the history ([`LP_VIEW_HISTORY`]) or as-of ([`LP_VIEW_AS_OF`], as of `tx`) view of a
+        ///  snapshot. It moves like a plain cursor, except that it moves forwards after a seek and backwards after a
+        ///  seek to the previous datom; seek keys may be keys of either variant of an index. Free it with
+        ///  [`lp_cursor_free`].
+        ///
+        ///  # Safety
+        ///  `snapshot` must be a live snapshot.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_new_view", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern LpCursor* lp_cursor_new_view(LpSnapshot* snapshot, byte mode, ulong tx);
+
+        /// <summary>
         ///  Moves to the first datom at or after `key`. Returns 1 and fills `view` when on a datom, 0 past the end, -1 on
         ///  a read error ([`lp_cursor_error`] says why).
         ///
@@ -597,7 +609,7 @@ namespace NexusMods.Native
     }
 
     /// <summary>
-    ///  A read position in a snapshot.
+    ///  A read position in a snapshot: in its current datoms, or in its history or as-of view.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct LpCursor

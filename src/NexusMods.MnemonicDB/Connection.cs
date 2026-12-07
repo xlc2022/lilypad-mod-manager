@@ -19,7 +19,6 @@ using NexusMods.MnemonicDB.EventTypes;
 using NexusMods.MnemonicDB.InternalTxFunctions;
 using NexusMods.MnemonicDB.QueryFunctions;
 using NexusMods.MnemonicDB.Storage;
-using NexusMods.MnemonicDB.Storage;
 using R3;
 using Observable = System.Reactive.Linq.Observable;
 
@@ -433,14 +432,13 @@ public sealed class Connection : IConnection
         if (db.BasisTxId == txId) 
             return db;
         
-        var snapshot = new AsOfSnapshot((Snapshot)_store.GetSnapshot(), txId, AttributeCache);
-        return snapshot.MakeDb(txId, AttributeCache, this);
+        return ViewSnapshot.AsOf((Snapshot)_store.GetSnapshot(), txId, AttributeCache).MakeDb(txId, AttributeCache, this);
     }
 
     /// <inheritdoc />
     public IDb History()
     {
-        return new HistorySnapshot((Snapshot)_store.GetSnapshot(), AttributeCache).MakeDb(TxId, AttributeCache, this);
+        return ViewSnapshot.History((Snapshot)_store.GetSnapshot(), AttributeCache).MakeDb(TxId, AttributeCache, this);
     }
 
     /// <inheritdoc />

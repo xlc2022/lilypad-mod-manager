@@ -9,3 +9,4 @@ pub mod history;
 pub mod key;
 pub mod segment;
 pub mod store;
+pub mod view;

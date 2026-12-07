@@ -552,7 +552,7 @@ fn as_of_and_history_views() {
     let r4 = store
         .transact(&[assert(e, a, ValueTag::UInt64, u64v(1))])
         .unwrap();
-    let s = store.snapshot().unwrap();
+    let s = std::sync::Arc::new(store.snapshot().unwrap());
 
     let at = |tx: u64| values(&s.entity_as_of(e, tx).unwrap());
     assert_eq!(at(r1.tx_id - 1), vec![]);

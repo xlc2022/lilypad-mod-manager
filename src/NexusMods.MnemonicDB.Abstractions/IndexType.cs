@@ -109,5 +109,10 @@ public static class IndexTypeExtensions
         return (int)type % 2 == 0 ? type + 1 : type;
     }
 
+    /// <summary>
+    /// Whether this is the history variant of a Current/History pair.
+    /// </summary>
+    public static bool IsHistory(this IndexType type) => type > IndexType.TxLog && (int)type % 2 != 0;
+
 
 }

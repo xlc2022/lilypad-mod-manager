@@ -467,6 +467,22 @@ public sealed unsafe class NativeSnapshot : IDisposable
         }
     }
 
+    /// <summary>
+    /// Opens a cursor on the history view of this snapshot (every datom, current and past, with the retractions),
+    /// or on its view as of transaction <paramref name="asOfTx"/>. It moves forwards after
+    /// <see cref="NativeCursor.Seek"/> and backwards after <see cref="NativeCursor.SeekPrev"/>. Dispose it when done.
+    /// </summary>
+    public NativeCursor OpenViewCursor(bool history, ulong asOfTx)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_snapshot is null, this);
+            // LP_VIEW_HISTORY = 0, LP_VIEW_AS_OF = 1 (lilypad_core/src/db.rs)
+            var mode = history ? (byte)0 : (byte)1;
+            return new NativeCursor(NativeMethods.lp_cursor_new_view(_snapshot, mode, asOfTx));
+        }
+    }
+
     private void Free()
     {
         lock (_lock)

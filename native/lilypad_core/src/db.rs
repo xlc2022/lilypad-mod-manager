@@ -19,6 +19,7 @@ use lilypad_db::segment::decode_segment;
 use lilypad_db::store::{
     AttributeDefinition, Error, ScanResult, Snapshot, Store, StoreOptions, TxResult,
 };
+use lilypad_db::view::{ViewCursor, ViewMode};
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -37,10 +38,66 @@ pub struct LpSnapshot {
     snapshot: Arc<Snapshot>,
 }
 
-/// A read position in a snapshot.
+/// A read position in a snapshot: in its current datoms, or in its history or as-of view.
 pub struct LpCursor {
-    cursor: Cursor,
+    cursor: AnyCursor,
     error: Option<String>,
+}
+
+enum AnyCursor {
+    Current(Cursor),
+    View(ViewCursor),
+}
+
+impl AnyCursor {
+    fn seek(&mut self, key: &[u8]) -> lilypad_db::store::Result<bool> {
+        match self {
+            AnyCursor::Current(c) => c.seek(key),
+            AnyCursor::View(c) => c.seek(key),
+        }
+    }
+
+    fn seek_prev(&mut self, key: &[u8]) -> lilypad_db::store::Result<bool> {
+        match self {
+            AnyCursor::Current(c) => c.seek_prev(key),
+            AnyCursor::View(c) => c.seek_prev(key),
+        }
+    }
+
+    fn move_next(&mut self) -> lilypad_db::store::Result<bool> {
+        match self {
+            AnyCursor::Current(c) => c.move_next(),
+            AnyCursor::View(c) => c.move_next(),
+        }
+    }
+
+    fn move_prev(&mut self) -> lilypad_db::store::Result<bool> {
+        match self {
+            AnyCursor::Current(c) => c.move_prev(),
+            AnyCursor::View(c) => c.move_prev(),
+        }
+    }
+
+    fn valid(&self) -> bool {
+        match self {
+            AnyCursor::Current(c) => c.valid(),
+            AnyCursor::View(c) => c.valid(),
+        }
+    }
+
+    fn key(&self) -> &[u8] {
+        match self {
+            AnyCursor::Current(c) => c.key(),
+            AnyCursor::View(c) => c.key(),
+        }
+    }
+
+    fn extra(&self) -> &[u8] {
+        match self {
+            AnyCursor::Current(c) => c.extra(),
+            AnyCursor::View(c) => c.extra(),
+        }
+    }
 }
 
 /// The datom under a cursor: its stored key (prefix and value, or only the hash of a hashed blob) and the stored
@@ -235,7 +292,36 @@ pub unsafe extern "C" fn lp_snapshot_free(snapshot: *mut LpSnapshot) {
 #[no_mangle]
 pub unsafe extern "C" fn lp_cursor_new(snapshot: *const LpSnapshot) -> *mut LpCursor {
     Box::into_raw(Box::new(LpCursor {
-        cursor: Cursor::new((*snapshot).snapshot.clone()),
+        cursor: AnyCursor::Current(Cursor::new((*snapshot).snapshot.clone())),
+        error: None,
+    }))
+}
+
+/// The history view: every datom, current and past, with the retractions (`mode` of [`lp_cursor_new_view`]).
+pub const LP_VIEW_HISTORY: u8 = 0;
+/// The as-of view: the database right after transaction `tx` (`mode` of [`lp_cursor_new_view`]).
+pub const LP_VIEW_AS_OF: u8 = 1;
+
+/// Opens a cursor on the history ([`LP_VIEW_HISTORY`]) or as-of ([`LP_VIEW_AS_OF`], as of `tx`) view of a
+/// snapshot. It moves like a plain cursor, except that it moves forwards after a seek and backwards after a
+/// seek to the previous datom; seek keys may be keys of either variant of an index. Free it with
+/// [`lp_cursor_free`].
+///
+/// # Safety
+/// `snapshot` must be a live snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn lp_cursor_new_view(
+    snapshot: *const LpSnapshot,
+    mode: u8,
+    tx: u64,
+) -> *mut LpCursor {
+    let mode = if mode == LP_VIEW_AS_OF {
+        ViewMode::AsOf(tx)
+    } else {
+        ViewMode::History
+    };
+    Box::into_raw(Box::new(LpCursor {
+        cursor: AnyCursor::View(ViewCursor::new((*snapshot).snapshot.clone(), mode)),
         error: None,
     }))
 }
@@ -243,7 +329,7 @@ pub unsafe extern "C" fn lp_cursor_new(snapshot: *const LpSnapshot) -> *mut LpCu
 unsafe fn cursor_move(
     cursor: *mut LpCursor,
     view: *mut LpDatomView,
-    f: impl FnOnce(&mut Cursor) -> lilypad_db::store::Result<bool>,
+    f: impl FnOnce(&mut AnyCursor) -> lilypad_db::store::Result<bool>,
 ) -> i32 {
     let c = &mut *cursor;
     let result = catch_unwind(AssertUnwindSafe(|| f(&mut c.cursor)));
