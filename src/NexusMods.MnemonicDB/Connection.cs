@@ -9,7 +9,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using DynamicData;
-using Jamarino.IntervalTree;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.HyperDuck;
@@ -19,7 +18,7 @@ using NexusMods.MnemonicDB.EventTypes;
 using NexusMods.MnemonicDB.InternalTxFunctions;
 using NexusMods.MnemonicDB.QueryFunctions;
 using NexusMods.MnemonicDB.Storage;
-using NexusMods.MnemonicDB.Storage;
+using NexusMods.Native.Database;
 using R3;
 using Observable = System.Reactive.Linq.Observable;
 
@@ -40,13 +39,16 @@ public sealed class Connection : IConnection
     private readonly IAnalyzer[] _analyzers;
     
     /// <summary>
-    /// A tree of observers that are interested in datoms of a given range
+    /// The ranges observers watch, matched against each transaction's changes by the Rust database. Used only on
+    /// the event thread.
     /// </summary>
-    private readonly LightIntervalTree<Datom, IObserver<DatomChangeSet>> _datomObservers = new();
-    
+    private readonly NativeObservers _nativeObservers = new();
+    private readonly Dictionary<ulong, IObserver<DatomChangeSet>> _observersById = new();
+    private readonly Dictionary<IObserver<DatomChangeSet>, List<ulong>> _idsByObserver = new(ReferenceEqualityComparer.Instance);
+    private ulong _nextObserverId;
+
     // Temporary storage for observers that are being processed
-    private readonly Dictionary<IObserver<DatomChangeSet>, DatomChangeSet> _changeSets = new();
-    private readonly List<Change<Datom, DatomKey>> _localChanges = [];
+    private readonly Dictionary<IObserver<DatomChangeSet>, DatomChangeSet> _changeSets = new(ReferenceEqualityComparer.Instance);
 
     private readonly CancellationTokenSource _cts = new();
     private readonly BlockingCollection<IEvent> _pendingEvents = new(new ConcurrentQueue<IEvent>());
@@ -56,12 +58,6 @@ public sealed class Connection : IConnection
     private IDisposable? _reviser;
     
     private Thread _eventThread = null!;
-
-    private static readonly IndexType[] IndexTypes =
-    [
-        IndexType.EAVTCurrent, IndexType.AEVTCurrent, IndexType.VAETCurrent, IndexType.AVETCurrent,
-        IndexType.TxLog
-    ];
 
     /// <summary>
     ///     Main connection class, co-ordinates writes and immutable reads
@@ -92,8 +88,7 @@ public sealed class Connection : IConnection
                             attrs.Add(attr1);
                     }
 
-                    foreach (var tableFunction in _queryEngine?.RegisteredTableFunctions.OfType<IRevisableFromAttributes>() ?? [])
-                        tableFunction.ReviseFromAttrs(attrs);
+                    _queryEngine?.Revise(attrs);
                 });
         }
     }
@@ -238,7 +233,7 @@ public sealed class Connection : IConnection
                 Debug.Assert(observeDatomsEvent is not null);
 
                 var (from, to, observer) = observeDatomsEvent.Prime(Db);
-                _datomObservers.Add(from, to, observer);
+                AddObserver(from, to, observer);
             }
         }
         else
@@ -256,27 +251,37 @@ public sealed class Connection : IConnection
 
             foreach (var (from, to, observer) in _pendingObservers)
             {
-                _datomObservers.Add(from, to, observer);
+                AddObserver(from, to, observer);
             }
 
             _pendingObservers.Clear();
         }
     }
 
+    private void AddObserver(Datom from, Datom to, IObserver<DatomChangeSet> observer)
+    {
+        var id = _nextObserverId++;
+        _nativeObservers.Add(id, from.ToArray(), to.ToArray());
+        _observersById[id] = observer;
+        ref var ids = ref CollectionsMarshal.GetValueRefOrAddDefault(_idsByObserver, observer, out _);
+        ids ??= [];
+        ids.Add(id);
+    }
+
     private void UnsubscribeAll(List<IEvent> events, Range range)
     {
-        _datomObservers.RemoveWhere(static (observer, state) =>
+        for (var i = range.Start.Value; i < range.End.Value; i++)
         {
-            for (var i = state.range.Start.Value; i < state.range.End.Value; i++)
+            var unSubscribeEvent = events[i] as UnSubscribeEvent;
+            Debug.Assert(unSubscribeEvent is not null);
+
+            if (!_idsByObserver.Remove(unSubscribeEvent.Observer, out var ids)) continue;
+            foreach (var id in ids)
             {
-                var unSubscribeEvent = state.events[i] as UnSubscribeEvent;
-                Debug.Assert(unSubscribeEvent is not null);
-
-                if (ReferenceEquals(unSubscribeEvent.Observer, observer)) return true;
+                _nativeObservers.Remove(id);
+                _observersById.Remove(id);
             }
-
-            return false;
-        }, (events, range));
+        }
     }
 
     /// <summary>
@@ -327,69 +332,44 @@ public sealed class Connection : IConnection
 
     private void ProcessObservers(IDb db)
     {
+        if (_observersById.Count == 0) return;
+
+        // The Rust database pairs the transaction's datoms into changes and finds the observers they reach.
+        var snapshot = (Snapshot)db.Snapshot;
+        var result = _store.Database.Changes(_nativeObservers, snapshot.Native, db.BasisTxId.Value);
+        if (result.Observers.Length == 0) return;
+
         var recentlyAdded = db.RecentlyAdded;
         var cache = db.AttributeCache;
-        _changeSets.Clear();
-        
-        // For each recently added datom, we need to find listeners to it
-        for (var i = 0; i < recentlyAdded.Count; i++)
+        var changes = new Change<Datom, DatomKey>[result.Changes.Length];
+        for (var i = 0; i < changes.Length; i++)
         {
-            // We're going to add changes to this list, and then send them all at the end
-            _localChanges.Clear();
-                
-            var datom = recentlyAdded[i];
-                
-            var isMany = cache.IsCardinalityMany(datom.A);
-            var attr = datom.A;
-            if (!isMany && i + 1 < recentlyAdded.Count)
+            var change = result.Changes[i];
+            var datom = recentlyAdded[change.Datom];
+            changes[i] = change.Kind switch
             {
-                var nextDatom = recentlyAdded[i + 1];
-                if (nextDatom.E == datom.E && nextDatom.A == datom.A && nextDatom.IsRetract != datom.IsRetract)
-                {
-                    var newDatom = datom.IsRetract ? nextDatom : datom;
-                    var oldDatom = datom.IsRetract ? datom : nextDatom;
-
-                    // Skip the paired datom and issue an update.
-                    _localChanges.Add(new Change<Datom, DatomKey>(ChangeReason.Update, CreateKey(datom, attr), newDatom, oldDatom));
-                    i++;
-                    goto PROCESS_CHANGES;
-                }
-            }
-
-            if (datom.IsRetract)
-            {
-                var key = CreateKey(datom, attr, isMany);
-                _localChanges.Add(new Change<Datom, DatomKey>(ChangeReason.Remove, key, datom));
-            }
-            else
-            {
-                _localChanges.Add(new Change<Datom, DatomKey>(ChangeReason.Add, CreateKey(datom, attr, isMany), datom));
-            }
-
-            // Yes, I know this is a goto, but we need a way to run some code at the end of each loop after we early exit
-            // from the if-tree above.
-            PROCESS_CHANGES:
-                
-            // Now that we've found all the changes, we need to find all the observers that are interested in this datom
-                
-            // We could likely be cleaner about how we do this, but this will work for now
-            foreach (var index in IndexTypes)
-            {
-                var reindex = datom.WithIndex(index);
-                foreach (var overlap in _datomObservers.Query(reindex))
-                {
-                    ref var changeSet = ref CollectionsMarshal.GetValueRefOrAddDefault(_changeSets, overlap, out _);
-                    changeSet ??= new DatomChangeSet(db);
-                    changeSet.AddRange(_localChanges);
-                }
-            }
+                NativeChangeKind.Update => new Change<Datom, DatomKey>(ChangeReason.Update, CreateKey(datom, datom.A), datom, recentlyAdded[change.Previous]),
+                NativeChangeKind.Remove => new Change<Datom, DatomKey>(ChangeReason.Remove, CreateKey(datom, datom.A, cache.IsCardinalityMany(datom.A)), datom),
+                _ => new Change<Datom, DatomKey>(ChangeReason.Add, CreateKey(datom, datom.A, cache.IsCardinalityMany(datom.A)), datom),
+            };
         }
-        
+
+        _changeSets.Clear();
+        foreach (var (id, hits) in result.Observers)
+        {
+            if (!_observersById.TryGetValue(id, out var observer)) continue;
+            ref var changeSet = ref CollectionsMarshal.GetValueRefOrAddDefault(_changeSets, observer, out _);
+            changeSet ??= new DatomChangeSet(db);
+            foreach (var hit in hits)
+                changeSet.Add(changes[hit]);
+        }
+
         // Release all the sends
         foreach (var (subject, changeSet) in _changeSets)
         {
             subject.OnNext(changeSet);
         }
+        _changeSets.Clear();
     }
     
     /// <inheritdoc />
@@ -433,14 +413,13 @@ public sealed class Connection : IConnection
         if (db.BasisTxId == txId) 
             return db;
         
-        var snapshot = new AsOfSnapshot((Snapshot)_store.GetSnapshot(), txId, AttributeCache);
-        return snapshot.MakeDb(txId, AttributeCache, this);
+        return ViewSnapshot.AsOf((Snapshot)_store.GetSnapshot(), txId, AttributeCache).MakeDb(txId, AttributeCache, this);
     }
 
     /// <inheritdoc />
     public IDb History()
     {
-        return new HistorySnapshot((Snapshot)_store.GetSnapshot(), AttributeCache).MakeDb(TxId, AttributeCache, this);
+        return ViewSnapshot.History((Snapshot)_store.GetSnapshot(), AttributeCache).MakeDb(TxId, AttributeCache, this);
     }
 
     /// <inheritdoc />
@@ -487,6 +466,27 @@ public sealed class Connection : IConnection
     public Task UpdateSchema(params IAttribute[] attribute)
     {
         return Transact(new SimpleMigration(attribute));
+    }
+
+    /// <inheritdoc />
+    public SchemaMigrationPlan PlanMigrations(ushort[] known)
+    {
+        var plan = _store.MigrationPlan(known);
+        return new SchemaMigrationPlan(plan.Current, plan.Pending, plan.Newer);
+    }
+
+    /// <inheritdoc />
+    public async Task<ICommitResult> SetUpSchema(ushort[] known)
+    {
+        var tx = new Transaction(this);
+        tx.Set(new SchemaSetup(known));
+        return await tx.Commit();
+    }
+
+    /// <inheritdoc />
+    public Task<ICommitResult> CommitMigration(IMainTransaction tx, ushort migrationId)
+    {
+        return ((Transaction)tx).CommitMigration(migrationId);
     }
 
     public IObservable<DatomChangeSet> ObserveDatoms<TDescriptor>(TDescriptor descriptor) 
@@ -596,6 +596,10 @@ public sealed class Connection : IConnection
 
         _dbStreamDisposable?.Dispose();
         _pendingEvents.CompleteAdding();
+        // The event thread reads the observers: free them only once it has stopped.
+        // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
+        if (_eventThread is not null && _eventThread != Thread.CurrentThread && _eventThread.Join(TimeSpan.FromSeconds(10)))
+            _nativeObservers.Dispose();
         _pendingEvents.Dispose();
 
         _isDisposed = true;

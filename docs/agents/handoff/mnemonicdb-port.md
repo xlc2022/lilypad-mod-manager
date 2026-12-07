@@ -1,9 +1,9 @@
 # Port MnemonicDB to Rust
 
 - **Branch:** `claude/project-thread-m15sk3`
-- **PR:** #43 (plan + phase 1), #44 (phase 2), merged; phase 3 in a new PR
+- **PR:** #43 (plan + phase 1), #44 (phase 2), #45 (phase 3), merged; #48 (phases 4 to 7)
 - **Status item:** none yet; this is a new migration track (see `docs/agents/mnemonicdb-port.md`)
-- **Last updated:** 2026-12-07 (phase 3, the cutover)
+- **Last updated:** 2026-12-07 (phases 4 to 7)
 
 ## Goal
 
@@ -39,15 +39,20 @@ migrations) runs in Rust. C# keeps only thin generated models and wrappers for i
   DataModel.Synchronizer (42), Collections (9), Library (2), GarbageCollection.DataModel (5), CLI (25),
   Games.RedEngine (33), Larian (17), UI (573), Native (49), Backend (62). Not verified: the app on a real
   machine; Stardew `SMAPIGameVersionDiagnosticEmitterTests` fail in the sandbox (SMAPI mapping download).
-- Not started: phases 4 to 7.
+- Phases 4 to 7 (#48, see the plan's Progress): views, change feed, `mdb_*` table functions and the schema
+  version in Rust; dead vendored code deleted. Verified: `cargo test` in `native/` (new `views_and_changes.rs`,
+  `schema.rs` tests and `query.rs` unit tests); new `DatabaseViewTests` (as-of/history, observers, `mdb_` queries);
+  DataModel, DataModel.Synchronizer, DataModel.SchemaVersions (every migration on the converted databases),
+  Games.RedEngine, Collections, UI pass. Not verified: the app on a real machine (owner checks after merge, not a
+  merge gate).
 - Moving code to Rust? Old C# code deleted: yes for storage and transaction processing (RocksDB backend,
   `DatomStore` internals, `NextIdCache`, unique tracking).
 
 ## Next steps
 
-1. Owner: run the app on Windows and Linux (install a collection, sync, undo, export/import a setup).
-2. Phase 4: the change feed. Then move the as-of/history merges and slice bound checks to Rust (`history.rs`
-   exists) and delete the C# enumerators.
+1. Owner: run the app on Windows and Linux (install a collection, sync, undo, export/import a setup, and watch
+   that screens update live).
+2. Possible follow-ups, none planned: slice bound checks (`GlobalComparer`) in Rust; HyperDuck's result mapping.
 
 ## Files and areas touched
 
@@ -62,3 +67,7 @@ and every `.csproj` that referenced the MnemonicDB packages.
   last migration id, so an empty list would break new databases, and the legacy tests exercise the engine.
 - `Schema.verified.md` changed once: `UniqueId` is now indexed (the 0.28.2 bootstrap bug fixed in Rust).
 - Never convert a RocksDB database with 0.28.2's `ExportAsync`: it drops datoms (see the plan).
+- csbindgen doesn't export Rust constants: the view modes of `lp_cursor_new_view` (0 history, 1 as-of) are
+  written out in `NativeSnapshot.OpenViewCursor`.
+- DuckDB keeps the Rust query engine alive until the DuckDB database closes; `QueryEngine.DisposeAsync` frees the
+  engine only after that.

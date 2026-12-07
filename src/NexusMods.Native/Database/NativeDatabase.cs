@@ -104,6 +104,8 @@ public sealed unsafe class NativeDatabase : IDisposable
         return new NativeDatabase(db, clockHandle);
     }
 
+    internal LpDb* Pointer => Handle;
+
     private LpDb* Handle
     {
         get
@@ -135,6 +137,18 @@ public sealed unsafe class NativeDatabase : IDisposable
     internal void Forget(NativeSnapshot snapshot) => _snapshots.Remove(snapshot);
 
     /// <summary>
+    /// The changes transaction <paramref name="txId"/> made, read from <paramref name="snapshot"/>, and which of
+    /// <paramref name="observers"/> they reach.
+    /// </summary>
+    public NativeChanges Changes(NativeObservers observers, NativeSnapshot snapshot, ulong txId)
+    {
+        LpBuffer output;
+        var code = NativeMethods.lp_observers_changes(observers.Handle, Handle, snapshot.Pointer, txId, &output);
+        GC.KeepAlive(snapshot);
+        return NativeChanges.Read(Check(code, output));
+    }
+
+    /// <summary>
     /// Commits <paramref name="count"/> datoms in the <c>IndexSegment</c> layout.
     /// </summary>
     /// <exception cref="NativeUniqueConstraintException">A unique value would be held twice.</exception>
@@ -145,6 +159,56 @@ public sealed unsafe class NativeDatabase : IDisposable
         fixed (byte* data = segment)
         {
             code = NativeMethods.lp_db_transact(Handle, data, (nuint)segment.Length, checked((uint)count), &output);
+        }
+
+        return ReadTxResult(Check(code, output));
+    }
+
+    /// <summary>
+    /// The schema version and which of the <paramref name="known"/> migration numbers are due, in order.
+    /// </summary>
+    public NativeMigrationPlan MigrationPlan(ReadOnlySpan<ushort> known)
+    {
+        LpBuffer output;
+        int code;
+        fixed (ushort* p = known)
+        {
+            code = NativeMethods.lp_db_migration_plan(Handle, p, (nuint)known.Length, &output);
+        }
+
+        var bytes = Check(code, output);
+        var count = BitConverter.ToInt32(bytes, 3);
+        var pending = new ushort[count];
+        for (var i = 0; i < count; i++)
+            pending[i] = BitConverter.ToUInt16(bytes, 7 + i * 2);
+        return new NativeMigrationPlan(BitConverter.ToUInt16(bytes, 0), pending, bytes[2] != 0);
+    }
+
+    /// <summary>
+    /// Sets up a new database at the newest of the <paramref name="known"/> migrations, logging each as not run.
+    /// </summary>
+    public NativeTxResult InitialSchema(ReadOnlySpan<ushort> known)
+    {
+        LpBuffer output;
+        int code;
+        fixed (ushort* p = known)
+        {
+            code = NativeMethods.lp_db_initial_schema(Handle, p, (nuint)known.Length, &output);
+        }
+
+        return ReadTxResult(Check(code, output));
+    }
+
+    /// <summary>
+    /// Commits the changes of a migration with its log item and the new schema version, in one transaction.
+    /// </summary>
+    public NativeTxResult TransactMigration(ReadOnlySpan<byte> segment, int count, ushort migration)
+    {
+        LpBuffer output;
+        int code;
+        fixed (byte* data = segment)
+        {
+            code = NativeMethods.lp_db_transact_migration(Handle, data, (nuint)segment.Length, checked((uint)count), migration, &output);
         }
 
         return ReadTxResult(Check(code, output));
@@ -455,6 +519,18 @@ public sealed unsafe class NativeSnapshot : IDisposable
         }
     }
 
+    internal LpSnapshot* Pointer
+    {
+        get
+        {
+            lock (_lock)
+            {
+                ObjectDisposedException.ThrowIf(_snapshot is null, this);
+                return _snapshot;
+            }
+        }
+    }
+
     /// <summary>
     /// Opens a cursor on this snapshot. Dispose it when done.
     /// </summary>
@@ -464,6 +540,22 @@ public sealed unsafe class NativeSnapshot : IDisposable
         {
             ObjectDisposedException.ThrowIf(_snapshot is null, this);
             return new NativeCursor(NativeMethods.lp_cursor_new(_snapshot));
+        }
+    }
+
+    /// <summary>
+    /// Opens a cursor on the history view of this snapshot (every datom, current and past, with the retractions),
+    /// or on its view as of transaction <paramref name="asOfTx"/>. It moves forwards after
+    /// <see cref="NativeCursor.Seek"/> and backwards after <see cref="NativeCursor.SeekPrev"/>. Dispose it when done.
+    /// </summary>
+    public NativeCursor OpenViewCursor(bool history, ulong asOfTx)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_snapshot is null, this);
+            // LP_VIEW_HISTORY = 0, LP_VIEW_AS_OF = 1 (lilypad_core/src/db.rs)
+            var mode = history ? (byte)0 : (byte)1;
+            return new NativeCursor(NativeMethods.lp_cursor_new_view(_snapshot, mode, asOfTx));
         }
     }
 
@@ -574,3 +666,8 @@ public readonly unsafe struct NativeCursor : IDisposable
         if (_cursor is not null) NativeMethods.lp_cursor_free(_cursor);
     }
 }
+
+/// <summary>
+/// The schema version of a database, the migrations it still needs, and whether a newer app made it.
+/// </summary>
+public sealed record NativeMigrationPlan(ushort Current, ushort[] Pending, bool Newer);

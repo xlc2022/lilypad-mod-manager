@@ -21,6 +21,11 @@ internal sealed class Snapshot : ADatomsIndex<NativeIterator>, IRefDatomEnumerat
     /// </summary>
     public ulong TxId => _native.TxId;
 
+    /// <summary>
+    /// The Rust snapshot.
+    /// </summary>
+    public NativeSnapshot Native => _native;
+
     public IDb MakeDb(TxId txId, AttributeCache attributeCache, IConnection? connection = null)
     {
         return new Db<Snapshot, NativeIterator>(this, txId, attributeCache, connection);

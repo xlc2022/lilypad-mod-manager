@@ -13,12 +13,13 @@
 //! cursors keep their read view alive on their own; free them before closing the database so that it can compact.
 
 use crate::{guarded_raw as guarded, slice, LpBuffer, LP_ERROR};
-use lilypad_db::cursor::Cursor;
+use lilypad_db::changes::{changes, Observers};
 use lilypad_db::key::{Datom, ValueTag};
 use lilypad_db::segment::decode_segment;
 use lilypad_db::store::{
     AttributeDefinition, Error, ScanResult, Snapshot, Store, StoreOptions, TxResult,
 };
+use lilypad_db::view::{ReadCursor, ViewMode};
 use std::ffi::c_void;
 use std::io::{Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -32,14 +33,21 @@ pub struct LpDb {
     store: Store,
 }
 
+impl LpDb {
+    /// The database.
+    pub fn store(&self) -> &Store {
+        &self.store
+    }
+}
+
 /// A read view of the database as of one transaction.
 pub struct LpSnapshot {
     snapshot: Arc<Snapshot>,
 }
 
-/// A read position in a snapshot.
+/// A read position in a snapshot: in its current datoms, or in its history or as-of view.
 pub struct LpCursor {
-    cursor: Cursor,
+    cursor: ReadCursor,
     error: Option<String>,
 }
 
@@ -82,6 +90,15 @@ fn db_error(e: Error) -> Failure {
             (LP_DB_UNIQUE, out)
         }
         other => failure(other),
+    }
+}
+
+/// A copy of `count` 16-bit numbers (none for a null pointer).
+unsafe fn numbers(p: *const u16, count: usize) -> Vec<u16> {
+    if p.is_null() || count == 0 {
+        Vec::new()
+    } else {
+        std::slice::from_raw_parts(p, count).to_vec()
     }
 }
 
@@ -235,7 +252,36 @@ pub unsafe extern "C" fn lp_snapshot_free(snapshot: *mut LpSnapshot) {
 #[no_mangle]
 pub unsafe extern "C" fn lp_cursor_new(snapshot: *const LpSnapshot) -> *mut LpCursor {
     Box::into_raw(Box::new(LpCursor {
-        cursor: Cursor::new((*snapshot).snapshot.clone()),
+        cursor: ReadCursor::open((*snapshot).snapshot.clone(), None),
+        error: None,
+    }))
+}
+
+/// The history view: every datom, current and past, with the retractions (`mode` of [`lp_cursor_new_view`]).
+pub const LP_VIEW_HISTORY: u8 = 0;
+/// The as-of view: the database right after transaction `tx` (`mode` of [`lp_cursor_new_view`]).
+pub const LP_VIEW_AS_OF: u8 = 1;
+
+/// Opens a cursor on the history ([`LP_VIEW_HISTORY`]) or as-of ([`LP_VIEW_AS_OF`], as of `tx`) view of a
+/// snapshot. It moves like a plain cursor, except that it moves forwards after a seek and backwards after a
+/// seek to the previous datom; seek keys may be keys of either variant of an index. Free it with
+/// [`lp_cursor_free`].
+///
+/// # Safety
+/// `snapshot` must be a live snapshot.
+#[no_mangle]
+pub unsafe extern "C" fn lp_cursor_new_view(
+    snapshot: *const LpSnapshot,
+    mode: u8,
+    tx: u64,
+) -> *mut LpCursor {
+    let mode = if mode == LP_VIEW_AS_OF {
+        ViewMode::AsOf(tx)
+    } else {
+        ViewMode::History
+    };
+    Box::into_raw(Box::new(LpCursor {
+        cursor: ReadCursor::open((*snapshot).snapshot.clone(), Some(mode)),
         error: None,
     }))
 }
@@ -243,7 +289,7 @@ pub unsafe extern "C" fn lp_cursor_new(snapshot: *const LpSnapshot) -> *mut LpCu
 unsafe fn cursor_move(
     cursor: *mut LpCursor,
     view: *mut LpDatomView,
-    f: impl FnOnce(&mut Cursor) -> lilypad_db::store::Result<bool>,
+    f: impl FnOnce(&mut ReadCursor) -> lilypad_db::store::Result<bool>,
 ) -> i32 {
     let c = &mut *cursor;
     let result = catch_unwind(AssertUnwindSafe(|| f(&mut c.cursor)));
@@ -388,6 +434,81 @@ pub unsafe extern "C" fn lp_db_transact(
     guarded(out, move || {
         let datoms = decode_segment(count as usize, segment).map_err(db_error)?;
         let result = db.store.transact(&datoms).map_err(db_error)?;
+        Ok(tx_result(&result))
+    })
+}
+
+/// The schema version and which of the `count` `known` migration numbers are due. The output is
+/// `[u16 current][u8 newer][u32 n][u16 pending...]`; `newer` is 1 when the database was made by an app that knows
+/// later migrations than every one in `known`.
+///
+/// # Safety
+/// `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_migration_plan(
+    db: *const LpDb,
+    known: *const u16,
+    count: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let known = numbers(known, count);
+    guarded(out, move || {
+        let plan = db.store.migration_plan(&known).map_err(db_error)?;
+        let mut bytes = Vec::with_capacity(7 + plan.pending.len() * 2);
+        bytes.extend_from_slice(&plan.current.to_le_bytes());
+        bytes.push(plan.newer as u8);
+        bytes.extend_from_slice(&(plan.pending.len() as u32).to_le_bytes());
+        for m in &plan.pending {
+            bytes.extend_from_slice(&m.to_le_bytes());
+        }
+        Ok(bytes)
+    })
+}
+
+/// Sets up a new database at the newest of the `known` migrations, logging each as not run. Refused for a database
+/// that has a schema version. The output is the transaction result.
+///
+/// # Safety
+/// `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_initial_schema(
+    db: *const LpDb,
+    known: *const u16,
+    count: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let known = numbers(known, count);
+    guarded(out, move || {
+        let result = db.store.initial_schema(&known).map_err(db_error)?;
+        Ok(tx_result(&result))
+    })
+}
+
+/// Commits the changes of migration `migration` (`count` datoms in the `IndexSegment` layout, possibly none) with
+/// its log item and the new schema version, in one transaction. Refused unless `migration` is newer than the
+/// database's version. The output is the transaction result.
+///
+/// # Safety
+/// `db` must be an open database; `segment` must point to `segment_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_db_transact_migration(
+    db: *const LpDb,
+    segment: *const u8,
+    segment_len: usize,
+    count: u32,
+    migration: u16,
+    out: *mut LpBuffer,
+) -> i32 {
+    let db = &*db;
+    let segment = slice(segment, segment_len);
+    guarded(out, move || {
+        let datoms = decode_segment(count as usize, segment).map_err(db_error)?;
+        let result = db
+            .store
+            .transact_migration(&datoms, migration)
+            .map_err(db_error)?;
         Ok(tx_result(&result))
     })
 }
@@ -605,5 +726,97 @@ pub unsafe extern "C" fn lp_db_import(
     guarded(out, move || {
         let count = db.store.import(&mut reader).map_err(db_error)?;
         Ok(count.to_le_bytes().to_vec())
+    })
+}
+
+/// The observers of one connection's change feed (`lilypad_db::changes`).
+pub struct LpObservers {
+    observers: Observers,
+}
+
+/// Makes an empty set of observers. Free it with [`lp_observers_free`].
+#[no_mangle]
+pub extern "C" fn lp_observers_new() -> *mut LpObservers {
+    Box::into_raw(Box::new(LpObservers {
+        observers: Observers::new(),
+    }))
+}
+
+/// Watches the keys between `from` and `to` (both included, in either order) under `id`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time; `from` and `to` must point to their lengths in bytes.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_add(
+    observers: *mut LpObservers,
+    id: u64,
+    from: *const u8,
+    from_len: usize,
+    to: *const u8,
+    to_len: usize,
+) {
+    let (from, to) = (slice(from, from_len), slice(to, to_len));
+    (*observers).observers.add(id, from, to);
+}
+
+/// Stops watching for `id`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_remove(observers: *mut LpObservers, id: u64) {
+    (*observers).observers.remove(id);
+}
+
+/// Frees a set of observers.
+///
+/// # Safety
+/// `observers` must come from [`lp_observers_new`] and must not be freed twice.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_free(observers: *mut LpObservers) {
+    if !observers.is_null() {
+        drop(Box::from_raw(observers));
+    }
+}
+
+/// The changes transaction `tx` made (read from `snapshot`'s transaction log) and the observers they reach.
+/// Output, little-endian: `[u32 changes]` then per change `[u8 kind (0 add, 1 remove, 2 update)][u32 datom][u32
+/// previous datom, or u32::MAX]`, positions in the transaction's datoms in log order; then `[u32 observers]` and
+/// per observer `[u64 id][u32 count][count × u32 change position]`.
+///
+/// # Safety
+/// `observers` must be live and used by one thread at a time; `db` must be open; `snapshot` must be live; `out`
+/// must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_observers_changes(
+    observers: *const LpObservers,
+    db: *const LpDb,
+    snapshot: *const LpSnapshot,
+    tx: u64,
+    out: *mut LpBuffer,
+) -> i32 {
+    let observers = &(*observers).observers;
+    let db = &*db;
+    let snapshot = &(*snapshot).snapshot;
+    guarded(out, move || {
+        let datoms = snapshot.transaction(tx).map_err(failure)?;
+        let changes = changes(&datoms, &db.store.attributes());
+        let matches = observers.matches(&datoms, &changes);
+        let mut bytes = Vec::with_capacity(8 + changes.len() * 9);
+        bytes.extend_from_slice(&(changes.len() as u32).to_le_bytes());
+        for c in &changes {
+            bytes.push(c.kind as u8);
+            bytes.extend_from_slice(&(c.datom as u32).to_le_bytes());
+            bytes.extend_from_slice(&c.previous.map_or(u32::MAX, |p| p as u32).to_le_bytes());
+        }
+        bytes.extend_from_slice(&(matches.len() as u32).to_le_bytes());
+        for (id, hits) in &matches {
+            bytes.extend_from_slice(&id.to_le_bytes());
+            bytes.extend_from_slice(&(hits.len() as u32).to_le_bytes());
+            for h in hits {
+                bytes.extend_from_slice(&(*h as u32).to_le_bytes());
+            }
+        }
+        Ok(bytes)
     })
 }

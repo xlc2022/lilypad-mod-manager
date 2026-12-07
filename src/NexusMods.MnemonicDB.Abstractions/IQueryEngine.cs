@@ -6,6 +6,4 @@ namespace NexusMods.MnemonicDB.Abstractions;
 public interface IQueryEngine
 {
     public HyperDuck.DuckDB DuckDb { get; }
-    
-    public LogicalType AttrEnum { get; }
 }

@@ -54,6 +54,11 @@ public sealed partial class DatomStore : IDatomStore
     internal Snapshot CurrentSnapshot { get; private set; } = null!;
 
     /// <summary>
+    /// The Rust database.
+    /// </summary>
+    internal NativeDatabase Database => _database;
+
+    /// <summary>
     /// DI constructor
     /// </summary>
     public DatomStore(
@@ -276,10 +281,23 @@ public sealed partial class DatomStore : IDatomStore
     /// </summary>
     internal void LogDatoms(IndexSegment segment)
     {
+        LogSegment(segment, () => _database.Transact(segment.Data.Span, segment.Count));
+    }
+
+    /// <summary>
+    /// Logs the changes of a migration with its log item and the new schema version, as one new transaction.
+    /// </summary>
+    internal void LogMigration(IndexSegment segment, ushort migrationId)
+    {
+        LogSegment(segment, () => _database.TransactMigration(segment.Data.Span, segment.Count, migrationId));
+    }
+
+    private void LogSegment(IndexSegment segment, Func<NativeTxResult> transact)
+    {
         NativeTxResult result;
         try
         {
-            result = _database.Transact(segment.Data.Span, segment.Count);
+            result = transact();
         }
         catch (NativeUniqueConstraintException e)
         {
@@ -292,6 +310,19 @@ public sealed partial class DatomStore : IDatomStore
         if (TouchesAttributes(segment, result))
             _attributeCache.Reset(CurrentSnapshot.MakeDb(_asOfTx, _attributeCache));
     }
+
+    /// <summary>
+    /// Sets up the schema version of a new database (see <see cref="NativeDatabase.InitialSchema"/>).
+    /// </summary>
+    internal void SetUpSchema(ushort[] known)
+    {
+        Committed(_database.InitialSchema(known));
+    }
+
+    /// <summary>
+    /// The schema version and the migrations still due.
+    /// </summary>
+    internal NativeMigrationPlan MigrationPlan(ushort[] known) => _database.MigrationPlan(known);
 
     private static bool TouchesAttributes(IndexSegment segment, NativeTxResult result)
     {

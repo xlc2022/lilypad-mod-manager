@@ -9,6 +9,11 @@ namespace NexusMods.HyperDuck;
 public unsafe partial class Connection : IDisposable
 {
     internal void* _ptr;
+
+    /// <summary>
+    /// The raw <c>duckdb_connection</c>.
+    /// </summary>
+    public nint NativeHandle => (nint)_ptr;
     private readonly DuckDB _duckDb;
 
     public Connection(void *ptr, DuckDB duckDb)

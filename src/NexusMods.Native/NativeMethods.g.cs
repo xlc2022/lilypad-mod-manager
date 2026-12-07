@@ -434,6 +434,18 @@ namespace NexusMods.Native
         internal static extern LpCursor* lp_cursor_new(LpSnapshot* snapshot);
 
         /// <summary>
+        ///  Opens a cursor on the history ([`LP_VIEW_HISTORY`]) or as-of ([`LP_VIEW_AS_OF`], as of `tx`) view of a
+        ///  snapshot. It moves like a plain cursor, except that it moves forwards after a seek and backwards after a
+        ///  seek to the previous datom; seek keys may be keys of either variant of an index. Free it with
+        ///  [`lp_cursor_free`].
+        ///
+        ///  # Safety
+        ///  `snapshot` must be a live snapshot.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_new_view", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern LpCursor* lp_cursor_new_view(LpSnapshot* snapshot, byte mode, ulong tx);
+
+        /// <summary>
         ///  Moves to the first datom at or after `key`. Returns 1 and fills `view` when on a datom, 0 past the end, -1 on
         ///  a read error ([`lp_cursor_error`] says why).
         ///
@@ -509,6 +521,38 @@ namespace NexusMods.Native
         internal static extern int lp_db_transact(LpDb* db, byte* segment, nuint segment_len, uint count, LpBuffer* @out);
 
         /// <summary>
+        ///  The schema version and which of the `count` `known` migration numbers are due. The output is
+        ///  `[u16 current][u8 newer][u32 n][u16 pending...]`; `newer` is 1 when the database was made by an app that knows
+        ///  later migrations than every one in `known`.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_migration_plan", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_migration_plan(LpDb* db, ushort* known, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Sets up a new database at the newest of the `known` migrations, logging each as not run. Refused for a database
+        ///  that has a schema version. The output is the transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `known` must point to `count` numbers; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_initial_schema", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_initial_schema(LpDb* db, ushort* known, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Commits the changes of migration `migration` (`count` datoms in the `IndexSegment` layout, possibly none) with
+        ///  its log item and the new schema version, in one transaction. Refused unless `migration` is newer than the
+        ///  database's version. The output is the transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `segment` must point to `segment_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_transact_migration", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_transact_migration(LpDb* db, byte* segment, nuint segment_len, uint count, ushort migration, LpBuffer* @out);
+
+        /// <summary>
         ///  Removes entities and every trace of them, history and transaction log included (`Excise`). The output is the
         ///  transaction result.
         ///
@@ -559,6 +603,111 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_db_import", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_db_import(LpDb* db, delegate* unmanaged[Cdecl]<void*, byte*, nuint, nint> callback, void* context, LpBuffer* @out);
 
+        /// <summary>
+        ///  Makes an empty set of observers. Free it with [`lp_observers_free`].
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern LpObservers* lp_observers_new();
+
+        /// <summary>
+        ///  Watches the keys between `from` and `to` (both included, in either order) under `id`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time; `from` and `to` must point to their lengths in bytes.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_add", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_add(LpObservers* observers, ulong id, byte* from, nuint from_len, byte* to, nuint to_len);
+
+        /// <summary>
+        ///  Stops watching for `id`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_remove", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_remove(LpObservers* observers, ulong id);
+
+        /// <summary>
+        ///  Frees a set of observers.
+        ///
+        ///  # Safety
+        ///  `observers` must come from [`lp_observers_new`] and must not be freed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_observers_free(LpObservers* observers);
+
+        /// <summary>
+        ///  The changes transaction `tx` made (read from `snapshot`'s transaction log) and the observers they reach.
+        ///  Output, little-endian: `[u32 changes]` then per change `[u8 kind (0 add, 1 remove, 2 update)][u32 datom][u32
+        ///  previous datom, or u32::MAX]`, positions in the transaction's datoms in log order; then `[u32 observers]` and
+        ///  per observer `[u64 id][u32 count][count × u32 change position]`.
+        ///
+        ///  # Safety
+        ///  `observers` must be live and used by one thread at a time; `db` must be open; `snapshot` must be live; `out`
+        ///  must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_observers_changes", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_observers_changes(LpObservers* observers, LpDb* db, LpSnapshot* snapshot, ulong tx, LpBuffer* @out);
+
+        /// <summary>
+        ///  Writes the names of the DuckDB C API functions the engine needs, one per line, in the order
+        ///  [`lp_query_engine_new`] wants their addresses.
+        ///
+        ///  # Safety
+        ///  `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_duckdb_symbols", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_duckdb_symbols(LpBuffer* @out);
+
+        /// <summary>
+        ///  Makes a query engine from the addresses of the DuckDB functions [`lp_query_duckdb_symbols`] names and its
+        ///  configuration (JSON, see [`Config`]), and writes its handle to `out_engine`.
+        ///
+        ///  # Safety
+        ///  `functions` must point to `count` addresses; `config` to `config_len` bytes; `out_engine` and `out` must be
+        ///  writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_engine_new(void** functions, nuint count, byte* config, nuint config_len, LpQueryEngine** out_engine, LpBuffer* @out);
+
+        /// <summary>
+        ///  Registers `mdb_Datoms` and the model functions on a DuckDB connection (`duckdb_connection`).
+        ///
+        ///  # Safety
+        ///  `engine` must be live; `connection` must be an open DuckDB connection of the library whose functions the engine
+        ///  was given; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_register", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_query_engine_register(LpQueryEngine* engine, void* connection, LpBuffer* @out);
+
+        /// <summary>
+        ///  Makes a database readable by the functions under `id` and the UTF-8 `name`. The database must stay open until
+        ///  [`lp_query_engine_remove_db`].
+        ///
+        ///  # Safety
+        ///  `engine` must be live; `name` must point to `name_len` bytes; `db` must be an open database.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_add_db", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_add_db(LpQueryEngine* engine, ushort id, byte* name, nuint name_len, LpDb* db);
+
+        /// <summary>
+        ///  Stops the functions from reading the database added under `id`.
+        ///
+        ///  # Safety
+        ///  `engine` must be live.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_remove_db", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_remove_db(LpQueryEngine* engine, ushort id);
+
+        /// <summary>
+        ///  Frees the .NET side's handle of an engine. Registered functions keep their own.
+        ///
+        ///  # Safety
+        ///  `engine` must come from [`lp_query_engine_new`] and must not be freed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_query_engine_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_query_engine_free(LpQueryEngine* engine);
+
 
     }
 
@@ -597,7 +746,7 @@ namespace NexusMods.Native
     }
 
     /// <summary>
-    ///  A read position in a snapshot.
+    ///  A read position in a snapshot: in its current datoms, or in its history or as-of view.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct LpCursor
@@ -615,6 +764,22 @@ namespace NexusMods.Native
         public nuint key_len;
         public byte* extra;
         public nuint extra_len;
+    }
+
+    /// <summary>
+    ///  The observers of one connection's change feed (`lilypad_db::changes`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpObservers
+    {
+    }
+
+    /// <summary>
+    ///  Handle of an [`Engine`] held by the .NET side.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpQueryEngine
+    {
     }
 
 

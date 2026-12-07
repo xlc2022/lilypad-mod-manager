@@ -6,22 +6,8 @@ using JetBrains.Annotations;
 
 namespace NexusMods.HyperDuck;
 
-public abstract unsafe partial class ATableFunction
+public abstract unsafe partial class ATableFunction : TableRevision
 {
-    private ulong _revision;
-
-    protected ATableFunction()
-    {
-        _revision = 0;
-    }
-
-    public string Name { get; set; } = "";
-    public ulong Revision => _revision;
-
-    protected void Revise()
-    {
-        Interlocked.Increment(ref _revision);
-    }
 
     public void Register(Connection connection)
     {

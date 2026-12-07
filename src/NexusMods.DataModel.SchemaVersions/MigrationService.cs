@@ -28,54 +28,34 @@ public class MigrationService
     }
 
     /// <summary>
-    /// Return the current schema version (0 if none exists)
+    /// The numbers of the migrations this app knows.
     /// </summary>
-    private ushort GetCurrentMigrationId(IDb db)
-    {
-        var version = SchemaVersion.All(db).SingleOrDefault();
-        return !version.IsValid() ? (ushort)0 : version.CurrentVersion.Value;
-    }
+    private ushort[] KnownIds => _migrations.Select(m => m.Id.Value).ToArray();
 
+    /// <summary>
+    /// Sets up a new database at the newest migration, without running any (the database's Rust side keeps the
+    /// version and the log).
+    /// </summary>
     public async Task<IDb> InitialSetup()
     {
-        var currentVersion = GetCurrentMigrationId(_connection.Db);
-        if (currentVersion != 0)
-            throw new InvalidOperationException("Cannot perform a schema init on a database that already has a schema version");
-
-        using var tx = _connection.BeginTransaction();
-        _ = new SchemaVersion.New(tx)
-        {
-            CurrentVersion = _migrations.Last().Id,
-        };
-
-        // Populate the log, this isn't strictly needed but is nice for testing, to know what migrations we saw when the DB was created
-        foreach (var migration in _migrations)
-        {
-            _ = new MigrationLogItem.New(tx)
-            {
-                MigrationId = migration.Id,
-                RunAt = DateTimeOffset.Now,
-                WasRun = false,
-            };
-        }
-        
-        var result = await tx.Commit();
+        var result = await _connection.SetUpSchema(KnownIds);
         return result.Db;
     }
 
     /// <summary>
-    /// Perform all  the DB migrations
+    /// Runs, in order, every migration newer than the database's schema version. Each migration's changes are
+    /// committed together with its log item and the new version.
     /// </summary>
     public async Task MigrateAll()
     {
         var totalStopWatch = Stopwatch.StartNew();
-        var numMigrations = 0;
+        var plan = _connection.PlanMigrations(KnownIds);
+        if (plan.Newer)
+            _logger.LogWarning("The database is at schema version `{Version}`, newer than this app knows; it may not read everything in it", plan.Current);
 
-        var currentVersion = GetCurrentMigrationId(_connection.Db);
-        foreach (var definition in _migrations.Where(m => m.Id > currentVersion))
+        foreach (var id in plan.Pending)
         {
-            numMigrations++;
-
+            var definition = _migrations.Single(m => m.Id.Value == id);
             var instance = (IMigration)_provider.GetRequiredService(definition.Type);
 
             _logger.LogInformation("Running Migration `{Id}: {Name}`", definition.Id, definition.Name);
@@ -90,33 +70,17 @@ public class MigrationService
             {
                 case IScanningMigration scanningMigration:
                 {
+                    // Rewriting keys in place can't share a transaction; the version moves right after.
                     await _connection.ScanUpdate(scanningMigration.Update);
                     using var tx = _connection.BeginTransaction();
-                    _ = new MigrationLogItem.New(tx)
-                    {
-                        RunAt = DateTimeOffset.UtcNow,
-                        MigrationId = definition.Id,
-                        WasRun = true,
-                    };
-                    var id = SchemaVersionEntityId(_connection.Db, tx, definition.Id);
-                    tx.Add(id, SchemaVersion.CurrentVersion, definition.Id);
-                    await tx.Commit();
+                    await _connection.CommitMigration(tx, id);
                     break;
                 }
                 case ITransactionalMigration transactionalMigration:
                 {
                     using var tx = _connection.BeginTransaction();
                     transactionalMigration.Migrate(tx, _connection.Db);
-                    _ = new MigrationLogItem.New(tx)
-                    {
-                        RunAt = DateTimeOffset.UtcNow,
-                        MigrationId = definition.Id,
-                        WasRun = true,
-                    };
-                    
-                    var id = SchemaVersionEntityId(_connection.Db, tx, definition.Id);
-                    tx.Add(id, SchemaVersion.CurrentVersion, definition.Id);
-                    await tx.Commit();
+                    await _connection.CommitMigration(tx, id);
                     break;
                 }
                 default:
@@ -130,14 +94,6 @@ public class MigrationService
         }
 
         var totalDuration = totalStopWatch.Elapsed;
-        _logger.LogInformation("Ran `{Count}` migration(s) in `{Duration}` seconds", numMigrations, totalDuration.TotalSeconds);
-    }
-
-    private EntityId SchemaVersionEntityId(IDb db, ITransaction tx, MigrationId definitionId)
-    {
-        var existing = SchemaVersion.All(db).SingleOrDefault();
-        if (existing.IsValid())
-            return existing.Id;
-        return tx.TempId();
+        _logger.LogInformation("Ran `{Count}` migration(s) in `{Duration}` seconds", plan.Pending.Length, totalDuration.TotalSeconds);
     }
 }

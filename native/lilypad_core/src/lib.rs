@@ -21,6 +21,7 @@ pub mod index;
 pub mod nx;
 pub mod nx_write;
 pub mod package;
+pub mod query;
 pub mod steam;
 pub mod steam_account;
 pub mod sync_plan;

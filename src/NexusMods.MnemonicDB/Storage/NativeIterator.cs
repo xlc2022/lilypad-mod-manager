@@ -7,18 +7,22 @@ namespace NexusMods.MnemonicDB.Storage;
 
 /// <summary>
 /// A datom enumerator over a cursor of the Rust database. The slice descriptor moves the cursor (seek, next,
-/// previous) and decides when to stop, as it did with RocksDB iterators.
+/// previous) and decides when to stop, as it did with RocksDB iterators. On a history or as-of view the cursor
+/// merges the current and history variants of an index: the descriptor seeks in the current variant, and each datom
+/// is checked against the variant it came from.
 /// </summary>
 internal unsafe struct NativeIterator : ILowLevelIterator, IRefDatomPeekingEnumerator
 {
     private readonly NativeCursor _cursor;
+    private readonly bool _isView;
     private bool _started;
     private Ptr _key;
     private Ptr _extra;
 
-    public NativeIterator(NativeCursor cursor)
+    public NativeIterator(NativeCursor cursor, bool isView = false)
     {
         _cursor = cursor;
+        _isView = isView;
         _started = false;
     }
 
@@ -29,7 +33,7 @@ internal unsafe struct NativeIterator : ILowLevelIterator, IRefDatomPeekingEnume
     {
         if (!_started)
         {
-            descriptor.Reset(this, useHistory);
+            descriptor.Reset(this, !_isView && useHistory);
             _started = true;
         }
         else
@@ -42,6 +46,8 @@ internal unsafe struct NativeIterator : ILowLevelIterator, IRefDatomPeekingEnume
 
         _key = new Ptr(key, keyLength);
         _extra = new Ptr(extra, extraLength);
+        if (_isView)
+            return descriptor.ShouldContinue(_key.Span, KeyPrefix.Index.IsHistory());
         return descriptor.ShouldContinue(_key.Span, useHistory);
     }
 

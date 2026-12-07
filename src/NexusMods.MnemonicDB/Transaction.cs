@@ -192,7 +192,14 @@ internal sealed class Transaction : IMainTransaction, ISubTransaction
         _committed = true;
     }
 
-    public async Task<ICommitResult> Commit()
+    public Task<ICommitResult> Commit() => Commit(migrationId: null);
+
+    /// <summary>
+    /// Commits the datoms as migration <paramref name="migrationId"/>, with its log item and the new schema version.
+    /// </summary>
+    internal Task<ICommitResult> CommitMigration(ushort migrationId) => Commit(migrationId);
+
+    private async Task<ICommitResult> Commit(ushort? migrationId)
     {
         CheckAccess();
         Debug.Assert(_parentTransaction is null);
@@ -214,6 +221,15 @@ internal sealed class Transaction : IMainTransaction, ISubTransaction
             built = _datoms.Build();
         }
         
+        if (migrationId is { } id)
+        {
+            if (_internalTxFunction is not null)
+                throw new NotSupportedException("A migration's transaction can't run an internal function");
+            if (_txFunctions is not null)
+                return await _connection.Transact(new CompoundTransaction(built, _txFunctions) { Connection = _connection, MigrationId = id });
+            return await _connection.Transact(new SchemaMigration(built, id));
+        }
+
         if (_internalTxFunction is not null)
             return await _connection.Transact(_internalTxFunction);
 

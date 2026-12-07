@@ -30,6 +30,12 @@ internal sealed class CompoundTransaction : AInternalFn
     /// </summary>
     public required IConnection Connection { get; init; }
 
+    /// <summary>
+    /// The migration these changes belong to, if any: the store then also records it (see
+    /// <see cref="DatomStore.LogMigration"/>).
+    /// </summary>
+    public ushort? MigrationId { get; init; }
+
     /// <inheritdoc />
     public override void Execute(DatomStore store)
     {
@@ -51,6 +57,9 @@ internal sealed class CompoundTransaction : AInternalFn
             throw;
         }
 
-        store.LogDatoms(builder.Build());
+        if (MigrationId is { } migrationId)
+            store.LogMigration(builder.Build(), migrationId);
+        else
+            store.LogDatoms(builder.Build());
     }
 }
