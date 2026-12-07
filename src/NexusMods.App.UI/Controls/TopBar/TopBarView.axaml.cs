@@ -1,10 +1,12 @@
 using System.Reactive.Disposables;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
 using Avalonia.ReactiveUI;
 using DynamicData.Binding;
 using NexusMods.Abstractions.NexusWebApi.Types;
+using NexusMods.App.UI.Steam;
 using NexusMods.UI.Sdk.Icons;
 using NexusMods.Paths;
 using ReactiveUI;
@@ -119,11 +121,56 @@ public partial class TopBarView : ReactiveUserControl<ITopBarViewModel>
                     )
                     .DisposeWith(d);
                 
+                this.BindCommand(ViewModel, vm => vm.SteamSignInCommand, view => view.SteamSignInMenuItem)
+                    .DisposeWith(d);
+
+                this.BindCommand(ViewModel, vm => vm.SteamSignOutCommand, view => view.SteamSignOutMenuItem)
+                    .DisposeWith(d);
+
+                this.BindCommand(ViewModel, vm => vm.SteamAboutCommand, view => view.SteamAboutMenuItem)
+                    .DisposeWith(d);
+
+                this.WhenAnyValue(
+                        view => view.ViewModel!.IsSteamAvailable,
+                        view => view.ViewModel!.SteamStatus,
+                        view => view.ViewModel!.SteamAccount
+                    )
+                    .Subscribe(steam =>
+                        {
+                            var (isAvailable, status, account) = steam;
+                            ShowSteamAccount(isAvailable, status, account.AccountName);
+                        }
+                    )
+                    .DisposeWith(d);
+
                 SubscribeToWindowState(d);
             }
         );
 
         
+    }
+
+    private void ShowSteamAccount(bool isAvailable, SteamAccountStatus status, string? accountName)
+    {
+        SteamAccountButton.IsVisible = isAvailable;
+        if (!isAvailable) return;
+
+        var statusSentence = SteamAccountText.StatusSentence(status, accountName);
+
+        SteamAccountButton.Text = SteamAccountText.ButtonLabel(status, accountName);
+        // the warning icon, so "sign in again" doesn't depend on reading the label alone
+        SteamAccountButton.ShowIcon = status == SteamAccountStatus.NeedsSignIn
+            ? StandardButton.ShowIconOptions.Both
+            : StandardButton.ShowIconOptions.Left;
+        ToolTip.SetTip(SteamAccountButton, SteamAccountText.ToolTip(status, accountName));
+        AutomationProperties.SetName(SteamAccountButton, $"{SteamAccountText.AutomationName}. {statusSentence}");
+        AutomationProperties.SetHelpText(SteamAccountButton, SteamAccountText.Purpose);
+
+        SteamSignInMenuItem.Header = status == SteamAccountStatus.NeedsSignIn ? SteamAccountText.SignInAgain : SteamAccountText.SignIn;
+        SteamSignInMenuItem.IsVisible = status != SteamAccountStatus.SignedIn;
+        SteamSignOutMenuItem.Header = SteamAccountText.SignOut;
+        SteamSignOutMenuItem.IsVisible = status != SteamAccountStatus.SignedOut;
+        SteamAboutMenuItem.Header = SteamAccountText.About;
     }
 
     private void CloseWindow(object sender, Avalonia.Interactivity.RoutedEventArgs e)
