@@ -171,6 +171,12 @@ Agents running in a sandbox without the `dot.net` installer have used:
 - Keep PRs to one goal. Write the PR body for the owner, who reads it in plain language: what changed for the
   user, how it was tested, what still needs a real-machine check.
 - Do not skip, disable or quarantine a test to get CI green. Fix the cause, or ask.
+- **No C# fallbacks for Rust code** (owner's rule, 2026-12-07). When logic moves to Rust, the final PR deletes the
+  C# implementation: no environment-variable switch back to .NET, no `catch` that quietly runs the old code, no
+  "this file system isn't the real disk, so use .NET" gate. Fallbacks hide Rust bugs. A failure of the Rust library
+  must surface as an exception or an error in the log. While coding, run parity tests against the old C# code as
+  much as you like; the tests that stay in the final PR check the Rust results against expected values (or against
+  what the test itself reads from disk), not against a kept copy of the old code.
 - Do not reintroduce telemetry, Nexus Mods branding, or upstream release/publishing workflows.
 - Leave upstream code style alone in code you don't otherwise change (no drive-by reformatting): it makes
   porting upstream fixes harder and creates merge conflicts for other agents.

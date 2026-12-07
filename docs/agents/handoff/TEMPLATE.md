@@ -18,6 +18,8 @@ Choices already made and why, including any the owner made. Mark the ones the ow
 - Done and verified (say how: test names, commands, manual checks):
 - Done but not verified:
 - Not started:
+- Moving code to Rust? Old C# code deleted, with no fallback switch or `catch` left (see AGENTS.md, "No C#
+  fallbacks for Rust code"): yes / not yet / not applicable
 
 ## Next steps
 
