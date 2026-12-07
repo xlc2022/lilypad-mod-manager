@@ -22,6 +22,7 @@ Last reviewed: 2026-12-06.
 | Rust core library (`native/`, steps 0 and 1 of the Rust plan) and the same-setup fingerprint: stored in exports, "check setup" button on loadout cards, CLI `loadout fingerprint / compare-export` | #18 |
 | Add a game from a folder (My Games button, CLI `game add-folder / check-folder / folders / forget-folder`); replaces upstream's unused "manually added game" hack | #25 |
 | Imported Nexus collections keep their Nexus Mods link (update checks work); setup import planning moved to Rust; setup format 3 | #33 |
+| Delete the disabled telemetry code; Nexus Mods links no longer carry campaign parameters | #39 |
 
 ## Open, in priority order
 
@@ -43,6 +44,7 @@ Last reviewed: 2026-12-06.
 - Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18), step 2
   (game folder rescans in Rust) done (#21), step 3 (`.lpd` setup files read and written in Rust) done (#22).
   Step 5 (Steam library detection in Rust) done (#26). Step 6 (Nx file store) done: reading (#27) and writing
-  (#29). Step 4 (7z/zip) waits for the owner.
+  (#29). Step 4 (7z/zip) was dropped by the owner on
+  2026-12-07: extraction stays on the bundled `7zz`.
 - Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
