@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using NexusMods.DataModel.SchemaVersions.Migrations;
 
 namespace NexusMods.DataModel.SchemaVersions;
 
@@ -11,16 +10,9 @@ public static class Services
         services.AddMigrationLogItemModel();
         services.AddTransient<MigrationService>();
 
-        // Migrations go here:
-        return services
-            .AddMigration<_0001_ConvertTimestamps>()
-            .AddMigration<_0002_NexusCollectionItem>()
-            .AddMigration<_0003_FixDuplicates>()
-            .AddMigration<_0004_RemoveGameFiles>()
-            .AddMigration<_0005_MD5Hashes>()
-            .AddMigration<_0006_DirectDownload>()
-            .AddMigration<_0007_AddSortOrderParentEntity>()
-            .AddMigration<_0008_AddCollectionId>();
+        // Lilypad's own migrations go here, numbered from `_0001_` in the `Migrations` folder:
+        //     .AddMigration<_0001_Something>()
+        return services;
     }
 
     /// <summary>

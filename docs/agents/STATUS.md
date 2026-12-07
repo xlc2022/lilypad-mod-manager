@@ -25,6 +25,7 @@ Last reviewed: 2026-12-06.
 | Delete the disabled telemetry code; Nexus Mods links no longer carry campaign parameters | #39 |
 | One Steam sign-in for every game (top bar button, CLI `steam status / logout`); saved sign-in read and written in Rust | #34 |
 | GOG sign-in (top bar button) and GOG game file checks by MD5, all in Rust | #35 |
+| Delete upstream database compat: the 9 upstream schema migrations, their legacy test databases, and 4 record types only old databases held | #50 |
 
 ## Open, in priority order
 

@@ -3,9 +3,9 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0xE9034750A38BB72B
-   - Total attributes: 237
-   - Total namespaces: 76
+   - Fingerprint: 0xFAFA2189BEAD1071
+   - Total attributes: 232
+   - Total namespaces: 72
    
 ## Attributes
 | AttributeId                                                                        | Type                    | Indexed | Many  | NoHistory | 
@@ -70,8 +70,6 @@ models in the app, then validate the tests to update this file.
 | NexusMods.Games.FOMOD.EmptyDirectory/EmptyDirectory                                | UInt8                   | False   | False | False     | 
 | NexusMods.Games.GameFolder/Game                                                    | UInt64                  | True    | False | False     | 
 | NexusMods.Games.GameFolder/Path                                                    | Utf8                    | True    | False | False     | 
-| NexusMods.Games.RedEngine.Cyberpunk2077.RedModInfoFile/Name                        | Utf8                    | False   | False | False     | 
-| NexusMods.Games.RedEngine.Cyberpunk2077.RedModInfoFile/Version                     | Utf8                    | False   | False | False     | 
 | NexusMods.Games.RedEngine.Cyberpunk2077.RedModSortOrder/Marker                     | Null                    | False   | False | False     | 
 | NexusMods.Games.RedEngine.Cyberpunk2077.RedModSortableEntry/RedModFolderName       | Utf8Insensitive         | False   | False | False     | 
 | NexusMods.Library.DownloadedFile/DownloadPageUri                                   | Utf8                    | False   | False | False     | 
@@ -111,7 +109,6 @@ models in the app, then validate the tests to update this file.
 | NexusMods.Loadouts.Loadout/ShortName                                               | Utf8                    | True    | False | False     | 
 | NexusMods.Loadouts.LoadoutFile/Hash                                                | UInt64                  | True    | False | False     | 
 | NexusMods.Loadouts.LoadoutFile/Size                                                | UInt64                  | False   | False | False     | 
-| NexusMods.Loadouts.LoadoutGameFilesGroup/GameMetadata                              | Reference               | False   | False | False     | 
 | NexusMods.Loadouts.LoadoutItem/Disabled                                            | Null                    | True    | False | False     | 
 | NexusMods.Loadouts.LoadoutItem/Loadout                                             | Reference               | True    | False | False     | 
 | NexusMods.Loadouts.LoadoutItem/Name                                                | Utf8                    | False   | False | False     | 
@@ -229,7 +226,6 @@ models in the app, then validate the tests to update this file.
 | NexusMods.NexusWebApi.Filters.IgnoreFileUpdateModel/Uid                            | UInt64                  | True    | False | False     | 
 | NexusMods.NexusWebApi.GameDomainToGameIdMapping/Domain                             | Ascii                   | True    | False | False     | 
 | NexusMods.NexusWebApi.GameDomainToGameIdMapping/GameId                             | UInt32                  | True    | False | False     | 
-| NexusMods.RedEngine.Cyberpunk2077.RedModLoadoutGroup/RedModInfoFile                | Reference               | False   | False | False     | 
 | NexusMods.Resources.PersistedResource/Data                                         | Blob                    | False   | False | False     | 
 | NexusMods.Resources.PersistedResource/ExpiresAt                                    | Int64                   | False   | False | False     | 
 | NexusMods.Resources.PersistedResource/ResourceIdentifierHash                       | UInt64                  | False   | False | False     | 
@@ -237,7 +233,6 @@ models in the app, then validate the tests to update this file.
 | NexusMods.StardewValley.SMAPILoadoutItem/Version                                   | Utf8                    | False   | False | False     | 
 | NexusMods.StardewValley.SMAPIManifestLoadoutFile/ManifestFile                      | Null                    | True    | False | False     | 
 | NexusMods.StardewValley.SMAPIModDatabaseLoadoutFile/ModDatabaseFile                | Null                    | False   | False | False     | 
-| NexusMods.StardewValley.SMAPIModLoadoutItem/Manifest                               | Reference               | False   | False | False     | 
 | NexusMods.Stores.EpicGameStore.EpicGameStoreBuild/AppName                          | Utf8                    | False   | False | False     | 
 | NexusMods.Stores.EpicGameStore.EpicGameStoreBuild/BuildId                          | Utf8Insensitive         | True    | False | False     | 
 | NexusMods.Stores.EpicGameStore.EpicGameStoreBuild/BuildVersion                     | Utf8                    | False   | False | False     | 

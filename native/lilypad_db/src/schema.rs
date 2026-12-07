@@ -162,7 +162,7 @@ impl Store {
             .collect();
         pending.sort_unstable();
         pending.dedup();
-        let newer = known.iter().all(|&m| m < state.version) && !known.is_empty();
+        let newer = state.version > known.iter().copied().max().unwrap_or(0);
         Ok(MigrationPlan {
             current: state.version,
             pending,
@@ -171,16 +171,14 @@ impl Store {
     }
 
     /// Sets up a new database at the newest of the `known` migrations and logs each as not run
-    /// (`MigrationService.InitialSetup`). Refused for a database that already has a version.
+    /// (`MigrationService.InitialSetup`). With no `known` migrations this changes nothing. Refused for a
+    /// database that already has a version.
     pub fn initial_schema(&self, known: &[u16]) -> Result<TxResult> {
         let mut known: Vec<u16> = known.to_vec();
         known.sort_unstable();
         known.dedup();
-        let Some(&newest) = known.last() else {
-            return Err(Error::Invalid(
-                "there are no migrations to set the schema version from".into(),
-            ));
-        };
+        // With no migrations yet, the database stays at version 0 and nothing is logged.
+        let newest = known.last().copied().unwrap_or(0);
         let ticks = (self.options.clock)();
         self.transact_with(&[], |tx| {
             let ids = Ids::of(tx.attrs())?;

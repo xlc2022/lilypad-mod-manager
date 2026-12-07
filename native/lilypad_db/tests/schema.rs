@@ -149,3 +149,28 @@ fn a_database_from_a_newer_app_is_reported() {
         }
     );
 }
+
+#[test]
+fn an_app_without_migrations_keeps_new_databases_at_version_zero() {
+    let store = store();
+    store.initial_schema(&[]).unwrap();
+    assert_eq!(version(&store).version, 0);
+    assert!(log(&store).is_empty());
+    assert_eq!(
+        store.migration_plan(&[]).unwrap(),
+        MigrationPlan {
+            current: 0,
+            pending: vec![],
+            newer: false
+        }
+    );
+    // Its first migration then runs on such a database.
+    assert_eq!(store.migration_plan(&[1]).unwrap().pending, vec![1]);
+}
+
+#[test]
+fn a_database_with_migrations_is_newer_than_an_app_without_any() {
+    let store = store();
+    store.initial_schema(&[1, 2]).unwrap();
+    assert!(store.migration_plan(&[]).unwrap().newer);
+}
