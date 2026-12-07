@@ -10,6 +10,8 @@
 
 /// Size of the key prefix in bytes.
 pub const PREFIX_SIZE: usize = 16;
+/// Bytes of a hashed blob's value kept in the key: its hash.
+pub const HASHED_BLOB_HEADER_SIZE: usize = 8;
 
 /// Partition of attribute definitions.
 pub const PARTITION_ATTRIBUTE: u8 = 0;
@@ -275,11 +277,39 @@ impl Datom {
         }
     }
 
+    /// Joins a stored key and its stored value (the out-of-band part of a hashed blob) into a datom.
+    pub fn from_entry(key: &[u8], extra: &[u8]) -> Datom {
+        let mut value = Vec::with_capacity(key.len() - PREFIX_SIZE + extra.len());
+        value.extend_from_slice(&key[PREFIX_SIZE..]);
+        value.extend_from_slice(extra);
+        Datom {
+            prefix: KeyPrefix::read(key),
+            value,
+        }
+    }
+
+    /// Number of value bytes kept in the key. A hashed blob keeps only its 8-byte hash there and the rest in the
+    /// stored value, like MnemonicDB's RocksDB batch did.
+    fn key_value_len(&self) -> usize {
+        if self.prefix.tag_raw() == ValueTag::HashedBlob as u8 {
+            self.value.len().min(HASHED_BLOB_HEADER_SIZE)
+        } else {
+            self.value.len()
+        }
+    }
+
+    /// The stored key.
     pub fn to_key(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(PREFIX_SIZE + self.value.len());
+        let len = self.key_value_len();
+        let mut out = Vec::with_capacity(PREFIX_SIZE + len);
         out.extend_from_slice(&self.prefix.to_bytes());
-        out.extend_from_slice(&self.value);
+        out.extend_from_slice(&self.value[..len]);
         out
+    }
+
+    /// The stored value: the out-of-band part of a hashed blob, empty for every other value.
+    pub fn extra(&self) -> &[u8] {
+        &self.value[self.key_value_len()..]
     }
 
     pub fn with_index(&self, index: IndexType) -> Datom {

@@ -19,7 +19,7 @@ using NexusMods.MnemonicDB.EventTypes;
 using NexusMods.MnemonicDB.InternalTxFunctions;
 using NexusMods.MnemonicDB.QueryFunctions;
 using NexusMods.MnemonicDB.Storage;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
+using NexusMods.MnemonicDB.Storage;
 using R3;
 using Observable = System.Reactive.Linq.Observable;
 

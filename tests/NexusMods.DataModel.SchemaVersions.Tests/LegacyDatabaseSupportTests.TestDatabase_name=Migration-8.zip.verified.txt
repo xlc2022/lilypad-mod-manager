@@ -1,5 +1,5 @@
 ﻿{
-  Name: Migration-8.rocksdb.zip,
+  Name: Migration-8.zip,
   OldId: 7,
   NewId: 8,
   Created: 2025-06-03 09:37:12

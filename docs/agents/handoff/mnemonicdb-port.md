@@ -1,9 +1,9 @@
 # Port MnemonicDB to Rust
 
 - **Branch:** `claude/project-thread-m15sk3`
-- **PR:** #43 (merged: plan + phase 1); phase 2 in a new PR
+- **PR:** #43 (plan + phase 1), #44 (phase 2), merged; phase 3 in a new PR
 - **Status item:** none yet; this is a new migration track (see `docs/agents/mnemonicdb-port.md`)
-- **Last updated:** 2026-12-07 (phase 2 started)
+- **Last updated:** 2026-12-07 (phase 3, the cutover)
 
 ## Goal
 
@@ -15,7 +15,9 @@ migrations) runs in Rust. C# keeps only thin generated models and wrappers for i
 - Owner chose a full port of MnemonicDB to Rust (2026-12-07, confirmed), over keeping it in C#.
 - Owner: no Lilypad databases exist yet, so no conversion or on-disk compatibility (confirmed).
 - Port the behaviour of upstream `v0.28.2` (what the app uses), not upstream `main` (0.53.x rewrite).
-- Storage engine `redb` (pure Rust). Benchmark in `mnemonicdb-port.md`; not yet confirmed by the owner.
+- Storage engine `redb` (pure Rust), confirmed by the owner 2026-12-07, with compaction when the database closes.
+- Game hashes database: converted once and hosted on a Lilypad release (owner, 2026-12-07). The owner uploads
+  `game_hashes_db.zip` and `manifest.json` to the release `game-hashes-2025-09-30`; builds download it.
 - Bugs of 0.28.2 are fixed in the port, not copied; each is listed at the top of `native/lilypad_db/src/store.rs`.
 - No C# fallbacks; each phase deletes what it replaces.
 
@@ -31,18 +33,21 @@ migrations) runs in Rust. C# keeps only thin generated models and wrappers for i
 - Phase 2 (verified by `cargo test` in `native/`, 21 tests): `native/lilypad_db` with keys, orderings, the `redb`
   store, transaction rules, attribute cache, bootstrap, ids, snapshots, slices, history and as-of views, excise,
   scan update, attribute migration, compaction; benchmark example.
-- Not started: phases 3 to 7.
-- Moving code to Rust? Old C# code deleted: not yet (no code moved).
+- Phase 3 (cutover): the app runs on the Rust store. Verified: `cargo test` in `native/`; the whole solution
+  builds; these test projects pass on the Rust store: DataModel (44, including undo and collections on converted
+  real databases), DataModel.SchemaVersions (21: every migration on 7 converted real databases),
+  DataModel.Synchronizer (42), Collections (9), Library (2), GarbageCollection.DataModel (5), CLI (25),
+  Games.RedEngine (33), Larian (17), UI (573), Native (49), Backend (62). Not verified: the app on a real
+  machine; Stardew `SMAPIGameVersionDiagnosticEmitterTests` fail in the sandbox (SMAPI mapping download).
+- Not started: phases 4 to 7.
+- Moving code to Rust? Old C# code deleted: yes for storage and transaction processing (RocksDB backend,
+  `DatomStore` internals, `NextIdCache`, unique tracking).
 
 ## Next steps
 
-1. Phase 3, the cutover. Start with the C ABI of `lilypad_db` in `lilypad_core` (binary, not JSON: see
-   "Interop for the database" in the plan): open/close, transact (packed datoms in, tx id and remaps out),
-   snapshot handles, slice/history/as-of reads returning packed keys, the tx functions. Then replace
-   `src/NexusMods.MnemonicDB/Storage` (`DatomStore`, `RocksDbBackend`) with calls to it, keeping `IDatomStore`,
-   `ISnapshot` and the slice descriptors. Snapshots in 0.28.2 iterate keys one by one (`ILowLevelIterator`,
-   `ISliceDescriptor.ShouldContinue`); give each slice descriptor its from/to bounds instead of per-key callbacks.
-2. Decide with the owner when to compact the `redb` file (on close, or past a freed-space threshold).
+1. Owner: run the app on Windows and Linux (install a collection, sync, undo, export/import a setup).
+2. Phase 4: the change feed. Then move the as-of/history merges and slice bound checks to Rust (`history.rs`
+   exists) and delete the C# enumerators.
 
 ## Files and areas touched
 
@@ -53,5 +58,7 @@ and every `.csproj` that referenced the MnemonicDB packages.
 ## Traps and open questions
 
 - Upstream `main` is not the version the app uses; clone with `--branch v0.28.2`.
-- Phase 3 deletes the 9 upstream migrations and the legacy-database fixtures, since no old databases exist.
-  Any branch adding a migration meanwhile should say so here.
+- The 9 upstream migrations were kept (not deleted as first planned): `MigrationService.InitialSetup` records the
+  last migration id, so an empty list would break new databases, and the legacy tests exercise the engine.
+- `Schema.verified.md` changed once: `UniqueId` is now indexed (the 0.28.2 bootstrap bug fixed in Rust).
+- Never convert a RocksDB database with 0.28.2's `ExportAsync`: it drops datoms (see the plan).

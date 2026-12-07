@@ -1,5 +1,5 @@
 ﻿{
-  Name: SDV.2_5_2025.rocksdb.zip,
+  Name: SDV.2_5_2025.zip,
   NewId: 8,
   Loadouts: 1,
   LoadoutItemGroups: 11,

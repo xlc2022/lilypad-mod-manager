@@ -10,6 +10,7 @@
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
 pub mod collection_link;
+pub mod db;
 pub mod fingerprint;
 pub mod game_folder;
 pub mod gog_account;
@@ -911,9 +912,19 @@ unsafe fn guarded(
     out: *mut LpBuffer,
     body: impl FnOnce() -> Result<Vec<u8>, (i32, String)>,
 ) -> i32 {
+    guarded_raw(out, || {
+        body().map_err(|(code, message)| (code, message.into_bytes()))
+    })
+}
+
+/// [`guarded`] for errors whose payload is not text.
+unsafe fn guarded_raw(
+    out: *mut LpBuffer,
+    body: impl FnOnce() -> Result<Vec<u8>, (i32, Vec<u8>)>,
+) -> i32 {
     let (code, bytes) = match catch_unwind(AssertUnwindSafe(body)) {
         Ok(Ok(bytes)) => (LP_OK, bytes),
-        Ok(Err((code, message))) => (code, message.into_bytes()),
+        Ok(Err((code, payload))) => (code, payload),
         Err(panic) => {
             let message = panic
                 .downcast_ref::<&str>()

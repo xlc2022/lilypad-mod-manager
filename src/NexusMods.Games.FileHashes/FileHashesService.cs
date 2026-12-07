@@ -15,7 +15,6 @@ using NexusMods.Games.FileHashes.DTOs;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Storage;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
@@ -48,7 +47,13 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     private readonly ILogger<FileHashesService> _logger;
     private readonly IQueryEngine _queryEngine;
 
-    private record ConnectedDb(IDb Db, DatomStore Store, Backend Backend, DatabaseInfo DatabaseInfo);
+    private record ConnectedDb(IDb Db, DatomStore Store, DatabaseInfo DatabaseInfo);
+
+    /// <summary>
+    /// Name of the database file in each hashes database folder. Folders without it (RocksDB databases of
+    /// earlier versions) are ignored.
+    /// </summary>
+    private const string DatabaseFileName = "lilypad.db";
 
     public FileHashesService(
         ILogger<FileHashesService> logger,
@@ -79,15 +84,14 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
                 return existing;
 
             _logger.LogInformation("Opening hash database at {Path} for {Timestamp}", databaseInfo.Path, databaseInfo.CreationTime);
-            var backend = new Backend(readOnly: true);
             var settings = new DatomStoreSettings
             {
-                Path = databaseInfo.Path,
+                Path = databaseInfo.Path / DatabaseFileName,
             };
 
-            var store = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings, backend);
+            var store = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings);
             var connection = new Connection(_provider.GetRequiredService<ILogger<Connection>>(), store, _provider, [], readOnlyMode: true, prefix: "hashes", queryEngine: _queryEngine);
-            var connectedDb = new ConnectedDb(connection.Db, store, backend, databaseInfo);
+            var connectedDb = new ConnectedDb(connection.Db, store, databaseInfo);
 
             _databases[databaseInfo.Path] = connectedDb;
             return connectedDb;
@@ -106,6 +110,7 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
         return _hashDatabaseLocation
             .EnumerateDirectories(recursive: false)
             .Where(d => !d.FileName.EndsWith("_tmp"))
+            .Where(d => (d / DatabaseFileName).FileExists)
             .Select(path =>
             {
                 // Format is "{guid}_{timestamp}"
@@ -197,9 +202,15 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
             return;
         }
 
-        if (latestReleaseManifest is null || existingDatabases[0].CreationTime.ToUnixTimeSeconds() >= latestReleaseManifest.CreatedAt.ToUnixTimeSeconds())
+        if (existingDatabases.Length > 0 && (latestReleaseManifest is null || existingDatabases[0].CreationTime.ToUnixTimeSeconds() >= latestReleaseManifest.CreatedAt.ToUnixTimeSeconds()))
         {
             _currentDb = OpenDb(existingDatabases[0]);
+            return;
+        }
+
+        if (latestReleaseManifest is null)
+        {
+            _logger.LogError("No game hashes database could be added, game hashes functionality will be unavailable");
             return;
         }
 
@@ -281,19 +292,17 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
             await archiveStream.CopyToAsync(fileStream, cancellationToken: cancellationToken);
         }
 
+        // The archive holds a database export (database.mdbx): import it into a new database file.
         await using var extractionDirectory = new TemporaryPath(_fileSystem, _hashDatabaseLocation / $"{name}_tmp");
         await using (var fileStream = archivePath.Path.Read())
         using (var zipArchive = new ZipArchive(fileStream, ZipArchiveMode.Read))
         {
-            foreach (var fileEntry in zipArchive.Entries)
-            {
-                var destinationPath = extractionDirectory.Path.Combine(fileEntry.FullName);
-                destinationPath.Parent.CreateDirectory();
-
-                await using var entryStream = fileEntry.Open();
-                await using var outputStream = destinationPath.Create();
-                await entryStream.CopyToAsync(outputStream, cancellationToken: cancellationToken);
-            }
+            var export = zipArchive.Entries.FirstOrDefault(e => e.Name.EndsWith(".mdbx", StringComparison.Ordinal))
+                ?? throw new InvalidDataException("The game hashes archive holds no database export (.mdbx)");
+            await using var entryStream = export.Open();
+            var settings = new DatomStoreSettings { Path = extractionDirectory.Path / DatabaseFileName };
+            using var store = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings);
+            await store.ImportAsync(entryStream);
         }
 
         var finalDirectory = _hashDatabaseLocation / name;
@@ -678,7 +687,6 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     {
         foreach (var connection in _databases.Values)
         {
-            connection.Backend.Dispose();
             connection.Store.Dispose();
         }
     }

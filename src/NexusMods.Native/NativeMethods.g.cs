@@ -355,6 +355,210 @@ namespace NexusMods.Native
         [DllImport(__DllName, EntryPoint = "lp_nx_write", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_nx_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
+        /// <summary>
+        ///  Opens (or creates) the database file at the UTF-8 `path`, or an in-memory database when `path_len` is 0, and
+        ///  writes its handle to `out_db`. Transactions are written to disk before they return when `durable` is not 0.
+        ///  `clock` (may be null for the system clock) gives each transaction's timestamp.
+        ///
+        ///  # Safety
+        ///  `path` must point to `path_len` readable bytes; `out_db` and `out` must be writable; `clock_context` must stay
+        ///  valid for as long as the database is open.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_open", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_open(byte* path, nuint path_len, byte durable, delegate* unmanaged[Cdecl]<void*, long> clock, void* clock_context, LpDb** out_db, LpBuffer* @out);
+
+        /// <summary>
+        ///  Closes a database. With `compact` not 0 it first gives back the space of freed pages, which needs every
+        ///  snapshot and cursor to be freed; if one is still alive, the database closes without compacting and the call
+        ///  returns [`LP_ERROR`] with the reason.
+        ///
+        ///  # Safety
+        ///  `db` must come from [`lp_db_open`], must not be in use by another call, and must not be closed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_close", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_close(LpDb* db, byte compact, LpBuffer* @out);
+
+        /// <summary>
+        ///  The id of the last committed transaction.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_last_tx", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern ulong lp_db_last_tx(LpDb* db);
+
+        /// <summary>
+        ///  Takes a read view of the database as of its last transaction and writes its handle to `out_snapshot`.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `out_snapshot` and `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_snapshot", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_snapshot(LpDb* db, LpSnapshot** out_snapshot, LpBuffer* @out);
+
+        /// <summary>
+        ///  The transaction a snapshot shows the database as of.
+        ///
+        ///  # Safety
+        ///  `snapshot` must be a live snapshot.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_snapshot_tx", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern ulong lp_snapshot_tx(LpSnapshot* snapshot);
+
+        /// <summary>
+        ///  Writes the largest entity id of a partition to `out_id` and returns 1, or returns 0 when the partition is empty.
+        ///  Returns -1 if the database could not be read.
+        ///
+        ///  # Safety
+        ///  `snapshot` must be a live snapshot; `out_id` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_snapshot_max_id", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_snapshot_max_id(LpSnapshot* snapshot, byte partition, ulong* out_id);
+
+        /// <summary>
+        ///  Frees a snapshot.
+        ///
+        ///  # Safety
+        ///  `snapshot` must come from [`lp_db_snapshot`] and must not be freed twice. Cursors made from it stay usable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_snapshot_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_snapshot_free(LpSnapshot* snapshot);
+
+        /// <summary>
+        ///  Creates a cursor on a snapshot. It is not on any datom until it is seeked.
+        ///
+        ///  # Safety
+        ///  `snapshot` must be a live snapshot.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern LpCursor* lp_cursor_new(LpSnapshot* snapshot);
+
+        /// <summary>
+        ///  Moves to the first datom at or after `key`. Returns 1 and fills `view` when on a datom, 0 past the end, -1 on
+        ///  a read error ([`lp_cursor_error`] says why).
+        ///
+        ///  # Safety
+        ///  `cursor` must be a live cursor used by one thread at a time; `key` must point to `key_len` bytes; `view` must
+        ///  be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_seek", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_seek(LpCursor* cursor, byte* key, nuint key_len, LpDatomView* view);
+
+        /// <summary>
+        ///  Moves to the last datom before `key`. Returns like [`lp_cursor_seek`].
+        ///
+        ///  # Safety
+        ///  As for [`lp_cursor_seek`].
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_seek_prev", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_seek_prev(LpCursor* cursor, byte* key, nuint key_len, LpDatomView* view);
+
+        /// <summary>
+        ///  Moves to the next datom. Returns like [`lp_cursor_seek`].
+        ///
+        ///  # Safety
+        ///  `cursor` must be a live cursor used by one thread at a time; `view` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_next", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_next(LpCursor* cursor, LpDatomView* view);
+
+        /// <summary>
+        ///  Moves to the previous datom. Returns like [`lp_cursor_seek`].
+        ///
+        ///  # Safety
+        ///  As for [`lp_cursor_next`].
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_prev", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_prev(LpCursor* cursor, LpDatomView* view);
+
+        /// <summary>
+        ///  Fills `view` with the datom under the cursor and returns 1, or returns 0 when the cursor is not on a datom.
+        ///
+        ///  # Safety
+        ///  `cursor` must be a live cursor; `view` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_current", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_current(LpCursor* cursor, LpDatomView* view);
+
+        /// <summary>
+        ///  Writes the message of the cursor's last read error to `out` (empty if there was none).
+        ///
+        ///  # Safety
+        ///  `cursor` must be a live cursor; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_error", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cursor_error(LpCursor* cursor, LpBuffer* @out);
+
+        /// <summary>
+        ///  Frees a cursor.
+        ///
+        ///  # Safety
+        ///  `cursor` must come from [`lp_cursor_new`] and must not be freed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cursor_free", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_cursor_free(LpCursor* cursor);
+
+        /// <summary>
+        ///  Commits a transaction of `count` datoms in the .NET `IndexSegment` layout. Entity ids in the temporary
+        ///  partition become new ids. The output is the transaction result (see the module documentation).
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `segment` must point to `segment_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_transact", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_transact(LpDb* db, byte* segment, nuint segment_len, uint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Removes entities and every trace of them, history and transaction log included (`Excise`). The output is the
+        ///  transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `ids` must point to `count` entity ids; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_excise", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_excise(LpDb* db, ulong* ids, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Brings the stored attribute definitions in line with the declared ones (`SimpleMigration`). `definitions` is a
+        ///  list of `[u16 symbol length][UTF-8 Namespace/Name][u8 value tag][u8 indexed flags][u8 many][u8 no history]
+        ///  [u8 optional]`. The output is `[u8 0]` when nothing changed, else `[u8 1]` and the transaction result.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `definitions` must point to `len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_migrate", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_migrate(LpDb* db, byte* definitions, nuint len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Rewrites or deletes stored datoms in place, without a new transaction (`ScanUpdate`): `callback` sees every
+        ///  datom of every index. The output is `[u8 1]` if anything changed, else `[u8 0]`.
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `callback` must follow [`LpScanCallback`]; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_scan_update", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_scan_update(LpDb* db, delegate* unmanaged[Cdecl]<void*, byte*, nuint, byte**, nuint*, byte> callback, void* context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Writes the whole database in MnemonicDB's export format (`MDBX` version 1) through `callback`. The output is
+        ///  the number of datoms written (`u64`).
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `callback` must follow [`LpWriteCallback`]; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_export", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_export(LpDb* db, delegate* unmanaged[Cdecl]<void*, byte*, nuint, int> callback, void* context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Replaces the whole database with an export read through `callback`. The output is the number of datoms read
+        ///  (`u64`).
+        ///
+        ///  # Safety
+        ///  `db` must be an open database; `callback` must follow [`LpReadCallback`]; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_db_import", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_db_import(LpDb* db, delegate* unmanaged[Cdecl]<void*, byte*, nuint, nint> callback, void* context, LpBuffer* @out);
+
 
     }
 
@@ -374,6 +578,43 @@ namespace NexusMods.Native
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct LpCancel
     {
+    }
+
+    /// <summary>
+    ///  An open database.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpDb
+    {
+    }
+
+    /// <summary>
+    ///  A read view of the database as of one transaction.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpSnapshot
+    {
+    }
+
+    /// <summary>
+    ///  A read position in a snapshot.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpCursor
+    {
+    }
+
+    /// <summary>
+    ///  The datom under a cursor: its stored key (prefix and value, or only the hash of a hashed blob) and the stored
+    ///  value (the rest of a hashed blob, else empty). Valid until the cursor moves or is freed.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpDatomView
+    {
+        public byte* key;
+        public nuint key_len;
+        public byte* extra;
+        public nuint extra_len;
     }
 
 

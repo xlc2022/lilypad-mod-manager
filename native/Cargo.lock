@@ -380,6 +380,7 @@ dependencies = [
  "csbindgen",
  "flate2",
  "globset",
+ "lilypad_db",
  "lz4_flex",
  "md-5",
  "rayon",

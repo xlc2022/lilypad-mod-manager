@@ -14,7 +14,7 @@ public class TestsFor_0008_AddCollectionId(ITestOutputHelper helper) : ALegacyDa
     [Fact]
     public async Task Test()
     {
-        await using var tempConnection = await ConnectionFor("Migration-8.rocksdb.zip");
+        await using var tempConnection = await ConnectionFor("Migration-8.zip");
 
         var db = tempConnection.Connection.Db;
 

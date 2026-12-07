@@ -9,7 +9,6 @@ using NexusMods.MnemonicDB.BindingConverters;
 using NexusMods.MnemonicDB.QueryFunctions;
 using NexusMods.MnemonicDB.Storage;
 using NexusMods.MnemonicDB.Storage.Abstractions;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
 using NexusMods.Paths;
 
 namespace NexusMods.MnemonicDB;
@@ -72,15 +71,6 @@ public static class Services
         DatomStoreSettings settings)
     {
         services.AddSingleton(settings);
-        return services;
-    }
-
-    /// <summary>
-    /// Adds the RocksDB backend to the service collection.
-    /// </summary>
-    public static IServiceCollection AddRocksDbBackend(this IServiceCollection services)
-    {
-        services.AddSingleton<IStoreBackend, Backend>();
         return services;
     }
 }

@@ -10,7 +10,7 @@ public class TestsFor_0005_MD5Hashes(ITestOutputHelper helper) : ALegacyDatabase
     [Fact]
     public async Task NoMd5()
     {
-        await using var tempConnection = await ConnectionFor("Migration-5.rocksdb.zip");
+        await using var tempConnection = await ConnectionFor("Migration-5.zip");
 
         var db = tempConnection.Connection.Db;
 

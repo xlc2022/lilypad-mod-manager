@@ -61,7 +61,6 @@
     <PackageVersion Include="Halgari.Jamarino.IntervalTree" Version="1.0.0-alpha" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="9.0.8" />
     <PackageVersion Include="Reloaded.Memory" Version="9.4.2" />
-    <PackageVersion Include="RocksDB" Version="9.10.0.55496" />
     <PackageVersion Include="System.CodeDom" Version="9.0.0" />
     <PackageVersion Include="Weave" Version="2.1.0" />
   </ItemGroup>

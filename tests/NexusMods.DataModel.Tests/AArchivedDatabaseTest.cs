@@ -1,3 +1,6 @@
+using NexusMods.DataModel;
+using NexusMods.MnemonicDB.Storage;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Diagnostics;
 using System.IO.Compression;
 using FluentAssertions;
@@ -78,7 +81,6 @@ public abstract class AArchivedDatabaseTest
             .AddSettings<LoggingSettings>()
             .AddOSInterop()
             .AddRuntimeDependencies()
-            .AddRocksDbBackend()
             .AddFileHashes()
             .AddFileSystem()
             .AddDataModel()
@@ -162,11 +164,15 @@ public abstract class AArchivedDatabaseTest
 
         var workingFolder = temporaryFileManager.CreateFolder();
         
-        ZipFile.ExtractToDirectory(path.ToString(), workingFolder.Path.ToString());
-        
-        var datamodelFolder = workingFolder.Path.Combine("MnemonicDB.rocksdb");
-        datamodelFolder.DirectoryExists().Should().BeTrue("the extracted database folder should exist");
-        datamodelFolder.EnumerateFiles().Should().NotBeEmpty("the extracted database folder should contain files");
+        // The archive holds a database export (`datamodel export`): import it into a new database file.
+        var databaseFile = workingFolder.Path.Combine("Database").Combine(DataModelSettings.DatabaseFileName);
+        using (var archive = ZipFile.OpenRead(path.ToString()))
+        {
+            var entry = archive.Entries.Single(e => e.Name.EndsWith(".mdbx", StringComparison.Ordinal));
+            await using var exportStream = entry.Open();
+            using var importStore = new DatomStore(NullLogger<DatomStore>.Instance, new DatomStoreSettings { Path = databaseFile });
+            await importStore.ImportAsync(exportStream);
+        }
         
         var host = new HostBuilder()
             .ConfigureServices(s =>
@@ -174,7 +180,7 @@ public abstract class AArchivedDatabaseTest
                     AddServices(s);
                     s.AddDatomStoreSettings(new DatomStoreSettings
                         {
-                            Path = datamodelFolder
+                            Path = databaseFile
                         }
                     );
                 }

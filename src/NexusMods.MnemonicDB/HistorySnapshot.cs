@@ -1,12 +1,12 @@
 using System;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.IndexSegments;
-using NexusMods.MnemonicDB.Storage.RocksDbBackend;
+using NexusMods.MnemonicDB.Storage;
 
 namespace NexusMods.MnemonicDB;
 
 
-using ResultIterator = HistoryRefDatomEnumerator<RocksDbIteratorWrapper, RocksDbIteratorWrapper>;
+using ResultIterator = HistoryRefDatomEnumerator<NativeIterator, NativeIterator>;
 
 /// <summary>
 /// This is a wrapper around snapshots that allows you to query the snapshot as of a specific transaction

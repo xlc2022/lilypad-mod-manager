@@ -1,9 +1,11 @@
 //! Lilypad's datom database: the port of MnemonicDB 0.28.2 to Rust (see `docs/agents/mnemonicdb-port.md`).
 //!
-//! Phase 2 of the port: the engine on its own, not yet used by the app.
+//! The app reaches it through `lilypad_core`'s `lp_db_*` functions.
 
 pub mod attrs;
 pub mod compare;
+pub mod cursor;
 pub mod history;
 pub mod key;
+pub mod segment;
 pub mod store;

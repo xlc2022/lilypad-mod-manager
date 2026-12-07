@@ -1,7 +1,7 @@
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.Internals;
 
-namespace NexusMods.MnemonicDB.Storage.RocksDbBackend
+namespace NexusMods.MnemonicDB.Storage
 {
     /// <summary>
     /// An enumerator that returns all datoms whose timestamp is less than or equal to a given transaction id.

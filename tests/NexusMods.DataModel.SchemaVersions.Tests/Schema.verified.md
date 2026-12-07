@@ -3,7 +3,7 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0x4D9A45463DF100B7
+   - Fingerprint: 0xE9034750A38BB72B
    - Total attributes: 237
    - Total namespaces: 76
    
@@ -144,7 +144,7 @@ models in the app, then validate the tests to update this file.
 | NexusMods.MnemonicDB.DatomStore/Indexed                                            | UInt8                   | False   | False | False     | 
 | NexusMods.MnemonicDB.DatomStore/NoHistory                                          | Null                    | False   | False | False     | 
 | NexusMods.MnemonicDB.DatomStore/Optional                                           | Null                    | False   | False | False     | 
-| NexusMods.MnemonicDB.DatomStore/UniqueId                                           | Ascii                   | False   | False | False     | 
+| NexusMods.MnemonicDB.DatomStore/UniqueId                                           | Ascii                   | True    | False | False     | 
 | NexusMods.MnemonicDB.DatomStore/ValueType                                          | UInt8                   | False   | False | False     | 
 | NexusMods.MnemonicDB.Transaction/ExcisedDatoms                                     | UInt64                  | False   | False | False     | 
 | NexusMods.MnemonicDB.Transaction/Timestamp                                         | Int64                   | False   | False | False     | 

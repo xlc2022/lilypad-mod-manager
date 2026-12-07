@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using NexusMods.MnemonicDB.Abstractions;
 
-namespace NexusMods.MnemonicDB.Storage.RocksDbBackend;
+namespace NexusMods.MnemonicDB.Storage;
 
 /// <summary>
 /// A small chunk of off-heap memory used to defensively copy the value of a pointer

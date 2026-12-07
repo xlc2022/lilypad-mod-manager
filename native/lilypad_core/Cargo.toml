@@ -15,6 +15,7 @@ name = "lilypad-fingerprint"
 path = "src/fingerprint_cli.rs"
 
 [dependencies]
+lilypad_db = { path = "../lilypad_db" }
 base64 = "0.22"
 globset = "0.4"
 rayon = "1.10"
