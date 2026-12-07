@@ -3,8 +3,8 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0x2ADA9709EB83DDA3
-   - Total attributes: 236
+   - Fingerprint: 0x4D9A45463DF100B7
+   - Total attributes: 237
    - Total namespaces: 76
    
 ## Attributes
@@ -127,6 +127,7 @@ models in the app, then validate the tests to update this file.
 | NexusMods.Loadouts.LocalGameFile/Hash                                              | UInt64                  | False   | False | False     | 
 | NexusMods.Loadouts.LocalGameFile/Path                                              | Tuple3_Ref_UShort_Utf8I | False   | False | False     | 
 | NexusMods.Loadouts.LocalGameFile/Size                                              | UInt64                  | False   | False | False     | 
+| NexusMods.Loadouts.LocalGameFile/StoreMd5                                          | UInt128                 | False   | False | False     | 
 | NexusMods.Loadouts.LocalGameFile/StoreSha1                                         | Blob                    | False   | False | False     | 
 | NexusMods.Loadouts.SortOrder/Loadout                                               | Reference               | True    | False | False     | 
 | NexusMods.Loadouts.SortOrder/ParentEntity                                          | UInt128                 | True    | False | False     | 
