@@ -47,6 +47,7 @@ Product decisions already made (do not reopen them without the owner):
 | `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer), `refresh-games-list.yaml`. |
 | `native/` | Rust workspace. `lilypad_core` is the native library the app loads (C ABI, JSON in and out); see `docs/agents/rust-migration.md`. |
 | `src/NexusMods.Native` | .NET side of the Rust library: generated P/Invoke declarations and safe wrappers. |
+| `src/NexusMods.MnemonicDB*`, `src/NexusMods.HyperDuck` | The database library (upstream MnemonicDB v0.28.2, archived upstream), built from source here while it is ported to Rust: see `docs/agents/mnemonicdb-port.md`. Change it only as part of that port. |
 | `extern/` | Git submodules. Only `extern/SMAPI` is needed to build. |
 
 Good upstream reading before deep changes: `docs/developers/concepts/0000-immutable-modlists.md`,
