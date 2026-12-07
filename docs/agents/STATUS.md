@@ -26,6 +26,7 @@ Last reviewed: 2026-12-06.
 | One Steam sign-in for every game (top bar button, CLI `steam status / logout`); saved sign-in read and written in Rust | #34 |
 | GOG sign-in (top bar button) and GOG game file checks by MD5, all in Rust | #35 |
 | Delete upstream database compat: the 9 upstream schema migrations, their legacy test databases, and 4 record types only old databases held | #50 |
+| Move to .NET 11 (SDK 11, all tests on Microsoft.Testing.Platform) | #53 |
 
 ## Open, in priority order
 
@@ -50,5 +51,5 @@ Last reviewed: 2026-12-06.
   (#29). Step 4 (7z/zip) was dropped by the owner on
   2026-12-07: extraction stays on the bundled `7zz`. Loadout engine decisions (sync rule table and tree
   building) moved to Rust (#41); the acting half (`RunActions`) is still C#.
-- Verify Dependabot bumps on .NET 9 before merging. For `System.CommandLine`, also run the CLI tests.
+- Verify Dependabot bumps on .NET 11 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
