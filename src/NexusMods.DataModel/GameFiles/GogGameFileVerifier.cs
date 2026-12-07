@@ -9,6 +9,7 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Gog;
 using NexusMods.Native.Indexing;
 using NexusMods.Paths;
@@ -200,7 +201,7 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
     /// </summary>
     private static async Task<Md5Value?[]> HashFiles(GameInstallation installation, GamePath[] paths, CancellationToken cancellationToken)
     {
-        var fullPaths = paths.Select(path => installation.Locations.ToAbsolutePath(path)).Select(p => p.ToNativeSeparators(p.FileSystem.OS)).ToArray();
+        var fullPaths = paths.Select(path => installation.Locations.ToAbsolutePath(path)).Select(RealDisk.PathOf).ToArray();
         var hex = await Task.Run(() => NativeFileIndexer.Md5Files(fullPaths, cancellationToken: cancellationToken), cancellationToken);
         return hex.Select(h => h is null ? (Md5Value?)null : Md5Value.FromHex(h)).ToArray();
     }
