@@ -528,3 +528,216 @@ fn slices_run_both_ways() {
         .collect();
     assert_eq!(backward, vec![u64v(50), u64v(40), u64v(30), u64v(20)]);
 }
+
+#[test]
+fn as_of_and_history_views() {
+    let store = Store::in_memory(options()).unwrap();
+    let a = declare(
+        &store,
+        &[Attr {
+            flags: INDEXED_FLAG,
+            ..attr("Test/Size", ValueTag::UInt64)
+        }],
+    )[0];
+    let r1 = store
+        .transact(&[assert(ENTITY_TEMP | 1, a, ValueTag::UInt64, u64v(1))])
+        .unwrap();
+    let e = r1.remaps[0].1;
+    let r2 = store
+        .transact(&[assert(e, a, ValueTag::UInt64, u64v(2))])
+        .unwrap();
+    let r3 = store
+        .transact(&[retract(e, a, ValueTag::UInt64, u64v(2))])
+        .unwrap();
+    let r4 = store
+        .transact(&[assert(e, a, ValueTag::UInt64, u64v(1))])
+        .unwrap();
+    let s = store.snapshot().unwrap();
+
+    let at = |tx: u64| values(&s.entity_as_of(e, tx).unwrap());
+    assert_eq!(at(r1.tx_id - 1), vec![]);
+    assert_eq!(at(r1.tx_id), vec![(a, u64v(1), false)]);
+    assert_eq!(at(r2.tx_id), vec![(a, u64v(2), false)]);
+    assert_eq!(at(r3.tx_id), vec![]);
+    assert_eq!(at(r4.tx_id), vec![(a, u64v(1), false)]);
+
+    // The AVET index as of the second transaction, both directions.
+    let low = Datom::new(
+        KeyPrefix::new(
+            0,
+            a,
+            TX_MIN,
+            false,
+            ValueTag::UInt64,
+            IndexType::AvetCurrent,
+        ),
+        u64v(0),
+    )
+    .to_key();
+    let high = Datom::new(
+        KeyPrefix::new(
+            u64::MAX,
+            a,
+            TX_MAX,
+            false,
+            ValueTag::UInt64,
+            IndexType::AvetCurrent,
+        ),
+        u64v(9),
+    )
+    .to_key();
+    let forward = s.slice_as_of(&low, &high, false, r2.tx_id).unwrap();
+    assert_eq!(values(&forward), vec![(a, u64v(2), false)]);
+    let backward = s.slice_as_of(&high, &low, true, r2.tx_id).unwrap();
+    assert_eq!(values(&backward), vec![(a, u64v(2), false)]);
+
+    // The history view holds every assertion and retraction, in AVET order (value, entity, transaction).
+    let all = s.slice_history(&low, &high, false).unwrap();
+    assert_eq!(
+        values(&all),
+        vec![
+            (a, u64v(1), false),
+            (a, u64v(1), true),
+            (a, u64v(1), false),
+            (a, u64v(2), false),
+            (a, u64v(2), true)
+        ]
+    );
+    assert_eq!(all[2].t(), r4.tx_id);
+}
+
+#[test]
+fn excise_removes_every_trace_of_an_entity() {
+    let store = Store::in_memory(options()).unwrap();
+    let ids = declare(
+        &store,
+        &[
+            Attr {
+                flags: INDEXED_FLAG,
+                ..attr("Test/Size", ValueTag::UInt64)
+            },
+            attr("Test/Parent", ValueTag::Reference),
+            attr(
+                "NexusMods.MnemonicDB.Transaction/ExcisedDatoms",
+                ValueTag::UInt64,
+            ),
+        ],
+    );
+    let (size, parent, excised) = (ids[0], ids[1], ids[2]);
+    let r = store
+        .transact(&[
+            assert(ENTITY_TEMP | 1, size, ValueTag::UInt64, u64v(1)),
+            assert(
+                ENTITY_TEMP | 2,
+                parent,
+                ValueTag::Reference,
+                u64v(ENTITY_TEMP | 1),
+            ),
+        ])
+        .unwrap();
+    let (e, other) = (r.remaps[0].1, r.remaps[1].1);
+    store
+        .transact(&[assert(e, size, ValueTag::UInt64, u64v(2))])
+        .unwrap();
+    let x = store.excise(&[e]).unwrap();
+
+    for index in [
+        IndexType::EavtCurrent,
+        IndexType::EavtHistory,
+        IndexType::AevtCurrent,
+        IndexType::AevtHistory,
+        IndexType::AvetCurrent,
+        IndexType::AvetHistory,
+        IndexType::TxLog,
+    ] {
+        assert!(
+            of_entity(&store, index, e).is_empty(),
+            "{index:?} still has the entity"
+        );
+    }
+    // Other entities keep their datoms, and the transaction records how many current datoms went.
+    assert_eq!(of_entity(&store, IndexType::EavtCurrent, other).len(), 1);
+    let tx = store.snapshot().unwrap().entity(x.tx_id).unwrap();
+    assert!(values(&tx).contains(&(excised, u64v(1), false)));
+}
+
+#[test]
+fn scan_update_rewrites_keys_in_place() {
+    let store = Store::in_memory(options()).unwrap();
+    let a = declare(&store, &[attr("Test/Size", ValueTag::UInt64)])[0];
+    let e = store
+        .transact(&[assert(ENTITY_TEMP | 1, a, ValueTag::UInt64, u64v(1))])
+        .unwrap()
+        .remaps[0]
+        .1;
+    let tx = store.last_tx();
+    let changed = store
+        .scan_update(|prefix, value| {
+            if prefix.a() == a && value == u64v(1).as_slice() {
+                ScanResult::Update(u64v(10))
+            } else {
+                ScanResult::None
+            }
+        })
+        .unwrap();
+    assert!(changed);
+    assert_eq!(store.last_tx(), tx);
+    assert_eq!(
+        values(&of_entity(&store, IndexType::EavtCurrent, e)),
+        vec![(a, u64v(10), false)]
+    );
+    assert_eq!(
+        values(&of_entity(&store, IndexType::TxLog, e)),
+        vec![(a, u64v(10), false)]
+    );
+    assert!(!store.scan_update(|_, _| ScanResult::None).unwrap());
+}
+
+#[test]
+fn migrating_attributes_adds_them_and_changes_their_index() {
+    let store = Store::in_memory(options()).unwrap();
+    let def = |flags: u8| AttributeDefinition {
+        symbol: "Test/Hash".into(),
+        tag: ValueTag::UInt64,
+        indexed_flags: flags,
+        many: false,
+        no_history: false,
+        optional: true,
+    };
+    assert!(store.migrate_attributes(&[def(0)]).unwrap().is_some());
+    assert!(store.migrate_attributes(&[def(0)]).unwrap().is_none());
+    let a = store.attributes().id_of("Test/Hash").unwrap();
+    assert!(store.attributes().get(a).optional);
+    let e = store
+        .transact(&[assert(ENTITY_TEMP | 1, a, ValueTag::UInt64, u64v(1))])
+        .unwrap()
+        .remaps[0]
+        .1;
+    store
+        .transact(&[assert(e, a, ValueTag::UInt64, u64v(2))])
+        .unwrap();
+    assert!(of_entity(&store, IndexType::AvetCurrent, e).is_empty());
+
+    // Turning the index on copies current and past values into AVET; turning it off removes them again.
+    store
+        .migrate_attributes(&[def(INDEXED_FLAG)])
+        .unwrap()
+        .unwrap();
+    assert!(store.attributes().get(a).is_indexed());
+    assert_eq!(
+        values(&of_entity(&store, IndexType::AvetCurrent, e)),
+        vec![(a, u64v(2), false)]
+    );
+    assert_eq!(of_entity(&store, IndexType::AvetHistory, e).len(), 2);
+    store.migrate_attributes(&[def(0)]).unwrap().unwrap();
+    assert!(of_entity(&store, IndexType::AvetCurrent, e).is_empty());
+    assert!(of_entity(&store, IndexType::AvetHistory, e).is_empty());
+
+    // A changed value type needs a written migration.
+    let mut changed = def(0);
+    changed.tag = ValueTag::Utf8;
+    assert!(matches!(
+        store.migrate_attributes(&[changed]),
+        Err(Error::Invalid(_))
+    ));
+}

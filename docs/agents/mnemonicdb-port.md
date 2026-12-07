@@ -90,12 +90,15 @@ cutover and the highest risk.
 ## Progress
 
 - Phase 1 (vendored source): done, #43.
-- Phase 2, first part: `native/lilypad_db` has the key layout, the value comparisons and five orderings, the store
-  on `redb` (one table, keys in `GlobalCompare` order), transaction processing with the 0.28.2 rules, attribute
-  definitions read from datoms, bootstrap, id allocation, snapshots and slices. Still to do in phase 2: as-of and
-  history views (`AsOfSnapshot`, the time-filtered enumerators), and the tx functions (`Excise`, `ScanUpdate`,
-  `FlushAndCompact`, `SimpleMigration`).
-- Differences from 0.28.2, each a bug fix, are listed at the top of `native/lilypad_db/src/store.rs`.
+- Phase 2 (engine on its own): `native/lilypad_db` has the key layout, the value comparisons and five orderings,
+  the store on `redb` (one table, keys in `GlobalCompare` order), transaction processing with the 0.28.2 rules,
+  attribute definitions read from datoms, bootstrap, id allocation, snapshots and slices, the history and as-of
+  views (`history.rs`), and the transaction functions: `excise`, `scan_update`, `migrate_attributes`
+  (`SimpleMigration`) and `compact` (`FlushAndCompact`).
+- Differences from 0.28.2, each a bug fix, are listed at the top of `native/lilypad_db/src/store.rs` and
+  `history.rs`. In the transaction functions: `excise` and `migrate_attributes` commit in one transaction (0.28.2
+  used two or three commits), and turning an attribute's index on or off now fills or clears the history AVET from
+  the attribute's history (0.28.2 used its current values for both).
 
 ### Storage benchmark (phase 2)
 

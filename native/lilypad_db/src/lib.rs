@@ -4,5 +4,6 @@
 
 pub mod attrs;
 pub mod compare;
+pub mod history;
 pub mod key;
 pub mod store;

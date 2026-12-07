@@ -28,16 +28,21 @@ migrations) runs in Rust. C# keeps only thin generated models and wrappers for i
   `HyperDuck.csproj` left out). All app references are project references now. Full solution builds; these
   test projects pass: DataModel.SchemaVersions (21), DataModel (44), DataModel.Synchronizer (42), Library (2),
   Collections (9), GarbageCollection.DataModel (5).
-- Phase 2, first part (verified by `cargo test` in `native/`, 17 tests): `native/lilypad_db` with keys, orderings,
-  the `redb` store, transaction rules, attribute cache, bootstrap, ids, snapshots, slices; benchmark example.
-- Not started: as-of/history views and tx functions (rest of phase 2), phases 3 to 7.
+- Phase 2 (verified by `cargo test` in `native/`, 21 tests): `native/lilypad_db` with keys, orderings, the `redb`
+  store, transaction rules, attribute cache, bootstrap, ids, snapshots, slices, history and as-of views, excise,
+  scan update, attribute migration, compaction; benchmark example.
+- Not started: phases 3 to 7.
 - Moving code to Rust? Old C# code deleted: not yet (no code moved).
 
 ## Next steps
 
-1. Rest of phase 2: as-of views (port `AsOfSnapshot`, `TimeFilteredEnumerator`,
-   `TimeFilteredRetractionEnumerator` and `HistorySnapshot` from `src/NexusMods.MnemonicDB`), then the tx functions
-   in `src/NexusMods.MnemonicDB/InternalTxFunctions`.
+1. Phase 3, the cutover. Start with the C ABI of `lilypad_db` in `lilypad_core` (binary, not JSON: see
+   "Interop for the database" in the plan): open/close, transact (packed datoms in, tx id and remaps out),
+   snapshot handles, slice/history/as-of reads returning packed keys, the tx functions. Then replace
+   `src/NexusMods.MnemonicDB/Storage` (`DatomStore`, `RocksDbBackend`) with calls to it, keeping `IDatomStore`,
+   `ISnapshot` and the slice descriptors. Snapshots in 0.28.2 iterate keys one by one (`ILowLevelIterator`,
+   `ISliceDescriptor.ShouldContinue`); give each slice descriptor its from/to bounds instead of per-key callbacks.
+2. Decide with the owner when to compact the `redb` file (on close, or past a freed-space threshold).
 
 ## Files and areas touched
 
