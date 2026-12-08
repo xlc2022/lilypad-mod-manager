@@ -260,8 +260,8 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
    registered in that project's `Services.cs`; the folder does not exist until the first one) with a test. Rust
    (`native/lilypad_db/src/schema.rs`) decides which migrations are due and commits each one; the migration
    bodies are C#. There are none yet: the upstream migrations were deleted (#50) because no databases from before
-   Lilypad exist, so the first one is `_0001_`. #50 is also the first build the owner uses for real, so from
-   then on every change to stored data or to the `lilypad.db` layout must keep existing databases working,
+   Lilypad exist, so the first one is `_0001_`. `main` as of #61 is the first build the owner uses for real (#50 was
+   never deployed), so from then on every change to stored data or to the `lilypad.db` layout must keep existing databases working,
    through a migration. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
    merges first.
