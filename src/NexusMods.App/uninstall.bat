@@ -1,1 +1,1 @@
-NexusMods.App.exe uninstall-app
+LilypadModManager.exe uninstall-app

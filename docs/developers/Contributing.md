@@ -36,10 +36,10 @@ added from the **My Games** page or from the command line, using the built app (
 (`src/NexusMods.App/bin/Debug/net11.0`):
 
 ```bash
-NexusMods.App as-main game check-folder -f "/path/to/game"   # shows which supported game the folder holds
-NexusMods.App as-main game add-folder -f "/path/to/game"
-NexusMods.App as-main game folders                           # lists folders added by hand
-NexusMods.App as-main game forget-folder -f "/path/to/game"  # nothing on disk is touched
+LilypadModManager as-main game check-folder -f "/path/to/game"   # shows which supported game the folder holds
+LilypadModManager as-main game add-folder -f "/path/to/game"
+LilypadModManager as-main game folders                           # lists folders added by hand
+LilypadModManager as-main game forget-folder -f "/path/to/game"  # nothing on disk is touched
 ```
 
 A copy that isn't installed properly may not start, but the rest of the app works with it.
@@ -63,7 +63,7 @@ UI strings live in `.resx` files under `src/NexusMods.App.UI/Resources`; see
   ([`io.github.xlc2022.LilypadModManager.metainfo.xml`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/io.github.xlc2022.LilypadModManager.metainfo.xml))
   are in `src/NexusMods.App`, with [`icon.svg`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/icon.svg) and
   [`icon.ico`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/icon.ico). In the Desktop Entry, replace `${INSTALL_EXEC}` with the
-  absolute path to the `NexusMods.App` binary.
+  absolute path to the `LilypadModManager` binary.
 - Packages are built with [PupNet](https://github.com/kuiperzone/PupNet-Deploy), which runs `dotnet publish`
   first; see `.github/workflows/build-linux-pupnet.yaml` and the publish arguments in
   [`app.pupnet.conf`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/app.pupnet.conf). Without PupNet, still prefer `dotnet publish` to

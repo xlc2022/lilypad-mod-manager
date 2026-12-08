@@ -27,8 +27,8 @@ If you installed Lilypad from the installer (most common), you can remove it by 
 This part only applies if you are using Linux, have a portable install or have built the app from source and are running a development build. 
 
 - Open a terminal and run the following command (case-sensitive):
-  - On Windows `./NexusMods.App.exe uninstall-app`
-  - On Linux `./NexusMods.App uninstall-app`
+  - On Windows `./LilypadModManager.exe uninstall-app`
+  - On Linux `./LilypadModManager uninstall-app`
 
 
 ## Manual Uninstall (Fallback)

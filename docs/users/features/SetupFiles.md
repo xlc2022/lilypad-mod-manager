@@ -17,8 +17,8 @@ fingerprint** of the game folder, so the other computer can check that it ends u
 ??? tip "Store every mod in the file"
     The command line can store every mod in the file, so importing needs no downloads at all (the file is then
     much larger). Close the app first, then run
-    `NexusMods.App as-main loadout export -l "<loadout id>" -o "<file>.lpd" --embed-all`
-    (`NexusMods.App as-main loadouts list` shows the ids).
+    `LilypadModManager as-main loadout export -l "<loadout id>" -o "<file>.lpd" --embed-all`
+    (`LilypadModManager as-main loadouts list` shows the ids).
     The app's export button doesn't offer this yet.
 
 ## Importing a setup file

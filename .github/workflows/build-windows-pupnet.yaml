@@ -258,7 +258,7 @@ jobs:
           $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $install $_) -PathType Leaf) })
           if ($missing.Count -ne 0) { throw "Installer is missing: $($missing -join ', ')" }
           if (Test-Path -LiteralPath $db) { throw "The installer must not start Lilypad during a silent install." }
-          $app = Join-Path $install 'NexusMods.App.exe'
+          $app = Join-Path $install 'LilypadModManager.exe'
           foreach ($operation in 'create', 'reopen') {
             $run = Start-Process -FilePath $app -ArgumentList 'as-main', 'loadouts', 'list' -WorkingDirectory $smoke.FullName -Wait -PassThru
             if ($run.ExitCode -ne 0) { throw "App failed to $operation the database (exit $($run.ExitCode))." }
