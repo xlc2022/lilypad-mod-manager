@@ -1410,5 +1410,11 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="LoadoutCompare_FailedTitle" xml:space="preserve">
         <value>Check failed</value>
     </data>
+    <data name="MarkdownCodeBlock_CopyTooltip" xml:space="preserve">
+        <value>Copy to clipboard</value>
+    </data>
+    <data name="MarkdownCodeBlock_CopiedTooltip" xml:space="preserve">
+        <value>Copied</value>
+    </data>
 
 </root>

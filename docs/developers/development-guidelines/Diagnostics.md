@@ -104,7 +104,10 @@ Mod {ModA} overwrites {FileA} from Mod {ModB}. This will cause a runtime excepti
 You can fix this issue by not allowing {ModA} to overwrite {FileA}.
 ```
 
-You can use markdown formatting in the Details.
+You can use markdown formatting in the Details. Put anything the user has to paste somewhere else (Steam launch
+options, a command, a path) in a fenced code block: the app shows code blocks with selectable text and a copy button
+(`CopyableCodeBlockPlugin` in `src/NexusMods.App.UI/Controls/MarkdownRenderer`). Other text in the Details can be
+selected with the mouse and copied with Ctrl+C.
 
 ## Diagnostic Emitters
 

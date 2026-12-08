@@ -14,6 +14,8 @@ Diagnostics are divided into several types:
 | :material-alert:{style="color:#FEF08A"} Warning | Highlights something in the loadout which has an unintended adverse effect on the game. |
 | :material-alert-circle:{style="color:#F87171"} Critical | Highlights an error in the loadout which will render the game unplayable. |
 
+When a diagnostic asks you to paste something elsewhere, such as Steam launch options, the text is shown in a box with a :material-content-copy: copy button. Click it to copy the text, then paste it where the diagnostic says. You can also select any text in a diagnostic with the mouse and copy it with ++ctrl+c++.
+
 To get more information on the specific Health Check diagnostics for the game you are managing, please see the [Games](../games/index.md) section.
 
 ![A design mockup showing examples of multiple Health Check diagnostics](../images/0.7.2/HealthCheckExample.webp)

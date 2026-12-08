@@ -9,6 +9,7 @@
     xmlns:md="clr-namespace:Markdown.Avalonia;assembly=Markdown.Avalonia"
     xmlns:ctxt="clr-namespace:ColorTextBlock.Avalonia;assembly=ColorTextBlock.Avalonia"
     xmlns:controls="clr-namespace:Markdown.Avalonia.Controls;assembly=Markdown.Avalonia"
+    xmlns:ui="clr-namespace:NexusMods.App.UI.Controls"
     mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="800"
     x:Class="NexusMods.App.UI.Controls.MarkdownRenderer.MarkdownRendererView">
 
@@ -25,7 +26,8 @@
         https://github.com/whistyun/Markdown.Avalonia/blob/master/Markdown.Avalonia.Tight/StyleCollections/MarkdownStyleDefaultTheme.axaml
     -->
 
-    <md:MarkdownScrollViewer x:Name="MarkdownScrollViewer">
+    <!-- SelectionEnabled: text can be selected with the mouse and copied with Ctrl+C -->
+    <md:MarkdownScrollViewer x:Name="MarkdownScrollViewer" SelectionEnabled="True">
 
         <md:MarkdownScrollViewer.Styles>
             <!-- NOTE(erri120): designs from https://www.figma.com/design/NuC2DiIdnAZQQkYUSaK514/%F0%9F%93%B1Markdown-styles?node-id=10%3A12&t=mVpreGuSrLB54ms0-1 -->
@@ -179,20 +181,25 @@
 
                 <!-- code block (separate to inline code) -->
                 <Style Selector="^ Border.CodeBlock">
-                    <Setter Property="Padding" Value="8,4" />
+                    <Setter Property="Padding" Value="8,4,4,4" />
                     <Setter Property="Margin" Value="0,0,0,8" />
                     <Setter Property="BorderThickness" Value="2" />
                     <Setter Property="BorderBrush" Value="{StaticResource SurfaceTranslucentHighBrush}" />
                     <Setter Property="CornerRadius" Value="4" />
                     <Setter Property="Background" Value="{StaticResource SurfaceTranslucentLowBrush}" />
 
-                    <Style Selector="^ TextBlock">
+                    <!-- code blocks are built by CopyableCodeBlockPlugin: selectable text and a copy button -->
+                    <Style Selector="^ SelectableTextBlock.CodeBlock">
                         <Setter Property="FontFamily" Value="{StaticResource FontBodyCode}" />
                         <Setter Property="FontSize" Value="12" />
                         <Setter Property="LineHeight" Value="19.5" />
                         <Setter Property="Padding" Value="0" />
                         <Setter Property="Margin" Value="0" />
                         <Setter Property="Foreground" Value="{StaticResource NeutralModerateBrush}" />
+                    </Style>
+
+                    <Style Selector="^ ui|StandardButton.CodeBlock">
+                        <Setter Property="Margin" Value="4,0,0,0" />
                     </Style>
                 </Style>
 

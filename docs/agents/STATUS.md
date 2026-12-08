@@ -38,6 +38,7 @@ Last reviewed: 2026-12-08.
 | Observe Backend failure test states before the worker starts | #71 |
 | Steam file check reads each manifest's depot and branch from the app manifest (fixes the hang adding Cyberpunk) | #72 |
 | Steam file check asks for DLC depots under the DLC's app id (Phantom Liberty) | #73 |
+| Selectable, copyable diagnostic and dialog text; copy button on code blocks (Steam launch options) | #75 |
 
 ## Open, in priority order
 
