@@ -18,7 +18,7 @@ the decisions behind it, and the traps. It is a reference, not a plan: the port 
   the app checks the `main` copy of `manifest.json` for a newer one and imports it into
   `<hashes folder>/<id>/lilypad.db`.
 - No C# fallbacks: each phase deleted the C# it replaced.
-- Since #50 the database is real user data. Any later change to the layout or the stored data needs a migration
+- Since #61 (the first build the owner uses for real) the database is real user data. Any later change to the layout or the stored data needs a migration
   (see AGENTS.md, "Database schema changes").
 
 ## What runs where
