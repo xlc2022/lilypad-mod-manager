@@ -27,6 +27,11 @@ Product decisions already made (do not reopen them without the owner):
 - No telemetry of any kind.
 - Cross-machine checks **warn and never block** a launch or an import.
 - macOS is not a target.
+- Lilypad stays a **general Nexus Mods mod manager**: keep every game upstream supports, not just Cyberpunk 2077.
+  Don't propose cutting game support.
+- New logic goes in **Rust** (`native/`) wherever practical, not C#. The UI, the Nexus Mods API client and game
+  support stay C# (see [`docs/agents/rust-migration.md`](docs/agents/rust-migration.md)).
+- Archives are extracted by the bundled 7-Zip (`7zz`); extraction is not being rewritten in Rust.
 - Code namespaces and project names stay `NexusMods.*`. Renaming them would make every upstream fix
   impossible to port and is not planned.
 
@@ -43,8 +48,9 @@ Product decisions already made (do not reopen them without the owner):
 | `src/NexusMods.Cli`, `src/NexusMods.App.Cli` | CLI verbs (the app binary doubles as the CLI). |
 | `tests/` | Test projects, mostly xUnit v2. `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit. All run on Microsoft.Testing.Platform (see Toolchain). |
 | `tests/Games/NexusMods.Games.TestFramework` | Base classes for game tests (`AIsolatedGameTest`, `ACyberpunkIsolatedGameTest`). |
-| `docs/developers/` | Upstream developer docs (concepts, guidelines). Still accurate for the internals. |
-| `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer), `refresh-games-list.yaml`. |
+| `docs/developers/` | Upstream developer docs (concepts, guidelines). Still right about loadouts, DI, jobs and UI; out of date on storage (RocksDB is gone, see `docs/agents/mnemonicdb-port.md`) and game hashes (now committed in this repository). |
+| `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer, via `build-linux-pupnet.yaml` and `build-windows-pupnet.yaml`), `refresh-games-list.yaml`. |
+| `.github/dependabot.yml` | Dependabot for NuGet, Cargo and GitHub Actions. Keep it in step with repository changes (see Toolchain). |
 | `native/` | Rust workspace. `lilypad_core` is the native library the app loads (C ABI, JSON in and out); see `docs/agents/rust-migration.md`. |
 | `native/lilypad_db` | The Rust datom database: the app's database file (`lilypad.db`), reached through `lilypad_core`'s `lp_db_*` functions; see `docs/agents/mnemonicdb-port.md`. |
 | `src/NexusMods.Native` | .NET side of the Rust library: generated P/Invoke declarations and safe wrappers. |
@@ -77,6 +83,12 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   change the version in the `.csproj` too, or the app aborts at startup.
 - All package versions live in `Directory.Packages.props` (central package management). Never put a
   `Version=` on a `PackageReference` in a `.csproj`.
+- Dependabot (`.github/dependabot.yml`) ignores major versions of `Microsoft.Extensions.*`,
+  `Microsoft.AspNetCore.*`, `System.*` and SourceLink (they follow the .NET major and move with it, as one PR) and
+  of `Microsoft.Testing.*` (must match the test platform major that TUnit and `YTest.MTP.XUnit2` use), and ignores
+  the ICU package entirely (its version is repeated in the app `.csproj`). Cargo 0.x minor bumps are breaking, so they arrive as separate
+  PRs; `zip` and `zstd` are grouped because `zip` pins `zstd`'s version. When a change makes a rule here wrong,
+  update the Dependabot file in the same PR. Verify a bump builds and tests on .NET 11 before merging it.
 - **Rust** is needed too: `src/NexusMods.Native` runs `cargo build --release` for the library in `native/` on every
   build, so `cargo` must be on the PATH (rustup installs the version pinned in `native/rust-toolchain.toml`). The
   library is copied next to the app like any content file. `-p:LilypadSkipNativeBuild=true` skips Cargo and uses
@@ -112,7 +124,7 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   point at nothing on this machine, splitting out load orders, and listing the file contents the loadout needs. The
   C# importer only downloads mods, restores stored files, and writes the planned values to MnemonicDB (ids of records
   created by the same import are filled in there, from `refs`). Value tags that hold a record id are hard-coded in
-  `import.rs` (`Reference`, `Tuple3_Ref_UShort_Utf8I`); a MnemonicDB upgrade that adds one must update that list.
+  `import.rs` (`Reference`, `Tuple3_Ref_UShort_Utf8I`); a new value tag that holds one must be added to that list.
 - The loadout synchronizer's decisions are made by the Rust library (`native/lilypad_core/src/sync_plan.rs`, wrapped by
   `NativeSyncPlanner`): matching the disk, previous and loadout files by path (ignoring case exactly like `GamePath`)
   and the rule table that picks each file's actions. `ALoadoutSynchronizer.BuildSyncTree` returns the decided tree;
@@ -177,6 +189,12 @@ no .NET 11 SDK. Agents have copied the SDK out of Microsoft's container image in
    `dotnet test` work as on CI.
 3. If `data.nexusmods.com` is blocked, the build still works because `games.json` is committed.
 4. Rust (`cargo`, `rustup`) is preinstalled in these sandboxes, and crates.io is reachable.
+5. `PublishReadyToRun` (crossgen2) gets killed for lack of memory in the sandbox (exit 137); publish without it for
+   local checks.
+6. To check the Linux AppImage on a system without ICU (like the owner's NixOS, which runs AppImages through
+   Gear Lever or `appimage-run`), start the published app under `unshare -m` with `/dev/null` bind-mounted over
+   each system `libicu*`. Unhandled exceptions are written as FATAL to
+   `~/.local/state/LilypadModManager/Logs/nexusmods.app.main.current.log`.
 
 ### Tests that need secrets or a real game
 
@@ -202,7 +220,10 @@ no .NET 11 SDK. Agents have copied the SDK out of Microsoft's container image in
   PRs; merge with a merge commit (not squash), only when CI is green.
 - Keep PRs to one goal. Write the PR body for the owner, who reads it in plain language: what changed for the
   user, how it was tested, what still needs a real-machine check.
-- Do not skip, disable or quarantine a test to get CI green. Fix the cause, or ask.
+- Do not skip, disable or quarantine a test to get CI green, and do not just re-run a failed job. Fix the cause
+  at the root, or ask.
+- **No fallbacks of any kind** (owner's rule, 2026-12-07): never write code that quietly tries another way when
+  something fails. Fix the failure, or report it to the owner. The rule below is the Rust case of this one.
 - **No C# fallbacks for Rust code** (owner's rule, 2026-12-07). When logic moves to Rust, the final PR deletes the
   C# implementation: no environment-variable switch back to .NET, no `catch` that quietly runs the old code, no
   "this file system isn't the real disk, so use .NET" gate. Fallbacks hide Rust bugs. A failure of the Rust library
@@ -236,8 +257,12 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
 6. **Database schema changes** (new MnemonicDB attributes or models) update the schema snapshot
    `tests/NexusMods.DataModel.SchemaVersions.Tests/Schema.verified.md`. A change that has to rewrite data
    already in a database needs a migration in `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files
-   registered in that project's `Services.cs`) with a test. There are none yet: the upstream migrations were
-   deleted because no databases from before Lilypad exist, so the first one is `_0001_`. Two branches adding
+   registered in that project's `Services.cs`; the folder does not exist until the first one) with a test. Rust
+   (`native/lilypad_db/src/schema.rs`) decides which migrations are due and commits each one; the migration
+   bodies are C#. There are none yet: the upstream migrations were deleted (#50) because no databases from before
+   Lilypad exist, so the first one is `_0001_`. #50 is also the first build the owner uses for real, so from
+   then on every change to stored data or to the `lilypad.db` layout must keep existing databases working,
+   through a migration. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
    merges first.
 7. **Merging main into your branch** is preferred over rebasing once a PR is open. Never force-push a branch

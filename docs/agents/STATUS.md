@@ -4,7 +4,7 @@ Shared view of what is done and what is open. Feature PRs only move their own li
 [AGENTS.md](../../AGENTS.md#working-in-parallel). Work in progress is tracked by open PRs and
 [handoff notes](handoff/README.md), not in this file.
 
-Last reviewed: 2026-12-06.
+Last reviewed: 2026-12-08.
 
 ## Done
 
@@ -26,7 +26,15 @@ Last reviewed: 2026-12-06.
 | One Steam sign-in for every game (top bar button, CLI `steam status / logout`); saved sign-in read and written in Rust | #34 |
 | GOG sign-in (top bar button) and GOG game file checks by MD5, all in Rust | #35 |
 | Delete upstream database compat: the 9 upstream schema migrations, their legacy test databases, and 4 record types only old databases held | #50 |
-| Move to .NET 11 (SDK 11, all tests on Microsoft.Testing.Platform) | #53 |
+| Linux AppImage fixes for NixOS: bundle ICU, fix the crash on window close, log unhandled exceptions as FATAL | #13, #14 |
+| Preview packages `v0.0.2` and `v0.0.3` (version passed by the manual packaging workflow) | #31, #49 |
+| Remove the C# fallbacks around the Rust library | #36 |
+| Fix the test host crash when the database closes during load order updates | #38 |
+| Loadout engine decisions (sync rule table and tree building) in Rust | #41 |
+| Database (MnemonicDB) ported to Rust on `redb`; RocksDB removed ([mnemonicdb-port.md](mnemonicdb-port.md)) | #43, #44, #45, #48 |
+| Keep all app data (file hashes database, temp folder) under `LilypadModManager`; no `NexusMods.App` folder | #51 |
+| Dependabot for NuGet, Cargo and GitHub Actions, with ignore rules for runtime-versioned packages | #52, #59 |
+| Move to .NET 11 (SDK 11, all tests on Microsoft.Testing.Platform, StrawberryShake 16.8) | #53 |
 
 ## Open, in priority order
 
@@ -40,16 +48,13 @@ Last reviewed: 2026-12-06.
    for a harmless reason belong there. Possible follow-up: store the expected fingerprint at import so the check
    runs automatically after the first apply, without picking the setup file again.
 3. **"Embed all mods" option in the export UI.** The CLI has `--embed-all`; the app does not offer it yet.
-4. **Real-machine check of export/import and the fingerprint check** on the owner's Windows and Linux Cyberpunk
-   installs (needs the owner; agents cannot do this).
+4. **Real-machine checks** on the owner's Windows and Linux Cyberpunk installs (needs the owner; agents cannot
+   do this): export/import and the fingerprint check, and the Rust database (install a collection, sync, undo,
+   export/import, screens updating live).
 
 ## Housekeeping
 
-- Stepwise Rust migration: plan in [rust-migration.md](rust-migration.md); steps 0 and 1 done (#18), step 2
-  (game folder rescans in Rust) done (#21), step 3 (`.lpd` setup files read and written in Rust) done (#22).
-  Step 5 (Steam library detection in Rust) done (#26). Step 6 (Nx file store) done: reading (#27) and writing
-  (#29). Step 4 (7z/zip) was dropped by the owner on
-  2026-12-07: extraction stays on the bundled `7zz`. Loadout engine decisions (sync rule table and tree
-  building) moved to Rust (#41); the acting half (`RunActions`) is still C#.
+- Rust migration: see the status table in [rust-migration.md](rust-migration.md). Every planned step is done
+  or dropped; the loadout engine's acting half (`RunActions`) is still C# and needs the owner's go-ahead to move.
 - Verify Dependabot bumps on .NET 11 before merging. For `System.CommandLine`, also run the CLI tests.
-- The app's OAuth client id is upstream's (`nma`) and could be revoked; personal API key login is the fallback.
+- The app's OAuth client id is upstream's (`nma`) and could be revoked; users can also sign in with a personal API key.
