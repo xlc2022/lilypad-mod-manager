@@ -51,7 +51,7 @@ public class DepotChunkProvider : IChunkedStreamSource
                     (uint)chunk.CompressedSize.Value, (uint)chunk.UncompressedSize.Value
                 );
                 var server = await _session.CDNPool.GetServer();
-                var depotKey = await _session.GetDepotKey(_appId, _depotId);
+                var depotKey = await _session.GetDepotKey(_appId, _depotId, token);
                 string? cdnAuthToken = null;
 
                 var rented = ArrayPool<byte>.Shared.Rent(buffer.Length);

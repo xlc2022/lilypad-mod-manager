@@ -12,6 +12,10 @@ Click the Steam button in the top bar, or accept when Lilypad offers to check a 
 QR code with the Steam mobile app and approve the sign-in; the window closes by itself. When the sign-in expires,
 Lilypad asks you to scan a new code.
 
+Lilypad asks Steam only for the versions Steam says are installed in the game folder. If Steam is still
+updating the game, or won't hand out the file list for your account, Lilypad tells you why right away and lets
+you confirm a fresh install instead. Let Steam finish any update before adding a game.
+
 ## GOG
 Lilypad can check the files of most GOG games without signing in. Sign in only if GOG asks for an account
 before it lists the files of your version. Signing in opens GOG's page in your browser; afterwards the browser

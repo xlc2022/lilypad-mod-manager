@@ -32,6 +32,11 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     private static readonly GamePath NewArchive = new(LocationId.Game, "archive/pc/content/basegame_5_new.archive");
     private static readonly GamePath ModFile = new(LocationId.Game, "bin/x64/plugins/mod.dll");
 
+    private const uint SteamAppId = 1091500;
+    private const uint GameDepot = 1091501;
+    private const uint DlcDepot = 2138330;
+    private const ulong DlcManifest = 5565496786254603194;
+
     private readonly UniversalStubbedGameLocator<Cyberpunk2077Game> _locator;
     private readonly FakeSteamSession _steam;
     private readonly FakeSteamAccount _auth;
@@ -40,6 +45,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     {
         _locator = ServiceProvider.GetServices<IGameLocator>().OfType<UniversalStubbedGameLocator<Cyberpunk2077Game>>().Single();
         _locator.LocatorIds = [StubbedFileHasherService.UnknownVersionLocatorId];
+        _locator.StoreIdentifier = SteamAppId.ToString();
         _steam = (FakeSteamSession)ServiceProvider.GetRequiredService<ISteamSession>();
         _auth = (FakeSteamAccount)ServiceProvider.GetRequiredService<ISteamAccount>();
     }
@@ -50,13 +56,26 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
             .AddOSInterop()
             .AddRuntimeDependencies()
             .AddGenericGameSupport()
-            .AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.61"), stores: [GameStore.Steam])
+            .AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.61"), stores: [GameStore.Steam], gameFolder: "steamapps/common/Cyberpunk 2077")
             .AddRedEngineGames()
             .AddSingleton<ISteamSession, FakeSteamSession>()
             .AddSingleton<ISteamAccount, FakeSteamAccount>();
     }
 
     private IStoreGameFileVerifier Verifier => ServiceProvider.GetServices<IStoreGameFileVerifier>().Single(v => v.Supports(GameInstallation));
+
+    /// <summary>
+    /// Writes Steam's app manifest of the game, as Steam does after installing or patching it.
+    /// </summary>
+    private async Task WriteAppManifest(string? betaKey, params (uint Depot, ulong Manifest)[] depots)
+    {
+        var installedDepots = string.Join("\n", depots.Select(d => $"\t\t\"{d.Depot}\"\n\t\t{{\n\t\t\t\"manifest\"\t\t\"{d.Manifest}\"\n\t\t\t\"size\"\t\t\"1\"\n\t\t}}"));
+        var mountedConfig = betaKey is null ? "" : $"\t\"MountedConfig\"\n\t{{\n\t\t\"BetaKey\"\t\t\"{betaKey}\"\n\t}}\n";
+        var text = $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{SteamAppId}\"\n\t\"name\"\t\t\"Cyberpunk 2077\"\n\t\"installdir\"\t\t\"Cyberpunk 2077\"\n\t\"InstalledDepots\"\n\t{{\n{installedDepots}\n\t}}\n{mountedConfig}}}\n";
+        await _locator.Root.Combine("steamapps").Combine($"appmanifest_{SteamAppId}.acf").WriteAllTextAsync(text);
+    }
+
+    private static ulong ManifestOf(LocatorId id) => ulong.Parse(id.Value);
 
     private async Task Write(GamePath path, string content)
     {
@@ -102,7 +121,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         await Write(Ini, "ini v1");
         await Write(ModFile, "a mod the user copied in");
 
-        _steam.Manifests[ulong.Parse(StubbedFileHasherService.UnknownVersionLocatorId.Value)] =
+        await WriteAppManifest(null, (GameDepot, ManifestOf(StubbedFileHasherService.UnknownVersionLocatorId)));
+        _steam.Manifests[(GameDepot, ManifestOf(StubbedFileHasherService.UnknownVersionLocatorId))] =
         [
             Directory("bin"),
             StoreFile(Exe, "exe v1"),
@@ -111,7 +131,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         ];
 
         GameInstallation.LocatorResult.Store.Should().Be(GameStore.Steam);
-        GameInstallation.LocatorResult.StoreIdentifier.Should().Be(StubbedFileHasherService.UnknownVersionLocatorId.Value);
+        GameInstallation.LocatorResult.StoreIdentifier.Should().Be(SteamAppId.ToString());
         ServiceProvider.GetService<ISteamSession>().Should().NotBeNull();
         Verifier.Supports(GameInstallation).Should().BeTrue();
         var result = await Verifier.VerifyAndRecord(GameInstallation);
@@ -142,7 +162,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         await Write(NewArchive, "archive added by the patch");
         GameInstallation.Locations.ToAbsolutePath(Archive).Delete();
         _locator.LocatorIds = [StubbedFileHasherService.UnknownUpdatedVersionLocatorId];
-        _steam.Manifests[ulong.Parse(StubbedFileHasherService.UnknownUpdatedVersionLocatorId.Value)] =
+        await WriteAppManifest(null, (GameDepot, ManifestOf(StubbedFileHasherService.UnknownUpdatedVersionLocatorId)));
+        _steam.Manifests[(GameDepot, ManifestOf(StubbedFileHasherService.UnknownUpdatedVersionLocatorId))] =
         [
             StoreFile(Exe, "exe v1"),
             StoreFile(Ini, "ini v2 from the patch"),
@@ -195,6 +216,50 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         GameInstallation.Locations.ToAbsolutePath(ModFile).FileExists.Should().BeFalse("Steam confirmed it isn't a game file");
     }
 
+    [Fact]
+    public async Task EachManifestIsAskedForOnceFromItsOwnDepot()
+    {
+        // The game and a DLC, each in its own depot, installed from a beta branch
+        await Write(Exe, "exe v1");
+        await Write(Ini, "dlc ini");
+        var gameManifest = ManifestOf(StubbedFileHasherService.UnknownVersionLocatorId);
+        LocatorId[] installed = [StubbedFileHasherService.UnknownVersionLocatorId, LocatorId.From(DlcManifest.ToString())];
+        await WriteAppManifest("beta", (GameDepot, gameManifest), (DlcDepot, DlcManifest));
+        _steam.Manifests[(GameDepot, gameManifest)] = [StoreFile(Exe, "exe v1")];
+        _steam.Manifests[(DlcDepot, DlcManifest)] = [StoreFile(Ini, "dlc ini")];
+
+        var result = await Verifier.VerifyAndRecord(GameInstallation, installed);
+
+        result.Should().Be(new StoreGameFileVerification(StoreFiles: 2, MatchingFiles: 2, DifferentFiles: 0));
+        _steam.Requests.Should().Equal(
+            (GameDepot, gameManifest, "beta"),
+            (DlcDepot, DlcManifest, "beta"));
+    }
+
+    [Fact]
+    public async Task ManifestSteamDoesNotListFailsWithoutAskingSteam()
+    {
+        await Write(Exe, "exe v1");
+        // Steam is half-way through an update: its app manifest already names another manifest
+        await WriteAppManifest(null, (GameDepot, ManifestOf(StubbedFileHasherService.UnknownUpdatedVersionLocatorId)));
+
+        var act = () => Verifier.VerifyAndRecord(GameInstallation);
+
+        (await act.Should().ThrowAsync<InvalidOperationException>()).WithMessage("*doesn't list depot manifest 900000001*");
+        _steam.Requests.Should().BeEmpty("the depot of a manifest is never guessed");
+    }
+
+    [Fact]
+    public async Task MissingAppManifestIsReported()
+    {
+        await Write(Exe, "exe v1");
+
+        var act = () => Verifier.VerifyAndRecord(GameInstallation);
+
+        await act.Should().ThrowAsync<NexusMods.Native.NativeCallException>();
+        _steam.Requests.Should().BeEmpty();
+    }
+
     private class FakeSteamAccount : ISteamAccount
     {
         private readonly R3.ReactiveProperty<SteamAccountState> _state = new(new SteamAccountState(true, "someone", 1, null, false));
@@ -217,9 +282,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
 
     private class FakeSteamSession(ISteamAccount account) : ISteamSession
     {
-        private const uint DepotId = 1091501;
-
-        public Dictionary<ulong, Manifest.FileData[]> Manifests { get; } = new();
+        public Dictionary<(uint Depot, ulong Manifest), Manifest.FileData[]> Manifests { get; } = new();
+        public List<(uint Depot, ulong Manifest, string Branch)> Requests { get; } = [];
         public int ConnectCalls { get; private set; }
 
         public async Task Connect(CancellationToken token)
@@ -230,30 +294,12 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         }
 
         public Task<ProductInfo> GetProductInfoAsync(AppId appId, CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(new ProductInfo
-            {
-                AppId = appId,
-                ChangeNumber = 1,
-                Depots =
-                [
-                    new Depot
-                    {
-                        DepotId = Abstractions.Steam.Values.DepotId.From(DepotId),
-                        OsList = ["windows"],
-                        Manifests = Manifests.Keys.ToDictionary(id => $"branch_{id}", id => new ManifestInfo
-                        {
-                            ManifestId = ManifestId.From(id),
-                            Size = Size.Zero,
-                            DownloadSize = Size.Zero,
-                        }),
-                    },
-                ],
-            });
-        }
+            => throw new NotSupportedException("The depots of installed manifests come from Steam's app manifest");
 
-        public Task<Manifest> GetManifestContents(AppId appId, Abstractions.Steam.Values.DepotId depotId, ManifestId manifestId, string branch, CancellationToken token = default)
+        public Task<Manifest> GetManifestContents(AppId appId, DepotId depotId, ManifestId manifestId, string branch, CancellationToken token = default)
         {
+            Requests.Add((depotId.Value, manifestId.Value, branch));
+            appId.Value.Should().Be(SteamAppId);
             return Task.FromResult(new Manifest
             {
                 ManifestId = manifestId,
@@ -261,7 +307,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
                 CreationTime = DateTimeOffset.UnixEpoch,
                 TotalCompressedSize = Size.Zero,
                 TotalUncompressedSize = Size.Zero,
-                Files = Manifests[manifestId.Value],
+                Files = Manifests[(depotId.Value, manifestId.Value)],
             });
         }
 

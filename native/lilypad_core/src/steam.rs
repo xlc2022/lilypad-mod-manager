@@ -62,6 +62,26 @@ pub struct InstalledDepot {
     pub size: u64,
 }
 
+/// Request for what Steam installed in one game folder.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledAppRequest {
+    /// The game folder: `<library>/steamapps/common/<installdir>`.
+    pub game_folder: String,
+    pub app_id: u32,
+}
+
+/// What Steam installed in a game folder, from its `appmanifest_<appid>.acf`.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledApp {
+    pub app_id: u32,
+    /// Every installed depot with the manifest Steam put on disk.
+    pub installed_depots: Vec<InstalledDepot>,
+    /// The branch the files come from (`MountedConfig.BetaKey`); `public` when Steam names none.
+    pub branch: String,
+}
+
 /// Request for a game's launch options from `userdata/<account>/config/localconfig.vdf`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -185,8 +205,18 @@ pub fn parse_app_manifest(document: &Vdf) -> Result<ParsedManifest, String> {
         }
     }
 
+    // Steam writes the branch of the installed files as `MountedConfig.BetaKey`, and leaves it out for `public`.
+    let branch = state
+        .section("MountedConfig")
+        .and_then(|config| config.text("BetaKey"))
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+        .unwrap_or("public")
+        .to_string();
+
     Ok(ParsedManifest {
         app_id,
+        branch,
         name: state.text("name").unwrap_or_default().to_string(),
         install_dir,
         state_flags: number("StateFlags").unwrap_or(0) as u32,
@@ -198,6 +228,7 @@ pub fn parse_app_manifest(document: &Vdf) -> Result<ParsedManifest, String> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct ParsedManifest {
     pub app_id: u32,
+    pub branch: String,
     pub name: String,
     pub install_dir: String,
     pub state_flags: u32,
@@ -330,6 +361,52 @@ pub fn launch_options(request: &LaunchOptionsRequest) -> Result<LaunchOptionsRes
     })
 }
 
+/// Reads what Steam installed in a game folder. Fails when the folder isn't in a Steam library or the library has no
+/// app manifest of `app_id` for this folder: the caller asked about a game Steam doesn't (or no longer) manage there.
+pub fn installed_app(request: &InstalledAppRequest) -> Result<InstalledApp, ScanError> {
+    let folder = Path::new(&request.game_folder);
+    let folder_name = folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| invalid(format!("not a game folder: {}", folder.display())))?;
+    let named = |path: &Path, expected: &str| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.eq_ignore_ascii_case(expected))
+    };
+    let steamapps = folder
+        .parent()
+        .filter(|common| named(common, "common"))
+        .and_then(Path::parent)
+        .filter(|steamapps| named(steamapps, "steamapps"))
+        .ok_or_else(|| {
+            invalid(format!(
+                "{} isn't in a Steam library (`steamapps/common`)",
+                folder.display()
+            ))
+        })?;
+
+    let manifest_path = steamapps.join(format!("appmanifest_{}.acf", request.app_id));
+    let document = read_vdf(&manifest_path).map_err(invalid)?;
+    let manifest = parse_app_manifest(&document)
+        .map_err(|e| invalid(format!("couldn't read {}: {e}", manifest_path.display())))?;
+    if manifest.app_id != request.app_id || !manifest.install_dir.eq_ignore_ascii_case(folder_name)
+    {
+        return Err(invalid(format!(
+            "{} is for another folder ({}) or app ({})",
+            manifest_path.display(),
+            manifest.install_dir,
+            manifest.app_id
+        )));
+    }
+
+    Ok(InstalledApp {
+        app_id: manifest.app_id,
+        installed_depots: manifest.installed_depots,
+        branch: manifest.branch,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,6 +479,52 @@ mod tests {
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn reads_the_installed_depots_and_branch_of_a_game_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let steamapps = dir.path().join("Library").join("steamapps");
+        let folder = steamapps.join("common").join("Cyberpunk 2077");
+        fs::create_dir_all(&folder).unwrap();
+        let request = |folder: &Path, app_id| InstalledAppRequest {
+            game_folder: display(folder),
+            app_id,
+        };
+
+        // No app manifest: Steam doesn't manage this folder
+        assert!(installed_app(&request(&folder, 1091500)).is_err());
+
+        write(&steamapps.join("appmanifest_1091500.acf"), CYBERPUNK);
+        let app = installed_app(&request(&folder, 1091500)).unwrap();
+        assert_eq!(app.app_id, 1091500);
+        assert_eq!(app.branch, "public");
+        assert_eq!(
+            app.installed_depots
+                .iter()
+                .map(|d| (d.depot_id, d.manifest_id))
+                .collect::<Vec<_>>(),
+            vec![(1091501, 7442526744440893932), (1091502, u64::MAX)]
+        );
+
+        // The manifest names another folder
+        let other = steamapps.join("common").join("Other");
+        fs::create_dir_all(&other).unwrap();
+        assert!(installed_app(&request(&other, 1091500)).is_err());
+        // Not in a Steam library
+        assert!(installed_app(&request(dir.path(), 1091500)).is_err());
+
+        write(
+            &steamapps.join("appmanifest_1091500.acf"),
+            &CYBERPUNK.replace(
+                "\"InstalledDepots\"",
+                "\"MountedConfig\" { \"BetaKey\" \"beta\" }\n\t\"InstalledDepots\"",
+            ),
+        );
+        assert_eq!(
+            installed_app(&request(&folder, 1091500)).unwrap().branch,
+            "beta"
+        );
     }
 
     #[test]

@@ -35,6 +35,15 @@ public record SteamGameInfo(
     string? ProtonPrefix);
 
 /// <summary>
+/// What Steam installed in a game folder, from the library's <c>appmanifest_&lt;appid&gt;.acf</c>.
+/// </summary>
+/// <param name="AppId">Steam app id.</param>
+/// <param name="InstalledDepots">Every installed depot with the manifest Steam put on disk.</param>
+/// <param name="Branch">The branch the files come from; <c>public</c> unless a beta is installed.</param>
+[PublicAPI]
+public record SteamInstalledApp(uint AppId, IReadOnlyList<SteamInstalledDepot> InstalledDepots, string Branch);
+
+/// <summary>
 /// Result of <see cref="NativeSteam.Find"/>.
 /// </summary>
 /// <param name="SteamPath">The Steam installation used, or <c>null</c> when Steam wasn't found.</param>
@@ -77,6 +86,20 @@ public static class NativeSteam
     }
 
     private record FindRequest(IReadOnlyList<string> Roots, IReadOnlyList<uint> AppIds);
+
+    /// <summary>
+    /// Reads what Steam installed in <paramref name="gameFolder"/> (<c>&lt;library&gt;/steamapps/common/&lt;installdir&gt;</c>).
+    /// </summary>
+    /// <exception cref="NativeCallException">The folder isn't in a Steam library, or the library has no readable app
+    /// manifest of <paramref name="appId"/> for it.</exception>
+    public static SteamInstalledApp InstalledApp(string gameFolder, uint appId, CancellationToken cancellationToken = default)
+    {
+        var request = new InstalledAppRequest(gameFolder, appId);
+        var json = LilypadCore.SteamInstalledApp(JsonSerializer.SerializeToUtf8Bytes(request, SetupFingerprint.JsonOptions), cancellationToken);
+        return JsonSerializer.Deserialize<SteamInstalledApp>(json, SetupFingerprint.JsonOptions) ?? throw new NativeCallException("empty result");
+    }
+
+    private record InstalledAppRequest(string GameFolder, uint AppId);
 
     private record LaunchOptionsRequest(string SteamPath, ulong Owner, uint AppId);
 

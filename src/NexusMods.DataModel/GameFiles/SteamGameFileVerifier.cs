@@ -11,6 +11,8 @@ using NexusMods.Abstractions.Steam.Values;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
+using NexusMods.Native.FileSystems;
+using NexusMods.Native.Steam;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Hashes;
@@ -23,12 +25,12 @@ namespace NexusMods.DataModel.GameFiles;
 /// <remarks>
 /// Steam lists the path, size and SHA-1 of every file. Getting the manifests needs a Steam account that owns
 /// the game. A file counts as an original game file when its size and SHA-1 match. SHA-1s that were confirmed
-/// before are stored, so a later check only reads files whose content changed.
+/// before are stored, so a later check only reads files whose content changed. Which depot and branch each installed
+/// manifest belongs to is read from Steam's app manifest (<c>appmanifest_&lt;appid&gt;.acf</c>) by the Rust library;
+/// depots are never guessed.
 /// </remarks>
 internal class SteamGameFileVerifier : IStoreGameFileVerifier
 {
-    private const string PublicBranch = "public";
-
     private readonly ILogger _logger;
     private readonly IConnection _connection;
     private readonly IFileHashesService _fileHashesService;
@@ -74,7 +76,7 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
 
         await session.Connect(cancellationToken);
 
-        var manifests = await GetManifests(session, appId, manifestIds, cancellationToken);
+        var manifests = await GetManifests(session, installation, appId, manifestIds, cancellationToken);
 
         // Directories are listed too, with an all-zero hash
         var storeFiles = new Dictionary<GamePath, Manifest.FileData>();
@@ -173,44 +175,28 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
         return new StoreGameFileVerification(storeFiles.Count, matching.Count, different);
     }
 
-    private async Task<List<Manifest>> GetManifests(ISteamSession session, AppId appId, ManifestId[] manifestIds, CancellationToken cancellationToken)
+    /// <summary>
+    /// Downloads the depot manifests of <paramref name="manifestIds"/>. Steam's app manifest in the game's library
+    /// says which depot each one belongs to and which branch the files come from, so every manifest is asked for
+    /// exactly once, from its own depot.
+    /// </summary>
+    private async Task<List<Manifest>> GetManifests(ISteamSession session, GameInstallation installation, AppId appId, ManifestId[] manifestIds, CancellationToken cancellationToken)
     {
-        var productInfo = await session.GetProductInfoAsync(appId, cancellationToken);
+        var installed = NativeSteam.InstalledApp(RealDisk.PathOf(installation.LocatorResult.Path), appId.Value, cancellationToken);
         var result = new List<Manifest>();
 
         foreach (var manifestId in manifestIds)
         {
-            // Find the depot and branch that list this manifest. Manifests of password-protected branches aren't
-            // listed, so fall back to trying every depot on the public branch.
-            var listed = productInfo.Depots
-                .SelectMany(depot => depot.Manifests, (depot, manifest) => (depot.DepotId, Branch: manifest.Key, manifest.Value.ManifestId))
-                .Where(row => row.ManifestId == manifestId)
-                .Select(row => (row.DepotId, row.Branch))
-                .ToList();
-
-            var candidates = listed.Count > 0
-                ? listed
-                : productInfo.Depots.Select(depot => (depot.DepotId, Branch: PublicBranch)).ToList();
-
-            Manifest? found = null;
-            Exception? lastError = null;
-            foreach (var (depotId, branch) in candidates)
+            var depot = installed.InstalledDepots.FirstOrDefault(depot => depot.ManifestId == manifestId.Value);
+            if (depot is null)
             {
-                try
-                {
-                    found = await session.GetManifestContents(appId, depotId, manifestId, branch, cancellationToken);
-                    break;
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    lastError = e;
-                }
+                throw new InvalidOperationException(
+                    $"Steam's app manifest of {installation.Game.DisplayName} doesn't list depot manifest {manifestId.Value}. " +
+                    $"Steam may be updating the game; try again once Steam has finished.");
             }
 
-            if (found is null)
-                throw new InvalidOperationException($"Steam didn't return manifest {manifestId} of app {appId}", lastError);
-
-            result.Add(found);
+            _logger.LogInformation("Getting the file list of depot {DepotId} manifest {ManifestId} (branch {Branch}) from Steam", depot.DepotId, manifestId.Value, installed.Branch);
+            result.Add(await session.GetManifestContents(appId, DepotId.From(depot.DepotId), manifestId, installed.Branch, cancellationToken));
         }
 
         return result;
