@@ -60,6 +60,9 @@ pub struct InstalledDepot {
     pub depot_id: u32,
     pub manifest_id: u64,
     pub size: u64,
+    /// The DLC the depot belongs to (`dlcappid`), or `None` for a depot of the game itself. Steam hands out a DLC
+    /// depot's manifests and keys under the DLC's app id.
+    pub dlc_app_id: Option<u32>,
 }
 
 /// Request for what Steam installed in one game folder.
@@ -201,6 +204,7 @@ pub fn parse_app_manifest(document: &Vdf) -> Result<ParsedManifest, String> {
                     .text("size")
                     .and_then(|s| s.trim().parse().ok())
                     .unwrap_or(0),
+                dlc_app_id: value.text("dlcappid").and_then(|id| id.trim().parse().ok()),
             });
         }
     }
@@ -445,6 +449,7 @@ mod tests {
 		{
 			"manifest"		"18446744073709551615"
 			"size"		"5"
+			"dlcappid"		"2138330"
 		}
 	}
 }
@@ -464,12 +469,14 @@ mod tests {
                 InstalledDepot {
                     depot_id: 1091501,
                     manifest_id: 7442526744440893932,
-                    size: 70000000000
+                    size: 70000000000,
+                    dlc_app_id: None
                 },
                 InstalledDepot {
                     depot_id: 1091502,
                     manifest_id: u64::MAX,
-                    size: 5
+                    size: 5,
+                    dlc_app_id: Some(2138330)
                 },
             ]
         );

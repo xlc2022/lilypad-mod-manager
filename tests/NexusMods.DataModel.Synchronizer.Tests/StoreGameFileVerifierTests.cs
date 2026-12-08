@@ -35,6 +35,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     private const uint SteamAppId = 1091500;
     private const uint GameDepot = 1091501;
     private const uint DlcDepot = 2138330;
+    private const uint DlcAppId = 2138330;
     private const ulong DlcManifest = 5565496786254603194;
 
     private readonly UniversalStubbedGameLocator<Cyberpunk2077Game> _locator;
@@ -69,7 +70,11 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     /// </summary>
     private async Task WriteAppManifest(string? betaKey, params (uint Depot, ulong Manifest)[] depots)
     {
-        var installedDepots = string.Join("\n", depots.Select(d => $"\t\t\"{d.Depot}\"\n\t\t{{\n\t\t\t\"manifest\"\t\t\"{d.Manifest}\"\n\t\t\t\"size\"\t\t\"1\"\n\t\t}}"));
+        var installedDepots = string.Join("\n", depots.Select(d =>
+        {
+            var dlc = d.Depot == DlcDepot ? $"\t\t\t\"dlcappid\"\t\t\"{DlcAppId}\"\n" : "";
+            return $"\t\t\"{d.Depot}\"\n\t\t{{\n\t\t\t\"manifest\"\t\t\"{d.Manifest}\"\n\t\t\t\"size\"\t\t\"1\"\n{dlc}\t\t}}";
+        }));
         var mountedConfig = betaKey is null ? "" : $"\t\"MountedConfig\"\n\t{{\n\t\t\"BetaKey\"\t\t\"{betaKey}\"\n\t}}\n";
         var text = $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{SteamAppId}\"\n\t\"name\"\t\t\"Cyberpunk 2077\"\n\t\"installdir\"\t\t\"Cyberpunk 2077\"\n\t\"InstalledDepots\"\n\t{{\n{installedDepots}\n\t}}\n{mountedConfig}}}\n";
         await _locator.Root.Combine("steamapps").Combine($"appmanifest_{SteamAppId}.acf").WriteAllTextAsync(text);
@@ -219,7 +224,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     [Fact]
     public async Task EachManifestIsAskedForOnceFromItsOwnDepot()
     {
-        // The game and a DLC, each in its own depot, installed from a beta branch
+        // The game and a DLC, each in its own depot, installed from a beta branch. Steam serves the DLC's depot under
+        // the DLC's app id.
         await Write(Exe, "exe v1");
         await Write(Ini, "dlc ini");
         var gameManifest = ManifestOf(StubbedFileHasherService.UnknownVersionLocatorId);
@@ -232,8 +238,8 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
 
         result.Should().Be(new StoreGameFileVerification(StoreFiles: 2, MatchingFiles: 2, DifferentFiles: 0));
         _steam.Requests.Should().Equal(
-            (GameDepot, gameManifest, "beta"),
-            (DlcDepot, DlcManifest, "beta"));
+            (SteamAppId, GameDepot, gameManifest, "beta"),
+            (DlcAppId, DlcDepot, DlcManifest, "beta"));
     }
 
     [Fact]
@@ -283,7 +289,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
     private class FakeSteamSession(ISteamAccount account) : ISteamSession
     {
         public Dictionary<(uint Depot, ulong Manifest), Manifest.FileData[]> Manifests { get; } = new();
-        public List<(uint Depot, ulong Manifest, string Branch)> Requests { get; } = [];
+        public List<(uint App, uint Depot, ulong Manifest, string Branch)> Requests { get; } = [];
         public int ConnectCalls { get; private set; }
 
         public async Task Connect(CancellationToken token)
@@ -298,8 +304,7 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
 
         public Task<Manifest> GetManifestContents(AppId appId, DepotId depotId, ManifestId manifestId, string branch, CancellationToken token = default)
         {
-            Requests.Add((depotId.Value, manifestId.Value, branch));
-            appId.Value.Should().Be(SteamAppId);
+            Requests.Add((appId.Value, depotId.Value, manifestId.Value, branch));
             return Task.FromResult(new Manifest
             {
                 ManifestId = manifestId,

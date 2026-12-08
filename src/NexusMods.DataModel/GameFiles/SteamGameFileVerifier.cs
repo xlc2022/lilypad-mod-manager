@@ -26,7 +26,7 @@ namespace NexusMods.DataModel.GameFiles;
 /// Steam lists the path, size and SHA-1 of every file. Getting the manifests needs a Steam account that owns
 /// the game. A file counts as an original game file when its size and SHA-1 match. SHA-1s that were confirmed
 /// before are stored, so a later check only reads files whose content changed. Which depot and branch each installed
-/// manifest belongs to is read from Steam's app manifest (<c>appmanifest_&lt;appid&gt;.acf</c>) by the Rust library;
+/// manifest belongs to (and the DLC app id of a DLC depot) is read from Steam's app manifest (<c>appmanifest_&lt;appid&gt;.acf</c>) by the Rust library;
 /// depots are never guessed.
 /// </remarks>
 internal class SteamGameFileVerifier : IStoreGameFileVerifier
@@ -195,8 +195,11 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
                     $"Steam may be updating the game; try again once Steam has finished.");
             }
 
-            _logger.LogInformation("Getting the file list of depot {DepotId} manifest {ManifestId} (branch {Branch}) from Steam", depot.DepotId, manifestId.Value, installed.Branch);
-            result.Add(await session.GetManifestContents(appId, DepotId.From(depot.DepotId), manifestId, installed.Branch, cancellationToken));
+            // A DLC's depot is Steam's under the DLC's own app id, not the game's
+            var depotAppId = depot.DlcAppId is { } dlcAppId ? AppId.From(dlcAppId) : appId;
+
+            _logger.LogInformation("Getting the file list of depot {DepotId} manifest {ManifestId} of app {AppId} (branch {Branch}) from Steam", depot.DepotId, manifestId.Value, depotAppId.Value, installed.Branch);
+            result.Add(await session.GetManifestContents(depotAppId, DepotId.From(depot.DepotId), manifestId, installed.Branch, cancellationToken));
         }
 
         return result;

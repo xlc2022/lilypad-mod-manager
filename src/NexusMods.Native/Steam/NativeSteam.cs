@@ -7,8 +7,10 @@ namespace NexusMods.Native.Steam;
 /// <summary>
 /// A depot of a Steam game, as installed.
 /// </summary>
+/// <param name="DlcAppId">The DLC the depot belongs to (<c>dlcappid</c>), or <c>null</c> for a depot of the game
+/// itself. Steam hands out a DLC depot's manifests and keys under the DLC's app id.</param>
 [PublicAPI]
-public record SteamInstalledDepot(uint DepotId, ulong ManifestId, ulong Size);
+public record SteamInstalledDepot(uint DepotId, ulong ManifestId, ulong Size, uint? DlcAppId = null);
 
 /// <summary>
 /// A game installed with Steam.
