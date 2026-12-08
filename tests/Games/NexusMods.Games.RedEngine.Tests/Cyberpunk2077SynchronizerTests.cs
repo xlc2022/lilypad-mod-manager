@@ -31,4 +31,30 @@ public class Cyberpunk2077SynchronizerTests(IServiceProvider serviceProvider) : 
         Synchronizer.IsIgnoredBackupPath(ignoredGamePath).Should().BeFalse("The setting is now disabled");
         Synchronizer.IsIgnoredBackupPath(notIgnoredGamePath).Should().BeFalse("The setting is now disabled");
     }
+
+    [Fact]
+    public void ACollectionsArchiveOrderBecomesTheModList()
+    {
+        var game = (Cyberpunk2077Game)Game;
+        var files = game.CollectionLoadOrderFiles(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [Cyberpunk2077Game.ArchiveLoadOrderId] = ["b.archive", "a.archive"],
+            ["cyberpunk2077-redmod"] = ["SomeREDmod"],
+        });
+
+        files.Should().ContainSingle();
+        files[0].Path.Should().Be(new GamePath(LocationId.Game, "archive/pc/mod/modlist.txt"));
+        files[0].Text.Should().Be("b.archive\r\na.archive");
+    }
+
+    [Fact]
+    public void AnAlphabeticalArchiveOrderNeedsNoModList()
+    {
+        var game = (Cyberpunk2077Game)Game;
+        game.CollectionLoadOrderFiles(new Dictionary<string, IReadOnlyList<string>>
+        {
+            [Cyberpunk2077Game.ArchiveLoadOrderId] = ["a.archive", "b.archive"],
+        }).Should().BeEmpty();
+        game.CollectionLoadOrderFiles(new Dictionary<string, IReadOnlyList<string>>()).Should().BeEmpty();
+    }
 }

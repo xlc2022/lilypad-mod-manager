@@ -1002,3 +1002,31 @@ pub unsafe extern "C" fn lp_cyberpunk_layout_plan(
         },
     )
 }
+
+/// The text of Cyberpunk 2077's archive load order file (`archive/pc/mod/modlist.txt`) for an order of archives,
+/// as Vortex writes it. `request` is a UTF-8 JSON `cyberpunk_layout::modlist::ModListRequest`; the result is a JSON
+/// `cyberpunk_layout::modlist::ModListResult`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_cyberpunk_archive_modlist(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: cyberpunk_layout::modlist::ModListRequest, _, _| {
+            Ok::<_, fingerprint::ScanError>(cyberpunk_layout::modlist::modlist(&r))
+        },
+    )
+}

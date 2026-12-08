@@ -11,6 +11,7 @@ using NexusMods.Games.FOMOD;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
 using NexusMods.Games.RedEngine.ModInstallers;
+using NexusMods.Native.Games;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.IO;
@@ -18,7 +19,7 @@ using NexusMods.Sdk.IO;
 namespace NexusMods.Games.RedEngine.Cyberpunk2077;
 
 [UsedImplicitly]
-public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetupFingerprintExcludes
+public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetupFingerprintExcludes, IHaveCollectionLoadOrderFiles
 {
     /// <summary>
     /// Files the game, REDmod, redscript and Cyber Engine Tweaks write on each machine. They differ between machines
@@ -109,6 +110,27 @@ public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetup
                 fileSystem.GetKnownPath(KnownPath.LocalApplicationDataDirectory).Combine("CD Projekt Red/Cyberpunk 2077")
             }
         }.ToImmutableDictionary();
+    }
+
+    /// <summary>
+    /// The id of the archive load order in collections made with Vortex (V2077's <c>ARCHIVE_LOAD_ORDER_ID</c>).
+    /// </summary>
+    public const string ArchiveLoadOrderId = "cyberpunk2077-archive";
+
+    /// <summary>
+    /// Where the game reads the archive load order: listed archives load first, in order, then the rest alphabetically.
+    /// </summary>
+    public static readonly GamePath ArchiveModListPath = new(LocationId.Game, "archive/pc/mod/modlist.txt");
+
+    /// <summary>
+    /// A collection's archive load order becomes <c>archive/pc/mod/modlist.txt</c>, as Vortex writes it. The REDmod
+    /// load order (<c>loadOrder</c>) is not read yet.
+    /// </summary>
+    public IReadOnlyList<(GamePath Path, string Text)> CollectionLoadOrderFiles(IReadOnlyDictionary<string, IReadOnlyList<string>> loadOrders)
+    {
+        if (!loadOrders.TryGetValue(ArchiveLoadOrderId, out var archives)) return [];
+        var modList = NativeCyberpunkLayout.ArchiveModList(archives);
+        return modList is null ? [] : [(ArchiveModListPath, modList)];
     }
 
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "bin/x64/Cyberpunk2077.exe");

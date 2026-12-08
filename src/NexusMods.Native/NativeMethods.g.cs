@@ -378,6 +378,17 @@ namespace NexusMods.Native
         internal static extern int lp_cyberpunk_layout_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  The text of Cyberpunk 2077's archive load order file (`archive/pc/mod/modlist.txt`) for an order of archives,
+        ///  as Vortex writes it. `request` is a UTF-8 JSON `cyberpunk_layout::modlist::ModListRequest`; the result is a JSON
+        ///  `cyberpunk_layout::modlist::ModListResult`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cyberpunk_archive_modlist", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cyberpunk_archive_modlist(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Opens (or creates) the database file at the UTF-8 `path`, or an in-memory database when `path_len` is 0, and
         ///  writes its handle to `out_db`. Transactions are written to disk before they return when `durable` is not 0.
         ///  `clock` (may be null for the system clock) gives each transaction's timestamp.

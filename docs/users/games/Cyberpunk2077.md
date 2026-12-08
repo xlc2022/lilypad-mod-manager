@@ -33,6 +33,13 @@ You can learn more about the REDmod format on [community wiki](https://wiki.redm
 
 Changes in REDmods are always overwritten by similar changes inside archive mods.
 
+### Archive load order from collections
+When two `.archive` mods change the same game file, the one the game loads first wins. The game loads the archives
+listed in `archive/pc/mod/modlist.txt` first, in that order, and then the rest alphabetically. When a collection
+made with Vortex comes with its own archive order, Lilypad installs that `modlist.txt` with the collection, in a
+"Load order" group inside it, exactly as Vortex writes it. Archives you add yourself load after the collection's.
+Lilypad has no page for changing the archive order yet.
+
 ### Automated deployment for REDmods
 
 ??? info "REDmod with Heroic Launcher (Linux)"

@@ -170,6 +170,13 @@ The way the mod is installed is influenced by the `hashes` field and the `choice
 from the mod that should be installed to a given path, indicated by the MD5 hash. This method is used when the user selects `Replicate` as the mod mode when
 creating the collection. Installation with this method is fairly simple, the files in the mod are hashed and then copied based on the input hashes.
 
+Load orders: `loadOrder` holds the game's primary Vortex load order, and `fbLoadOrders` (Vortex 2.10 and later)
+holds the game's other named load orders as `[{ "id": "...", "entries": [{ "id", "name", "enabled", "modId" }] }]`.
+Lilypad reads `fbLoadOrders` into `CollectionRoot.NamedLoadOrders`. A game that implements
+`IHaveCollectionLoadOrderFiles` turns them into files, which `InstallCollectionJob` installs in a "Load order" group
+inside the collection. Cyberpunk 2077 writes its archive order (`cyberpunk2077-archive`) to
+`archive/pc/mod/modlist.txt`. `loadOrder` (Cyberpunk's REDmod order) is not read yet.
+
 The `choices` field is used when the user selects `Fomod` as the mod mode when creating the collection. This is more complex, and is not yet implemented
 in the app. 
 
