@@ -104,6 +104,12 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_steam_launch_options);
 
     /// <summary>
+    /// Reads what Steam installed in a game folder. See <c>steam::InstalledAppRequest</c> and <c>steam::InstalledApp</c>.
+    /// </summary>
+    public static byte[] SteamInstalledApp(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
+        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_steam_installed_app);
+
+    /// <summary>
     /// Writes a <c>.lpd</c> setup file. See <c>package::WriteRequest</c> and <c>package::WriteResult</c>.
     /// </summary>
     public static byte[] PackageWrite(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)

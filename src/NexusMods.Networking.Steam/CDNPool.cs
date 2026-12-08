@@ -78,8 +78,8 @@ public class CDNPool
 
     public async Task<Manifest> GetManifestContents(AppId appId, DepotId depotId, ManifestId manifestId, string branch, CancellationToken token)
     {
-        var requestCode = await _session.GetManifestRequestCodeAsync(appId, depotId, manifestId, branch);
-        var depotKey = await _session.GetDepotKey(appId, depotId);
+        var requestCode = await _session.GetManifestRequestCodeAsync(appId, depotId, manifestId, branch, token);
+        var depotKey = await _session.GetDepotKey(appId, depotId, token);
         var server = await GetServer();
         
         string? cdnAuthToken = null;

@@ -162,6 +162,17 @@ namespace NexusMods.Native
         internal static extern int lp_steam_launch_options(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Reads what Steam installed in a game folder (depots, manifests and branch) from the library's app manifest.
+        ///  `request` is a UTF-8 JSON `steam::InstalledAppRequest`; the result is a JSON `steam::InstalledApp`. `cancel` and
+        ///  `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_steam_installed_app", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_steam_installed_app(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Says who is signed in to Steam, from the saved sign-in. `request` is a UTF-8 JSON
         ///  `steam_account::AccountRequest`; the result is a JSON `steam_account::AccountStatus`.
         ///

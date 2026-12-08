@@ -396,6 +396,32 @@ pub unsafe extern "C" fn lp_steam_launch_options(
     )
 }
 
+/// Reads what Steam installed in a game folder (depots, manifests and branch) from the library's app manifest.
+/// `request` is a UTF-8 JSON `steam::InstalledAppRequest`; the result is a JSON `steam::InstalledApp`. `cancel` and
+/// `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_steam_installed_app(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: steam::InstalledAppRequest, _, _| steam::installed_app(&r),
+    )
+}
+
 /// Says who is signed in to Steam, from the saved sign-in. `request` is a UTF-8 JSON
 /// `steam_account::AccountRequest`; the result is a JSON `steam_account::AccountStatus`.
 ///

@@ -88,7 +88,12 @@ public class Session : ISteamSession
         _callbacks.Subscribe(WrapAsync<SteamApps.LicenseListCallback>(LicenseListCallback));
 
         _pipeline = new ResiliencePipelineBuilder()
-            .AddRetry(new RetryStrategyOptions())
+            .AddRetry(new RetryStrategyOptions
+            {
+                // Network and CDN errors are retried. A refusal from Steam is an answer: asking again gets the same
+                // answer, and only makes the caller wait.
+                ShouldHandle = new PredicateBuilder().Handle<Exception>(e => e is not SteamRefusedException and not OperationCanceledException),
+            })
             .AddTimeout(TimeSpan.FromSeconds(10))
             .Build();
     }
@@ -349,46 +354,45 @@ public class Session : ISteamSession
         }
     }
 
-    public async Task<ulong> GetManifestRequestCodeAsync(AppId appId, DepotId depotId, ManifestId manifestId, string branch)
+    public async Task<ulong> GetManifestRequestCodeAsync(AppId appId, DepotId depotId, ManifestId manifestId, string branch, CancellationToken cancellationToken = default)
     {
         if (_manifestRequestCodes.TryGetValue((appId, depotId, manifestId, branch), out var found))
             return found;
-        await ConnectedAsync(CancellationToken.None);
-        
-        var requestCodeResult = await _steamContent.GetManifestRequestCode(depotId.Value, appId.Value, manifestId.Value, branch);
+        await ConnectedAsync(cancellationToken);
+
+        var requestCodeResult = await _steamContent.GetManifestRequestCode(depotId.Value, appId.Value, manifestId.Value, branch).WaitAsync(cancellationToken);
         if (requestCodeResult == 0)
         {
-            _logger.LogWarning("Failed to get request code for depot {0} manifest {1}", depotId.Value, manifestId.Value);
-            throw new FailedToGetRequestCode(appId, depotId, manifestId);
+            _logger.LogWarning("Steam gave no request code for depot {DepotId} manifest {ManifestId} of app {AppId} on branch {Branch}", depotId.Value, manifestId.Value, appId.Value, branch);
+            throw new FailedToGetRequestCode(appId, depotId, manifestId, branch);
         }
 
-        _logger.LogInformation("Got request code depot {1} manifest {2}", depotId.Value, manifestId.Value);
+        _logger.LogInformation("Got request code for depot {DepotId} manifest {ManifestId}", depotId.Value, manifestId.Value);
 
         _manifestRequestCodes.TryAdd((appId, depotId, manifestId, branch), requestCodeResult);
         return requestCodeResult;
     }
-    
+
     /// <summary>
     /// Get a depot decryption key for a given depot.
     /// </summary>
-    public async Task<byte[]> GetDepotKey(AppId appId, DepotId depotId)
+    public async Task<byte[]> GetDepotKey(AppId appId, DepotId depotId, CancellationToken cancellationToken = default)
     {
         // Try to get the cached key first
-        
         if (_depotKeys.TryGetValue((appId, depotId), out var keyBytes))
             return keyBytes;
-        await ConnectedAsync(CancellationToken.None);
-        
-        var key = await _steamApps.GetDepotDecryptionKey(depotId.Value, appId.Value);
+        await ConnectedAsync(cancellationToken);
+
+        var key = await _steamApps.GetDepotDecryptionKey(depotId.Value, appId.Value).ToTask().WaitAsync(cancellationToken);
         if (key.Result != EResult.OK)
         {
-            _logger.LogWarning("Failed to get depot key for depot `{DepotId}`", depotId.Value);
-            throw new Exception($"Failed to get depot key for depot `{depotId.Value}`");
+            _logger.LogWarning("Steam gave no key for depot {DepotId} of app {AppId}: {Result}", depotId.Value, appId.Value, key.Result);
+            throw new FailedToGetDepotKey(appId, depotId, key.Result.ToString());
         }
 
-        _logger.LogInformation("Got depot key for depot `{DepotId}`", depotId.Value);
+        _logger.LogInformation("Got depot key for depot {DepotId}", depotId.Value);
         _depotKeys.TryAdd((appId, depotId), key.DepotKey);
-        
+
         return key.DepotKey;
     }
 
