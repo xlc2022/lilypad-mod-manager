@@ -1,7 +1,7 @@
 # Copyable code blocks and text in diagnostics and dialogs
 
 - **Branch:** `claude/project-thread-vz4zdq`
-- **PR:** draft
+- **PR:** #75 (ready)
 - **Status item:** new Done line "Selectable, copyable diagnostic text"
 - **Last updated:** 2026-12-08
 
