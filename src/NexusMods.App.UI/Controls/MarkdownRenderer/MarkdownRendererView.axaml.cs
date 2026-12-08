@@ -12,6 +12,9 @@ public partial class MarkdownRendererView : ReactiveUserControl<IMarkdownRendere
     {
         InitializeComponent();
 
+        // code blocks get selectable text and a copy button
+        MarkdownScrollViewer.Plugins.Plugins.Add(new CopyableCodeBlockPlugin());
+
         this.WhenActivated(disposables =>
         {
             var viewModel = ViewModel!;

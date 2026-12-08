@@ -4036,5 +4036,23 @@ namespace NexusMods.App.UI.Resources {
                 return ResourceManager.GetString("LoadoutCompare_FailedTitle", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copy to clipboard.
+        /// </summary>
+        public static string MarkdownCodeBlock_CopyTooltip {
+            get {
+                return ResourceManager.GetString("MarkdownCodeBlock_CopyTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Copied.
+        /// </summary>
+        public static string MarkdownCodeBlock_CopiedTooltip {
+            get {
+                return ResourceManager.GetString("MarkdownCodeBlock_CopiedTooltip", resourceCulture);
+            }
+        }
     }
 }
