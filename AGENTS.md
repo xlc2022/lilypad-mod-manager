@@ -102,7 +102,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`; reuse it rather than writing another parser.
 - Checking a Steam game's files (`SteamGameFileVerifier`) never guesses which depot a manifest belongs to: the depot
   and branch of every installed manifest come from the game's `appmanifest_<appid>.acf`, read by
-  `steam::installed_app` (`NativeSteam.InstalledApp`). A manifest the app manifest doesn't list is an error. The
+  `steam::installed_app` (`NativeSteam.InstalledApp`). A DLC depot (`dlcappid` in the app manifest, such as
+  Phantom Liberty's 2138330) is asked for under the DLC's app id; Steam refuses it under the game's. A manifest the
+  app manifest doesn't list is an error. The
   Steam session's retries (`Session._pipeline`) cover network and CDN errors only; a refusal from Steam
   (`SteamRefusedException`: no request code, no depot key) is never retried.
 - The file store (`NxFileStore`) lists, reads and writes its Nx archives through the Rust library
