@@ -134,6 +134,43 @@ public class ExternalChangesTests : ACyberpunkIsolatedGameTest<ExternalChangesTe
         refreshedFile.Hash.Should().Be("version2".xxHash3AsUtf8());
     }
 
+    /// <summary>
+    /// Files Cyberpunk 2077 and its frameworks write while running (logs, crash dumps, REDmod and redscript output)
+    /// are not External Changes, so they don't go into loadouts or setup files.
+    /// </summary>
+    [Fact]
+    public async Task RuntimeFilesAreNotExternalChanges()
+    {
+        var loadout = await CreateLoadout();
+        var gameFolder = loadout.InstallationInstance.Locations[LocationId.Game].Path;
+        string[] runtimeFiles =
+        [
+            "r6/cache/modded/final.redscripts",
+            "r6/cache/modded/tweakdb.bin",
+            "r6/cache/final.redscripts.bk",
+            "r6/cache/redscript.log",
+            "r6/logs/redscript_rCURRENT.log",
+            "red4ext/logs/red4ext.log",
+            "bin/x64/plugins/cyber_engine_tweaks/cyber_engine_tweaks.log",
+            "bin/x64/crash.dmp",
+        ];
+        const string userFile = "r6/config/settings/user.json";
+        foreach (var file in runtimeFiles.Append(userFile))
+        {
+            var path = gameFolder / file;
+            path.Parent.CreateDirectory();
+            await path.WriteAllTextAsync(file);
+        }
+
+        loadout = await Synchronizer.Synchronize(loadout);
+
+        var inLoadout = LoadoutItem.FindByLoadout(loadout.Db, loadout).OfTypeLoadoutItemWithTargetPath()
+            .Select(f => ((GamePath)f.TargetPath).Path.ToString())
+            .ToArray();
+        inLoadout.Should().Contain(userFile, "files the game doesn't rewrite on every launch are still External Changes");
+        inLoadout.Should().NotContain(runtimeFiles);
+    }
+
     private async Task ExtractV2ToGameFolder(AbsolutePath gameFolder)
     {
         _locator.LocatorIds = [LocatorId.From("StubbedGameState_game_v2.zip")];

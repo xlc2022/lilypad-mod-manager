@@ -68,6 +68,12 @@ loadout to a [setup file](../features/SetupFiles.md), import it on the other com
 on the loadout card to confirm both game folders have the same files. Logs, caches and other files the game
 writes while running are left out of that check.
 
+Files the game and its frameworks rewrite every time you play are not tracked at all: logs, crash dumps,
+`r6/cache/modded` (REDmod's deploy output and redscript's compiled scripts) and the backup of the game's scripts
+that older redscript versions keep (`r6/cache/final.redscripts.bk`). They never show up in External Changes and
+never go into a loadout or a setup file. A stale copy could otherwise come back after a game patch or on another
+computer and stop the game from starting. They are rebuilt on the next launch.
+
 ### Game updates
 When Steam or GOG updates the game to a version Lilypad doesn't know yet, it checks your files with the store
 (see [Steam and GOG sign-in](../features/StoreSignIn.md)) instead of treating the new game files as mods.

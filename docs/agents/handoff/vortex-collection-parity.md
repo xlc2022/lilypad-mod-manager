@@ -1,7 +1,7 @@
 # Install Vortex-built Cyberpunk collections the way Vortex does
 
 - **Branch:** `claude/project-thread-xlub87` (agent tooling name; one task per branch)
-- **PR:** #77 (merged): Cyberpunk fallback collection folder. Second PR: Rust layout planner (this branch). Later: runtime files, archive load order
+- **PR:** #77, #78 (merged): fallback folder, Rust layout planner. Third PR: runtime files (this branch). Later: archive load order
 - **Status item:** none yet (new work from the owner's request to install the "NCR - CORE 2.5" collection)
 - **Last updated:** 2026-12-08
 
@@ -36,8 +36,9 @@ with every file where Vortex's Cyberpunk extension (V2077) would put it, with no
 
 ## Next steps
 
-1. Keep `r6/cache/modded/**` and log folders out of the disk index for Cyberpunk (`GamePathFilter` in
-   `Cyberpunk2077Synchronizer`), checking what REDmod deploy (which writes `r6/cache/modded` before launch) needs.
+1. Runtime files (this PR): `Cyberpunk2077Synchronizer.IsRuntimeFile` is the `GamePathFilter` (logs, dumps,
+   `r6/cache/modded`, `r6/cache/final.redscripts.bk`). Not filtered on purpose: `r6/cache/final.redscripts` (a game
+   file), `tools/redmod/**` (REDmod DLC files), CET's per-machine json/ini/sqlite3 (user settings).
 2. Archive load order: `archive/pc/mod/modlist.txt` as a Cyberpunk sort order, filled from a collection's
    `fbLoadOrders` (Vortex FBLO, see Vortex `src/renderer/src/extensions/file_based_loadorder/collections/loadOrder.ts`);
    also read the collection's REDmod `loadOrder`.

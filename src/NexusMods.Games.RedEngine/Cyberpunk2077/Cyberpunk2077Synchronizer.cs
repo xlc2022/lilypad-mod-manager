@@ -6,6 +6,7 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Sdk.Settings;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Sdk.Games;
+using NexusMods.Paths;
 using NexusMods.Sdk.Loadouts;
 using R3;
 
@@ -51,6 +52,41 @@ public class Cyberpunk2077Synchronizer : ALoadoutSynchronizer
         ArchivePcContentFolder,
         ArchivePcEp1Folder,
     ];
+
+    /// <summary>
+    /// Folders whose files the game and its frameworks write while running: REDmod's deploy output and redscript's
+    /// compiled scripts (<c>r6/cache/modded</c>) and log folders.
+    /// </summary>
+    private static readonly GamePath[] RuntimeFolders =
+    [
+        RedModCacheFolder,
+        new(LocationId.Game, "r6/logs"),
+        new(LocationId.Game, "red4ext/logs"),
+    ];
+
+    /// <summary>
+    /// The copy of the game's compiled scripts that older redscript versions keep before replacing them.
+    /// </summary>
+    private static readonly GamePath RedscriptBackup = new(LocationId.Game, "r6/cache/final.redscripts.bk");
+
+    private static readonly Extension[] RuntimeExtensions = [new(".log"), new(".dmp")];
+
+    /// <summary>
+    /// Whether the game or a framework writes this file while running: logs, crash dumps, REDmod's deploy output and
+    /// redscript's compiled scripts. They are rebuilt on every launch and differ between machines, so they are not
+    /// indexed: they never show up as External Changes and don't go into loadouts or setup files, where a stale copy
+    /// could come back after a game patch or on another machine.
+    /// </summary>
+    public static bool IsRuntimeFile(GamePath path)
+    {
+        if (path.LocationId != LocationId.Game) return false;
+        if (RuntimeExtensions.Contains(path.Extension)) return true;
+        if (path == RedscriptBackup) return true;
+        return RuntimeFolders.Any(folder => path.Path.InFolder(folder.Path));
+    }
+
+    /// <inheritdoc />
+    protected override IGamePathFilter GamePathFilter { get; } = GamePathFilters.Create(IsRuntimeFile);
 
     public override async Task<Loadout.ReadOnly> Synchronize(Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job)
     {

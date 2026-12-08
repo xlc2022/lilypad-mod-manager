@@ -3,6 +3,10 @@ When changes are made to your mods or game folder outside of the file controlled
 ## How it works
 At a high level, the app works by keeping track of all the files in your game folder(s). This includes files provided by the base game, DLCs, mods, etc. When changes are made to these files by something outside of the app, these actions are recorded as external changes and the user can decide if this was an intended edit to their modding loadout or not. Below are some examples of changes typically encountered during modding.
 
+Some games write files every time they run, such as logs and caches. Where Lilypad knows them (for example
+[Cyberpunk 2077](../games/Cyberpunk2077.md#same-setup-on-every-computer)), it doesn't track them, so they don't show
+up here.
+
 === "Examples of Intended Changes"
 
     - A new config file for a mod was generated in the game folder.
