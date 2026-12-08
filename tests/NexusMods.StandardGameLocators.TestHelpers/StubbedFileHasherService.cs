@@ -34,34 +34,36 @@ public class StubbedFileHasherService : IFileHashesService
 
     private static bool IsUnknownVersion(LocatorId id) => id == UnknownVersionLocatorId || id == UnknownUpdatedVersionLocatorId;
 
+    private sealed record HashDatabase(IDb Db, IReadOnlyDictionary<LocatorId, EntityId[]> VersionFiles);
+
     private readonly IServiceProvider _provider;
-    private DatomStore _datomStore;
-    private Connection _connection;
-    private IDb? _current;
     private readonly IFileStore _fileStore;
     private readonly TemporaryFileManager _temporaryFileManager;
-    private readonly Dictionary<LocatorId, EntityId[]> _versionFiles;
+    private readonly Lazy<Task<IDb>> _initialization;
+    private volatile HashDatabase? _current;
 
     public StubbedFileHasherService(IServiceProvider provider, IFileStore fileStore, TemporaryFileManager temporaryFileManager)
     {
         _provider = provider;
         _fileStore = fileStore;
         _temporaryFileManager = temporaryFileManager;
-        _versionFiles = new Dictionary<LocatorId, EntityId[]>();
+        _initialization = new Lazy<Task<IDb>>(SetupDb);
     }
 
-    private async Task SetupDb()
+    private async Task<IDb> SetupDb()
     {
         var settings = DatomStoreSettings.InMemory;
-        _datomStore = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings);
-        _connection = new Connection(_provider.GetRequiredService<ILogger<Connection>>(), _datomStore, _provider, [], prefix: "hashes", queryEngine: _provider.GetRequiredService<IQueryEngine>());
+        var datomStore = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings);
+        var connection = new Connection(_provider.GetRequiredService<ILogger<Connection>>(), datomStore, _provider, [], prefix: "hashes", queryEngine: _provider.GetRequiredService<IQueryEngine>());
+        var versionFiles = new Dictionary<LocatorId, EntityId[]>();
+        var db = connection.Db;
 
         foreach (var file in new[] {"StubbedGameState.zip", "StubbedGameState_game_v2.zip"})
         {
             var stateFile = FileSystem.Shared.GetKnownPath(KnownPath.EntryDirectory) / "Resources" / file;
             using var zipArchive = new ZipArchive(stateFile.Read());
 
-            using var tx = _connection.BeginTransaction();
+            using var tx = connection.BeginTransaction();
 
             List<ArchivedFileEntry> archiveFiles = [];
             List<EntityId> pathIds = [];
@@ -109,9 +111,13 @@ public class StubbedFileHasherService : IFileHashesService
             await _fileStore.BackupFiles(archiveFiles);
             var results = await tx.Commit();
 
-            _versionFiles[LocatorId.From(file)] = pathIds.Select(id => results[id]).ToArray();
-            _current = results.Db;
+            versionFiles[LocatorId.From(file)] = pathIds.Select(id => results[id]).ToArray();
+            db = results.Db;
         }
+
+        // Publish the snapshot and its version index together, after both imports commit.
+        _current = new HashDatabase(db, versionFiles);
+        return db;
     }
 
     public Task CheckForUpdate(bool forceUpdate = false)
@@ -124,13 +130,7 @@ public class StubbedFileHasherService : IFileHashesService
         return [VanityVersion.From("1.0.Stubbed"), VanityVersion.From("1.1.Stubbed")];
     }
 
-    public async ValueTask<IDb> GetFileHashesDb()
-    {
-        if (_current is not null)
-            return _current;
-        await SetupDb();
-        return _current!;
-    }
+    public ValueTask<IDb> GetFileHashesDb() => new(_initialization.Value);
 
     public IEnumerable<GameFileRecord> GetGameFiles(LocatorIdsWithGameStore locatorIdsWithGameStore)
     {
@@ -139,11 +139,14 @@ public class StubbedFileHasherService : IFileHashesService
         // A folder the user added that names no store has no ids, and no list of original files
         if (locatorIds.Length == 0) yield break;
 
+        var current = _current;
+        if (current is null) yield break;
+
         var firstLocatorId = locatorIds.First();
-        if (!_versionFiles.TryGetValue(firstLocatorId, out var fileIds))
+        if (!current.VersionFiles.TryGetValue(firstLocatorId, out var fileIds))
         {
             if (firstLocatorId == "3976631895")
-                fileIds = _versionFiles[LocatorId.From("StubbedGameState.zip")];
+                fileIds = current.VersionFiles[LocatorId.From("StubbedGameState.zip")];
         }
 
         if (fileIds is null)
@@ -151,7 +154,7 @@ public class StubbedFileHasherService : IFileHashesService
 
         foreach (var fileId in fileIds)
         {
-            var file = PathHashRelation.Load(Current, fileId);
+            var file = PathHashRelation.Load(current.Db, fileId);
             yield return new GameFileRecord
             {
                 Path = new GamePath(LocationId.Game, file.Path),
@@ -162,13 +165,14 @@ public class StubbedFileHasherService : IFileHashesService
         }
     }
 
-    public IDb Current => _current!;
+    public IDb Current => _current?.Db!;
 
     public bool IsKnownVersion(LocatorIdsWithGameStore locatorIdsWithGameStore)
     {
         var (_, locatorIds) = locatorIdsWithGameStore;
         if (locatorIds.Length == 0) return false;
-        return locatorIds.All(id => _versionFiles.ContainsKey(id) || id == "3976631895");
+        var versionFiles = _current?.VersionFiles;
+        return locatorIds.All(id => versionFiles?.ContainsKey(id) == true || id == "3976631895");
     }
 
     public bool TryGetVanityVersion(LocatorIdsWithGameStore locatorIdsWithGameStore, out VanityVersion version)
@@ -231,10 +235,13 @@ public class StubbedFileHasherService : IFileHashesService
 
     public Optional<VersionData> SuggestVersionData(GameInstallation gameInstallation, IEnumerable<(GamePath Path, Hash Hash)> files)
     {
+        var current = _current;
+        if (current is null) return default;
+
         var filesSet = files.ToHashSet();
 
         List<(VersionData VersionData, int Matches)> versionMatches = [];
-        foreach (var versionDefinition in _versionFiles)
+        foreach (var versionDefinition in current.VersionFiles)
         {
             var (locatorIds , _) = versionDefinition;
             var matchingCount = GetGameFiles((gameInstallation.LocatorResult.Store, [locatorIds]))
