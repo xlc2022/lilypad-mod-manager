@@ -55,11 +55,11 @@ public class RedModDeployToolTests : ACyberpunkIsolatedGameTest<Cyberpunk2077Gam
         
         var sortOrder = redModSortOrderVariety.GetSortOrderItems(sortOrderId, Connection.Db);
         
-        var driverMod = sortOrder.Single(g => g.DisplayName == "Driver_Shotguns").ModGroupId;
-        driverMod.HasValue.Should().BeTrue("Driver_Shotguns mod should have a ModGroupId");
+        var driverMod = sortOrder.Single(g => g.DisplayName == "Driver_Shotgun").ModGroupId;
+        driverMod.HasValue.Should().BeTrue("Driver_Shotgun mod should have a ModGroupId");
         var driverModGroupId = driverMod.Value;
         
-        // Find the Driver_Shotguns mod
+        // Find the Driver_Shotgun mod
         var modToDisable = LoadoutItemGroup.All(Connection.Db).Single(g => g.LoadoutItemGroupId == driverModGroupId);
         
         // Disable the mod
@@ -74,13 +74,13 @@ public class RedModDeployToolTests : ACyberpunkIsolatedGameTest<Cyberpunk2077Gam
     }
 
     [Theory]
-    [InlineData("Driver_Shotguns", 0)]
-    [InlineData("Driver_Shotguns", 3)]
-    [InlineData("Driver_Shotguns", -3)]
-    [InlineData("Driver_Shotguns", -11)]
-    [InlineData("maestros_of_synth_body_heat_radio", -1)]
-    [InlineData("maestros_of_synth_body_heat_radio", 10)]
-    [InlineData("maestros_of_synth_the_dirge", -11)]
+    [InlineData("Driver_Shotgun", 0)]
+    [InlineData("Driver_Shotgun", 3)]
+    [InlineData("Driver_Shotgun", -3)]
+    [InlineData("Driver_Shotgun", -11)]
+    [InlineData("Maestros of Synth - Body Heat Radio", -1)]
+    [InlineData("Maestros of Synth - Body Heat Radio", 10)]
+    [InlineData("Maestros of Synth - The Dirge", -11)]
     public async Task MovingModsRelativelyResultsInCorrectOrdering(string name, int delta)
     {
         try

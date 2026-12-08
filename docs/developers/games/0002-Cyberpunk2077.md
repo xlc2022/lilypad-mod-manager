@@ -17,6 +17,13 @@
 
 ## Uploaded Files Structure
 
+Where the files of an archive go is decided by `native/lilypad_core/src/cyberpunk_layout`, a Rust port of the
+installers of Vortex's Cyberpunk extension (V2077 0.13.3, GPL-3.0). Collections made with Vortex assume those
+rules. `CyberpunkLayoutInstaller` (after the FOMOD installer) hands the planner the file list and archive name,
+reads the files it asks for (REDmod `info.json`, AMM `.json`/`.lua`, `.preset` and `.ini` files) and records the
+plan. The tests in `fixture_tests.rs` run all 271 of V2077's own examples. Where V2077 would ask the user, the plan
+installs anyway and logs the question; where V2077 refuses, the installer throws `CyberpunkModRefusedException`.
+
 ## Additional Considerations for Manager
 
 ## Essential Mods & Tools

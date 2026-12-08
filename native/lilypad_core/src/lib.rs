@@ -10,6 +10,7 @@
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
 pub mod collection_link;
+pub mod cyberpunk_layout;
 pub mod db;
 pub mod fingerprint;
 pub mod game_folder;
@@ -972,4 +973,32 @@ unsafe fn guarded_raw(
         };
     }
     code
+}
+
+/// Decides where the files of a Cyberpunk 2077 mod archive go in the game folder, the way Vortex's Cyberpunk
+/// extension does. `request` is a UTF-8 JSON `cyberpunk_layout::PlanRequest`; the result is a JSON
+/// `cyberpunk_layout::PlanResult`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_cyberpunk_layout_plan(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: cyberpunk_layout::PlanRequest, _, _| {
+            Ok::<_, fingerprint::ScanError>(cyberpunk_layout::plan(&r))
+        },
+    )
 }

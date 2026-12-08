@@ -1,7 +1,7 @@
 # Install Vortex-built Cyberpunk collections the way Vortex does
 
 - **Branch:** `claude/project-thread-xlub87` (agent tooling name; one task per branch)
-- **PR:** first PR: Cyberpunk fallback collection folder (open); later PRs: Rust layout planner, runtime files, archive load order
+- **PR:** #77 (merged): Cyberpunk fallback collection folder. Second PR: Rust layout planner (this branch). Later: runtime files, archive load order
 - **Status item:** none yet (new work from the owner's request to install the "NCR - CORE 2.5" collection)
 - **Last updated:** 2026-12-08
 
@@ -23,28 +23,37 @@ with every file where Vortex's Cyberpunk extension (V2077) would put it, with no
 
 ## State
 
-- Done and verified: `Cyberpunk2077Game.GetFallbackCollectionInstallDirectory` returns the game folder
-  (`Cyberpunk2077SynchronizerTests.CollectionModsWithoutAnInstallerGoToTheGameFolder`; RedEngine tests pass).
-- Not started: Rust layout planner; runtime-file exclusion; archive load order.
-- Moving code to Rust? Not yet: the planner PR replaces `SimpleOverlayModInstaller`, `FolderlessModInstaller` and
-  `AppearancePresetInstaller` outright (no C# path left). `RedModInstaller` and FOMOD stay.
+- #77 merged: `GetFallbackCollectionInstallDirectory` returned the game folder. The planner PR removes it again:
+  `CyberpunkLayoutInstaller` handles every archive (V2077's own fallback layout is part of the port), so the
+  collection fallback can't be reached for Cyberpunk any more.
+- Planner PR: `native/lilypad_core/src/cyberpunk_layout` (tree.rs = V2077's FileTree, installers.rs = the
+  pipeline and every installer, mod_info.rs = mod name from the archive name), `lp_cyberpunk_layout_plan`,
+  `NativeCyberpunkLayout`, `CyberpunkLayoutInstaller`. Deleted: `RedModInstaller`, `SimpleOverlayModInstaller`,
+  `FolderlessModInstaller`, `AppearancePresetInstaller` and their tests.
+- Verified: all 271 V2077 examples (`cargo test`), RedEngine tests (35), Collections, Synchronizer, DataModel and
+  FOMOD test projects.
+- Not verified: a real NCR install on the owner's machine.
 
 ## Next steps
 
-1. Rust layout planner in `native/lilypad_core` (JSON in/out like the other modules), porting V2077's
-   `installers.layouts.ts` and the `installer.*.ts` detection order; tests from V2077's `test/` cases.
-2. Keep `r6/cache/modded/**` and log folders out of the disk index for Cyberpunk (`GamePathFilter` in
+1. Keep `r6/cache/modded/**` and log folders out of the disk index for Cyberpunk (`GamePathFilter` in
    `Cyberpunk2077Synchronizer`), checking what REDmod deploy (which writes `r6/cache/modded` before launch) needs.
-3. Archive load order: `archive/pc/mod/modlist.txt` as a Cyberpunk sort order, filled from a collection's
+2. Archive load order: `archive/pc/mod/modlist.txt` as a Cyberpunk sort order, filled from a collection's
    `fbLoadOrders` (Vortex FBLO, see Vortex `src/renderer/src/extensions/file_based_loadorder/collections/loadOrder.ts`);
    also read the collection's REDmod `loadOrder`.
 
 ## Files and areas touched
 
-`src/NexusMods.Games.RedEngine/Cyberpunk2077/Cyberpunk2077Game.cs`,
-`tests/Games/NexusMods.Games.RedEngine.Tests/Cyberpunk2077SynchronizerTests.cs`, `docs/users/games/Cyberpunk2077.md`.
+`native/lilypad_core/src/cyberpunk_layout/`, `native/lilypad_core/tests/fixtures/`, `src/NexusMods.Native/Games/`,
+`src/NexusMods.Games.RedEngine/ModInstallers/`, `Cyberpunk2077Game.cs`, RedEngine tests, Cyberpunk docs.
 
 ## Traps and open questions
 
 - Nexus Mods hosts are blocked in cloud sessions; the collection page was read from a saved copy the owner sent.
   Its `collection.json` (mod list, install modes, load orders) hasn't been seen yet.
+- REDmod folders are now named from `info.json` (`mods/<name>`, dots to underscores), not from the archive's
+  folder, as in V2077. The test archive `several_red_mods.7z` had sound files without `.wav`, which V2077 refuses;
+  they were renamed (and `info.json` updated) so it is a valid REDmod. RedModDeployTool snapshots changed names only.
+- V2077 counts an empty directory listed without a trailing separator as a file; Lilypad's file lists hold files
+  only, so one fixture entry was dropped (see `fixture_tests.rs`).
+- Loose docs next to loose `.archive` files go to `archive/pc/mod` too (V2077's "other" archive layout).

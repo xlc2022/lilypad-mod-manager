@@ -1,11 +1,11 @@
-﻿maestros_of_synth_body_heat_radio
-maestros_of_synth_morro_rock_radio
-maestros_of_synth_night_fn
-maestros_of_synth_pacific_dreams
-maestros_of_synth_principales
-maestros_of_synth_radio_pebkac
-maestros_of_synth_radio_vexelstorm
-maestros_of_synth_ritual_fm
-maestros_of_synth_royal_blue_radio
-maestros_of_synth_samizdat_radio
-maestros_of_synth_the_dirge
+﻿Maestros of Synth - Body Heat Radio
+Maestros of Synth - Morro Rock Radio
+Maestros of Synth - Night FN
+Maestros of Synth - Pacific Dreams
+Maestros of Synth - Principales
+Maestros of Synth - Radio Pebkac
+Maestros of Synth - Radio Vexelstorm
+Maestros of Synth - Ritual FM
+Maestros of Synth - Royal Blue Radio
+Maestros of Synth - SAMIZDAT RADIO
+Maestros of Synth - The Dirge

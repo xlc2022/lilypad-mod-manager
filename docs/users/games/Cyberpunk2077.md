@@ -42,11 +42,25 @@ Changes in REDmods are always overwritten by similar changes inside archive mods
 
 When mods using the official REDmod system are installed, it may be necessary to run the the REDmod tool. The app will detect when this is necessary and run it automatically before starting the game. 
 
-### Collections made with Vortex
-Most Cyberpunk 2077 collections are built with Vortex. When a mod in a collection has a layout Lilypad's
-Cyberpunk installers don't recognise, Lilypad copies its files into the game folder exactly as they are in the
-mod's archive, without asking. This is what Vortex does when its "Don't prompt when reaching the fallback
-installer" setting is on, which collection curators usually ask for.
+### Where mod files go
+Lilypad places the files of every Cyberpunk 2077 mod you install the same way Vortex does, using the rules of
+Vortex's Cyberpunk extension. Most Cyberpunk collections are built and tested with Vortex, and they list only which
+mods to install, not where their files go, so following the same rules is what makes a collection work as its
+curators intended. Mods that come with their own installer (FOMOD) use the choices you or the collection make.
+
+- Files already in the game's folders (`archive`, `bin`, `r6`, `red4ext`, `engine`, `mods`) keep their paths, even
+  when the mod wraps them in one extra folder.
+- Loose `.archive` files go to `archive/pc/mod`. Loose redscript files and RED4ext plugins go into a folder named
+  after the mod, read from the downloaded file's name.
+- REDmods go to `mods/<name>`, where the name comes from the mod's `info.json` (dots become underscores).
+- Readme and image files next to the game's folders go to `V2077/mod-extra-files/<mod name>`, so they don't clutter
+  the game folder.
+- A mod that fits none of the rules is copied into the game folder exactly as it is in its archive. Vortex would
+  ask first; Lilypad doesn't, which is what collection curators tell Vortex users to choose.
+- A few archives are refused, with Vortex's message: for example old tools Vortex no longer installs (CSVMerge,
+  WolvenKit) and DLL mods that would overwrite files in `bin/x64`.
+
+Empty folders that some mods ship are not created.
 
 ### Same setup on every computer
 Lilypad is built around playing one Cyberpunk 2077 setup on several Windows and Linux computers. Export your
