@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Jobs system in NexusMods.App is how long-running background tasks are spawned.
+The Jobs system in Lilypad is how long-running background tasks are spawned.
 
 These feature progress tracking, cancellation support, and error handling.
 
@@ -137,4 +137,4 @@ public interface IJobGroup : IReadOnlyCollection<IJob>
 
 ## Usage Examples
 
-**📋 [View All Job Examples - (in `src/Examples/Jobs`)](https://github.com/Nexus-Mods/NexusMods.App/tree/main/src/Examples/Jobs)**
+**📋 [View All Job Examples - (in `src/Examples/Jobs`)](https://github.com/xlc2022/lilypad-mod-manager/tree/main/src/Examples/Jobs)**

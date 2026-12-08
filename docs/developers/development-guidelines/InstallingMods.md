@@ -2,11 +2,11 @@
 
 !!! info "Informs you how you can add support for installing different kinds of mods."
 
-!!! tip "What does 'Installing a Mod' mean in the context of the Nexus Mods app?"
+!!! tip "What does 'Installing a Mod' mean in the context of Lilypad?"
 
-    The *Nexus Mods app* is strictly a *Mod Manager*, ***not*** a mod loader/framework (e.g. it's not ASI Loader, SMAPI, UE4SS, BepinEx, MelonLoader etc.).
+    *Lilypad* is strictly a *Mod Manager*, ***not*** a mod loader/framework (e.g. it's not ASI Loader, SMAPI, UE4SS, BepinEx, MelonLoader etc.).
 
-    In the context of the *Nexus Mods app*, 'Installing Mod' means 'Decide where to put it files belonging to a mod in the Mod Folder'
+    In the context of *Lilypad*, 'Installing Mod' means 'Decide where to put it files belonging to a mod in the Mod Folder'
     for an existing 'loader' or 'game' to use.
 
 Mod installation in the app happens in several phases:

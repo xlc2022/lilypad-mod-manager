@@ -1,6 +1,6 @@
 !!! tip "Quick Primer to Dependency Injection"
 
-The Nexus Mods app uses Dependency Injection (DI) for creating classes.
+Lilypad uses Dependency Injection (DI) for creating classes.
 
 Dependency Injection is like having a smart assistant who prepares all the tools
 (interfaces, a.k.a. abstract classes, traits) for a class you are trying to create.
@@ -9,7 +9,7 @@ This reduces a lot of boilerplate, helps with maintenance and makes our code cle
 
 ## A Quick Primer
 
-!!! nexus "In the Nexus Mods app, we mostly use 'Constructor Injection'"
+!!! nexus "In Lilypad, we mostly use 'Constructor Injection'"
 
 When you create a new class, you specify what 'services' it needs right in the constructor, via interfaces.
 
@@ -122,7 +122,7 @@ Example:
    services.AddAllSingleton<IFoo, Foo>();
    ```
 
-!!! note "Although we mostly use `Singleton` in the Nexus Mods app, services can have different `lifetimes`"
+!!! note "Although we mostly use `Singleton` in Lilypad, services can have different `lifetimes`"
 
 1. **Singleton**: Only one instance, instance is reused for every requested parameter. (like `static` field)
    ```csharp
@@ -176,4 +176,4 @@ For example, to get all registered implementations of `IGame` (all games):
 var games = services.GetRequiredService<IEnumerable<IGame>>();
 ```
 
-[add-app]: https://github.com/Nexus-Mods/NexusMods.App/blob/71ed7f186c6a5fe0dd0e45e2cf24c7a624c1bed4/src/NexusMods.App/Services.cs#L51
+[add-app]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/Services.cs

@@ -1,3 +1,6 @@
+!!! warning "Superseded in Lilypad"
+    Lilypad keeps all its data under `LilypadModManager` folders instead of `NexusMods.App`, and macOS is not a target.
+
 # Meeting Summary on Default Storage Locations
 
 **Date of Meeting**: 26th of November, 2023

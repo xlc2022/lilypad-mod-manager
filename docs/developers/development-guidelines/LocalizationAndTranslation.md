@@ -1,10 +1,10 @@
-# Localization and Translation in the Nexus Mods app
+# Localization and Translation in Lilypad
 
 !!! info "This page describes how to work with 'languages' in the App."
 
 !!! tip "For the research info, see [07: Localization and Internationalisation](../decisions/backend/0007-localization-and-internationalisation.md)"
 
-In the Nexus Mods app we use the industry standard `Resource` (`.resx`) files for porting
+In Lilypad we use the industry standard `Resource` (`.resx`) files for porting
 the App to different languages and cultures.
 
 You can find them in `Resources` folder for any project that contains UI elements.

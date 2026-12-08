@@ -1,3 +1,6 @@
+!!! warning "Superseded in Lilypad"
+    The app hashes files with XXH3 (64-bit, seed 0) now, in C# (`System.IO.Hashing.XxHash3`) and in the Rust library.
+
 # Use xxHash64 for File Hashing
 
 ## Context and Problem Statement

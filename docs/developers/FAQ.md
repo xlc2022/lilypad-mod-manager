@@ -1,20 +1,27 @@
-### FAQ
+# FAQ
 
-**Q:** What is this? A replacement for Vortex?
+**Q:** What is Lilypad Mod Manager?
 
-**A:** Eventually, yes. But not for quite some time, at the moment this software should be considered "pre-alpha". Do not ask for support for these tools until official announcements and a product launch is made. Feel free to direct any questions to Halgari in the meantime.
+**A:** A community fork of the open-source Lilypad, which Nexus Mods discontinued in January 2026. It
+stays a general mod manager for the games upstream supported, with extra work aimed at running large Cyberpunk
+2077 modpacks on many Windows and Linux machines: a one-file setup export (`.lpd`), a same-setup check across
+machines, and game file checks through Steam and GOG sign-in.
 
+**Q:** Is it made by Nexus Mods?
 
-**Q:** Why is this being done, why a new platform, design, etc.?
+**A:** No. It is an independent project and is not made, endorsed or supported by Nexus Mods. It still uses the
+Nexus Mods website and API for downloads and collections.
 
-**A:** Vortex was designed primarily for development by a team of one person (Tannin), as at the time Nexus wasn't ready to take on the financial and leadership burden of a larger development team. However, times change, and we're now in the position of being able to have a more well-structured team and development schedule. As such we are increasing the size of our mod management team. On the technical side of things we're taking time to lay a solid CI foundation, setup a well-rounded data model (using lessons we've learned over the years of developing Vortex), and build this project to be more of a company product and less of a community project.
+**Q:** Which platforms are supported?
 
+**A:** Windows and Linux (including games run through Proton or Wine). macOS is not a target.
 
-**Q:** Company product? Is this going closed source?
+**Q:** Why is part of it written in Rust?
 
-**A:** Absolutely not, modding tools should be free, and the Nexus Mods app will always be open source (GPL3). But we also want to use this app as a way to get tools into the hands of modders and users. Instead of publishing only a download API, we want to give users a download CLI tool. Once file uploading is reworked on the site, this repo will contain the code and CLI tools required for authenticating with Nexus Mods and uploading files via a CLI (and eventually a UI). In short, this is us getting serious about supporting (and leading) the desktop side of modding, not just the file hosting side.
+**A:** The owner prefers new logic in Rust. The database, the setup file format, game folder scans, Steam
+library detection, the mod file store and the sync decisions already run in the native library in `native/`;
+the UI, the Nexus Mods API client and game support stay C#. See `docs/agents/rust-migration.md`.
 
+**Q:** Does it send telemetry?
 
-**Q:** I see tests run on Linux, Windows, and OSX; are you targeting all those platforms?
-
-**A:** Yes, the CLI runs on these platforms, and we run our CI on each of these OSes. What games are supported on these platforms (e.g. do we support Skyrim through Wine on Linux?) is yet to be determined.
+**A:** No. Upstream's telemetry code was removed.

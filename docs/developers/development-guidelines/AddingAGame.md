@@ -1,8 +1,8 @@
 # Adding a Game
 
-!!! info "Describes how to add a game to the Nexus Mods app."
+!!! info "Describes how to add a game to Lilypad."
 
-To have a game be automatically recognised by the Nexus Mods app, create a class that inherits from `AGame`.
+To have a game be automatically recognised by Lilypad, create a class that inherits from `AGame`.
 
 ??? "Example Game (Click to Expand)"
 
@@ -61,7 +61,7 @@ To add automatic detection for a given game, make your `AGame` implement the fol
 
 ### Quickly Finding the 'App IDs'
 
-!!! tip "Builds of the Nexus Mods app in `Debug` configuration will print all found games."
+!!! tip "Builds of Lilypad in `Debug` configuration will print all found games."
 
 ```
 [DEBUG] Found Steam Game: 252950, Rocket League
@@ -139,12 +139,12 @@ After that, you may also need to add it to [AddApp][add-app] and call `services.
 
 !!! tip "If your code targets a specific common 'game engine' or middleware, you might want to put your logic there."
 
-For example, the Nexus Mods app has `NexusMods.Games.BethesdaGameStudios`, which contains code for the `Creation` engine.
+For example, Lilypad has `NexusMods.Games.BethesdaGameStudios`, which contains code for the `Creation` engine.
 
 This code is used by games such as `Skyrim LE` and `Skyrim SE`, so these two games live in the
 `NexusMods.Games.BethesdaGameStudios` project.
 
-[add-app]: https://github.com/Nexus-Mods/NexusMods.App/blob/71ed7f186c6a5fe0dd0e45e2cf24c7a624c1bed4/src/NexusMods.App/Services.cs#L51
+[add-app]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/Services.cs
 [dependency-injection]: ./DependencyInjection.md#how-does-it-know
 [ea-gamefinder]: https://github.com/erri120/GameFinder/wiki/EA-Desktop
 [epic-gamefinder]: https://github.com/erri120/GameFinder/wiki/Epic-Games-Store
