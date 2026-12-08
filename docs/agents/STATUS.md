@@ -35,6 +35,7 @@ Last reviewed: 2026-12-08.
 | Keep all app data (file hashes database, temp folder) under `LilypadModManager`; no `NexusMods.App` folder | #51 |
 | Dependabot for NuGet, Cargo and GitHub Actions, with ignore rules for runtime-versioned packages | #52, #59 |
 | Move to .NET 11 (SDK 11, all tests on Microsoft.Testing.Platform, StrawberryShake 16.8) | #53 |
+| Observe Backend failure test states before the worker starts | #71 |
 
 ## Open, in priority order
 
