@@ -1,7 +1,7 @@
 # Lilypad names for CI build artifacts and packages
 
 - **Branch:** `claude/project-thread-v8bn2x`
-- **PR:** draft
+- **PR:** #74
 - **Status item:** none (small owner request)
 - **Last updated:** 2026-12-08
 
