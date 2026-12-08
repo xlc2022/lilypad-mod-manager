@@ -3,7 +3,7 @@
     <PackageVersion Include="CommunityToolkit.HighPerformance" Version="8.4.0" />
     <PackageVersion Include="Mutagen.Bethesda.Fallout4" Version="0.51.3" />
     <PackageVersion Include="SharpZipLib" Version="1.4.2" />
-    <PackageVersion Include="TUnit" Version="0.86.5" />
+    <PackageVersion Include="TUnit" Version="1.90.6" />
     <PackageVersion Include="Avalonia.AvaloniaEdit" Version="11.3.0" />
     <PackageVersion Include="Avalonia.Labs.Panels" Version="11.3.1" />
     <PackageVersion Include="Avalonia.Skia" Version="11.3.5" />
@@ -134,7 +134,7 @@
     <PackageVersion Include="xunit.extensibility.core" Version="2.6.3" />
     <PackageVersion Include="Xunit.SkippableFact" Version="1.4.13" />
     <PackageVersion Include="YTest.MTP.XUnit2" Version="1.0.3" />
-    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.0.2" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.2" />
     <PackageVersion Include="BitFaster.Caching" Version="2.5.4" />
     <PackageVersion Include="CliWrap" Version="3.9.0" />
