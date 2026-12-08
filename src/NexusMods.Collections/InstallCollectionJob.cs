@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Hashing;
+using System.Text;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -13,8 +15,12 @@ using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
+using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Networking.NexusWebApi;
+using NexusMods.Hashing.xxHash3;
+using NexusMods.Paths;
 using NexusMods.Sdk.FileStore;
+using NexusMods.Sdk.IO;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Loadouts;
@@ -149,6 +155,8 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
             }
         });
 
+        await AddLoadOrderFiles(root, game, collectionGroup);
+
         var allRequiredItems = CollectionDownloader.GetItems(RevisionMetadata, CollectionDownloader.ItemType.Required);
         var allRequiredItemsInstalled = allRequiredItems.All(item => CollectionDownloader
             .GetStatus(item, collectionGroup.AsCollectionGroup(), db: Connection.Db)
@@ -173,6 +181,90 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
         }
 
         return collectionGroup;
+    }
+
+    /// <summary>
+    /// Name of the group that holds the files a game writes for the collection's load orders.
+    /// </summary>
+    public const string LoadOrderGroupName = "Load order";
+
+    /// <summary>
+    /// Adds the files that apply the collection's named load orders (such as Cyberpunk 2077's
+    /// <c>archive/pc/mod/modlist.txt</c>) in their own group inside the collection, replacing the ones an earlier run
+    /// added.
+    /// </summary>
+    private async Task AddLoadOrderFiles(CollectionRoot root, IGame game, NexusCollectionLoadoutGroup.ReadOnly collectionGroup)
+    {
+        if (game is not IHaveCollectionLoadOrderFiles loadOrderGame) return;
+
+        var loadOrders = root.NamedLoadOrders.ToDictionary(
+            static order => order.Id,
+            static IReadOnlyList<string> (order) => order.Entries.Select(static entry => entry.Id).ToArray()
+        );
+        var files = loadOrderGame.CollectionLoadOrderFiles(loadOrders);
+
+        var entries = new List<ArchivedFileEntry>();
+        var streams = new List<MemoryStreamFactory>();
+        var hashed = files.Select(file =>
+        {
+            var bytes = Encoding.UTF8.GetBytes(file.Text);
+            var hash = Hash.From(XxHash3.HashToUInt64(bytes));
+            var size = Size.From((ulong)bytes.Length);
+            var stream = new MemoryStreamFactory(file.Path.Path, new MemoryStream(bytes, writable: false));
+            streams.Add(stream);
+            entries.Add(new ArchivedFileEntry(stream, hash, size));
+            return (file.Path, Hash: hash, Size: size);
+        }).ToArray();
+
+        try
+        {
+            if (entries.Count > 0) await FileStore.BackupFiles(entries, deduplicate: true);
+        }
+        finally
+        {
+            foreach (var stream in streams) stream.Dispose();
+        }
+
+        using var tx = Connection.BeginTransaction();
+        var previous = collectionGroup.AsCollectionGroup().AsLoadoutItemGroup().Children
+            .Where(child => child.Name == LoadOrderGroupName && child.TryGetAsLoadoutItemGroup(out _))
+            .ToArray();
+        foreach (var group in previous) tx.Delete(group.Id, recursive: true);
+
+        if (hashed.Length > 0)
+        {
+            var group = new LoadoutItemGroup.New(tx, out var groupId)
+            {
+                IsGroup = true,
+                LoadoutItem = new LoadoutItem.New(tx, groupId)
+                {
+                    Name = LoadOrderGroupName,
+                    LoadoutId = TargetLoadout,
+                    ParentId = collectionGroup.Id,
+                },
+            };
+
+            foreach (var (path, hash, size) in hashed)
+            {
+                _ = new LoadoutFile.New(tx, out var fileId)
+                {
+                    LoadoutItemWithTargetPath = new LoadoutItemWithTargetPath.New(tx, fileId)
+                    {
+                        TargetPath = path.ToGamePathParentTuple(TargetLoadout),
+                        LoadoutItem = new LoadoutItem.New(tx, fileId)
+                        {
+                            Name = path.FileName,
+                            LoadoutId = TargetLoadout,
+                            ParentId = group.Id,
+                        },
+                    },
+                    Hash = hash,
+                    Size = size,
+                };
+            }
+        }
+
+        if (previous.Length > 0 || hashed.Length > 0) await tx.Commit();
     }
 
     private IJobTask<InstallCollectionDownloadJob, LoadoutItemGroup.ReadOnly> InstallMod(

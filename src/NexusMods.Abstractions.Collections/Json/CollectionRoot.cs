@@ -20,4 +20,10 @@ public class CollectionRoot
     /// </summary>
     [JsonPropertyName("modRules")]
     public ModRule[] ModRules { get; init; } = [];
+
+    /// <summary>
+    /// The game's named load orders, for games whose Vortex extension keeps more than one.
+    /// </summary>
+    [JsonPropertyName("fbLoadOrders")]
+    public NamedLoadOrder[] NamedLoadOrders { get; init; } = [];
 }

@@ -81,6 +81,24 @@ public static class NativeCyberpunkLayout
         throw new NativeCallException($"the planner kept asking for file contents of `{archiveName}`");
     }
 
+    /// <summary>
+    /// The text of <c>archive/pc/mod/modlist.txt</c> for archives in this load order, as Vortex writes it, or
+    /// <c>null</c> when the order is alphabetical (the game's own order) and no modlist is needed.
+    /// </summary>
+    /// <param name="archives">Archive file names, first to load first.</param>
+    /// <exception cref="NativeCallException">The native call failed.</exception>
+    public static string? ArchiveModList(IReadOnlyList<string> archives)
+    {
+        var request = JsonSerializer.SerializeToUtf8Bytes(new ModListRequest(archives), SetupFingerprint.JsonOptions);
+        var json = LilypadCore.CyberpunkArchiveModList(request);
+        var result = JsonSerializer.Deserialize<ModListResult>(json, SetupFingerprint.JsonOptions) ?? throw new NativeCallException("empty result");
+        return result.Modlist;
+    }
+
+    private record ModListRequest(IReadOnlyList<string> Archives);
+
+    private record ModListResult(string? Modlist);
+
     private record PlanRequest(string ArchiveName, IReadOnlyList<string> Files, IReadOnlyDictionary<string, string> Contents);
 
     private record NativePlan(

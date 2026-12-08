@@ -39,9 +39,9 @@ with every file where Vortex's Cyberpunk extension (V2077) would put it, with no
 1. Runtime files (this PR): `Cyberpunk2077Synchronizer.IsRuntimeFile` is the `GamePathFilter` (logs, dumps,
    `r6/cache/modded`, `r6/cache/final.redscripts.bk`). Not filtered on purpose: `r6/cache/final.redscripts` (a game
    file), `tools/redmod/**` (REDmod DLC files), CET's per-machine json/ini/sqlite3 (user settings).
-2. Archive load order: `archive/pc/mod/modlist.txt` as a Cyberpunk sort order, filled from a collection's
-   `fbLoadOrders` (Vortex FBLO, see Vortex `src/renderer/src/extensions/file_based_loadorder/collections/loadOrder.ts`);
-   also read the collection's REDmod `loadOrder`.
+2. Archive load order (fourth PR): owner was asked on a card (modlist.txt file vs. an editable load order page);
+   the modlist.txt file was built as the recommended option. Not done: the collection's REDmod `loadOrder` into
+   the existing REDmod sort order; an archive load order page, if the owner picks it.
 
 ## Files and areas touched
 

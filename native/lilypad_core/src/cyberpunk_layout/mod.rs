@@ -14,6 +14,7 @@
 
 mod installers;
 mod mod_info;
+pub mod modlist;
 pub mod tree;
 
 use serde::{Deserialize, Serialize};

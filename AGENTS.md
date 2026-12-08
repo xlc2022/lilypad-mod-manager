@@ -150,6 +150,10 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   Where V2077 asks the user, the plan goes ahead and lists the question in `prompted`; where it refuses, the
   installer throws. The planner asks for file contents with a `needContents` result; the C# side reads them from
   the file store and calls again.
+- A collection's named Vortex load orders (`fbLoadOrders`, `CollectionRoot.NamedLoadOrders`) are applied by games that
+  implement `IHaveCollectionLoadOrderFiles`: `InstallCollectionJob` installs the files they return in a "Load order"
+  group inside the collection, replacing the previous one. Cyberpunk writes `archive/pc/mod/modlist.txt` from
+  `cyberpunk2077-archive` (text from `cyberpunk_layout/modlist.rs`, as V2077 writes it).
 - Nexus Mods collections keep their Nexus link across export/import: the manifest stores the exporting machine's
   ids of the collection, revision, collection archive and every listed mod (`PackageCollection.Link`); the importer
   finds or downloads the revision (needs Nexus sign-in) and `native/lilypad_core/src/collection_link.rs` matches
