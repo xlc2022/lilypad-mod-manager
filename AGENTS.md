@@ -33,13 +33,15 @@ Product decisions already made (do not reopen them without the owner):
   support stay C# (see [`docs/agents/rust-migration.md`](docs/agents/rust-migration.md)).
 - Archives are extracted by the bundled 7-Zip (`7zz`); extraction is not being rewritten in Rust.
 - Code namespaces and project names stay `NexusMods.*`. Renaming them would make every upstream fix
-  impossible to port and is not planned.
+  impossible to port and is not planned. What users see is Lilypad: the program file is `LilypadModManager`
+  (`AssemblyName` of `src/NexusMods.App`), the logs are `lilypad.*.log`, and the packages are
+  `LilypadModManager-<version>-...`.
 
 ## Repository layout
 
 | Path | What is there |
 | --- | --- |
-| `src/NexusMods.App` | The executable (entry point, DI wiring, packaging metadata). |
+| `src/NexusMods.App` | The executable, built as `LilypadModManager` (`.exe` on Windows): entry point, DI wiring, packaging metadata. |
 | `src/NexusMods.App.UI` | Avalonia views and view models. |
 | `src/NexusMods.DataModel`, `src/NexusMods.Abstractions.Loadouts*` | Loadout database (MnemonicDB, datoms) and the synchronizer that builds the game folder. |
 | `src/NexusMods.Games.RedEngine` | Cyberpunk 2077 support (installers, REDmod, load order, diagnostics). |
@@ -204,7 +206,7 @@ no .NET 11 SDK. Agents have copied the SDK out of Microsoft's container image in
 6. To check the Linux AppImage on a system without ICU (like the owner's NixOS, which runs AppImages through
    Gear Lever or `appimage-run`), start the published app under `unshare -m` with `/dev/null` bind-mounted over
    each system `libicu*`. Unhandled exceptions are written as FATAL to
-   `~/.local/state/LilypadModManager/Logs/nexusmods.app.main.current.log`.
+   `~/.local/state/LilypadModManager/Logs/lilypad.main.current.log`.
 
 ### Tests that need secrets or a real game
 

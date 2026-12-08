@@ -2,6 +2,8 @@
     <PropertyGroup>
         <!-- Target WinExe so that a console isn't automatically created on Windows -->
         <OutputType>WinExe</OutputType>
+        <!-- The program file is LilypadModManager(.exe); the project keeps its upstream name. -->
+        <AssemblyName>LilypadModManager</AssemblyName>
         <ApplicationIcon>icon.ico</ApplicationIcon>
         <ApplicationManifest>app.manifest</ApplicationManifest>
     </PropertyGroup>

@@ -15,7 +15,7 @@ Log files for the app are located in `%LOCALAPPDATA%\LilypadModManager\Logs` on 
 2. Paste `%LOCALAPPDATA%\LilypadModManager\Logs` into the Open field and press OK.
 ![The Run dialogue in Windows pre-filled with %LOCALAPPDATA%\LilypadModManager\Logs](../images/RunCommandLogsWindows.webp)
 3. This will open the correct folder in a File Explorer window.
-4. Identify that latest files starting with `nexusmods.app.main.` and ``nexusmods.app.slim.`. You can sort by "Date Modified" to make this easier.
+4. Identify that latest files starting with `lilypad.main.` and `lilypad.slim.`. You can sort by "Date Modified" to make this easier.
 5. Attach these files to your [GitHub issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) by dragging and dropping them into the text field.
 
 
@@ -29,5 +29,5 @@ Log files for the app are located in `~/.local/state/LilypadModManager/Logs` on 
 2. Press `Ctrl+L` to edit the file path.
 3. In the input box, paste `~/.local/state/LilypadModManager/Logs/`.
     ![The file explorer in Ubuntu pre-filled with /home/mike/.local/state/LilypadModManager/Logs/](../images/RunCommandLogsLinux.webp)
-4. Identify that latest files starting with `nexusmods.app.main.` and ``nexusmods.app.slim.`. You can sort by "Date Modified" to make this easier.
+4. Identify that latest files starting with `lilypad.main.` and `lilypad.slim.`. You can sort by "Date Modified" to make this easier.
 5. Attach these files to your [GitHub issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) by dragging and dropping them into the text field.
