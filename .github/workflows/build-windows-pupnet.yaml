@@ -240,6 +240,49 @@ jobs:
           ES_CREDENTIAL_ID: ${{ secrets.ES_CREDENTIAL_ID }}
           ES_TOTP_SECRET: ${{ secrets.ES_TOTP_SECRET }}
 
+      - name: Smoke test the installed app and bundled 7-Zip
+        timeout-minutes: 5
+        shell: pwsh
+        working-directory: ${{ steps.transformInputs.outputs.projectDir }}
+        run: |
+          $setups = @(Get-ChildItem Deploy/OUT/*.exe -File)
+          if ($setups.Count -ne 1) { throw "Expected one installer; found $($setups.Count)." }
+          $smoke = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'lilypad-installer-smoke')
+          $install = Join-Path $smoke.FullName 'installed'
+          $installLog = Join-Path $smoke.FullName 'setup.log'
+          $db = Join-Path $env:LOCALAPPDATA 'LilypadModManager/DataModel/Database/lilypad.db'
+          if (Test-Path -LiteralPath $db) { throw "Smoke test requires a fresh Lilypad database." }
+          $setup = Start-Process -FilePath $setups[0].FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$install`"", "/LOG=`"$installLog`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) {
+            Get-Content -LiteralPath $installLog -ErrorAction Continue
+            throw "Installer exited with $($setup.ExitCode)."
+          }
+
+          $required = 'lilypad_core.dll', 'runtimes/win-x64/native/7z.dll', 'runtimes/win-x64/native/7z.exe'
+          $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $install $_) -PathType Leaf) })
+          if ($missing.Count -ne 0) { throw "Installer is missing: $($missing -join ', ')" }
+          if (Test-Path -LiteralPath $db) { throw "The installer must not start Lilypad during a silent install." }
+          $app = Join-Path $install 'NexusMods.App.exe'
+          foreach ($operation in 'create', 'reopen') {
+            $run = Start-Process -FilePath $app -ArgumentList 'as-main', 'loadouts', 'list' -WorkingDirectory $smoke.FullName -Wait -PassThru
+            if ($run.ExitCode -ne 0) { throw "App failed to $operation the database (exit $($run.ExitCode))." }
+            if (-not (Test-Path -LiteralPath $db -PathType Leaf) -or (Get-Item -LiteralPath $db).Length -eq 0) {
+              throw "App did not leave a nonempty database at $db."
+            }
+            Write-Host "Database $operation passed: $db"
+          }
+
+          Set-Location -LiteralPath $smoke.FullName
+          $sevenZip = Join-Path $install 'runtimes/win-x64/native/7z.exe'
+          Set-Content -LiteralPath input.txt -Value 'Lilypad installer smoke test'
+          & $sevenZip a smoke.7z input.txt
+          if ($LASTEXITCODE -ne 0) { throw "Bundled 7-Zip could not create the test archive." }
+          & $sevenZip x smoke.7z -oextracted
+          if ($LASTEXITCODE -ne 0) { throw "Bundled 7-Zip could not extract the test archive." }
+          if ((Get-FileHash input.txt).Hash -ne (Get-FileHash extracted/input.txt).Hash) {
+            throw "Bundled 7-Zip did not extract the original bytes."
+          }
+
       - name: Set outputs
         id: setOutputs
         shell: pwsh
