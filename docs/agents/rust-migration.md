@@ -13,6 +13,7 @@ Status (last reviewed 2026-12-08):
 | Steam and GOG sign-in | Done, #34 (saved Steam sign-in in Rust; SteamKit2 still connects), #35 (GOG all Rust) |
 | Loadout engine decisions (sync rule table, tree building) | Done, #41. The acting half (`RunActions`) is still C#; moving it needs the owner's go-ahead. |
 | Database (MnemonicDB) | Done, #43 to #48: full port to Rust on `redb`. See [`mnemonicdb-port.md`](mnemonicdb-port.md). |
+| Cyberpunk 2077 install layouts | Done (this PR): port of Vortex's Cyberpunk extension installers, `cyberpunk_layout`. The four C# Cyberpunk installers were deleted. |
 
 Nothing else is planned. New logic goes in Rust wherever practical (owner's preference, 2026-12-06); moving
 more existing C# needs the owner to pick it.
@@ -33,7 +34,7 @@ When the plan was written (2026-12-06), about 125k lines of C# in `src/`. The bi
 | `NexusMods.Backend` (file extractor, game locators, jobs, OS glue) | ~5k | Folder indexing (done). Not archive extraction (dropped). |
 | `NexusMods.DataModel`, `Abstractions.Loadouts*` (MnemonicDB, synchronizer, Nx file store) | ~9k | Nx store and sync decisions (done); the database itself was ported later (done). |
 | `NexusMods.Collections` (incl. `Portability/`, the `.lpd` export, ~1.3k) | ~3.6k | The `.lpd` container and import planning (done). |
-| `NexusMods.Games.RedEngine` (Cyberpunk 2077) | ~2k | No gain; it is rules on top of the loadout model. |
+| `NexusMods.Games.RedEngine` (Cyberpunk 2077) | ~2k | Install layouts (done, as a port of Vortex's rules); the rest is rules on top of the loadout model. |
 | `NexusMods.Networking.Steam` (SteamKit2 depots) | ~1k | No; the saved sign-in only (done). |
 | Other games (Stardew, Bannerlord, Larian, Creation Engine, FOMOD) | ~12k | No. They stay supported (Lilypad is a general mod manager), but in C#. |
 

@@ -143,6 +143,13 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   there is no `ProcessSyncTree`. C# still reads the files from MnemonicDB, evaluates the game hooks and sends them as
   flags (`archived` from the file store, `ignored` from `IsIgnoredBackupPath`), and carries out the actions
   (`RunActions`). The `Signature` and `Actions` enums in C# must keep the bit values of the Rust constants.
+- Cyberpunk 2077 archives that aren't FOMOD installers are placed by `native/lilypad_core/src/cyberpunk_layout`
+  (`NativeCyberpunkLayout`, used by `CyberpunkLayoutInstaller`), a port of the installers of Vortex's Cyberpunk
+  extension (V2077 0.13.3). Keep it identical to V2077, quirks included: Vortex-built collections depend on it. Every
+  change must keep `fixture_tests.rs` passing (V2077's own 271 examples, `tests/fixtures/v2077_examples.json`).
+  Where V2077 asks the user, the plan goes ahead and lists the question in `prompted`; where it refuses, the
+  installer throws. The planner asks for file contents with a `needContents` result; the C# side reads them from
+  the file store and calls again.
 - Nexus Mods collections keep their Nexus link across export/import: the manifest stores the exporting machine's
   ids of the collection, revision, collection archive and every listed mod (`PackageCollection.Link`); the importer
   finds or downloads the revision (needs Nexus sign-in) and `native/lilypad_core/src/collection_link.rs` matches

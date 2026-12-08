@@ -405,6 +405,7 @@ dependencies = [
  "lz4_flex",
  "md-5",
  "rayon",
+ "regex",
  "rustls",
  "serde",
  "serde_json",

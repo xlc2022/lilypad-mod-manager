@@ -143,6 +143,13 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_collection_link_plan);
 
     /// <summary>
+    /// Decides where the files of a Cyberpunk 2077 mod archive go. See <c>cyberpunk_layout::PlanRequest</c> and
+    /// <c>cyberpunk_layout::PlanResult</c>.
+    /// </summary>
+    public static byte[] CyberpunkLayoutPlan(ReadOnlySpan<byte> requestJson)
+        => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_cyberpunk_layout_plan);
+
+    /// <summary>
     /// Plans the import of a setup file. See <c>import::PlanRequest</c> and <c>import::Plan</c>.
     /// </summary>
     public static byte[] ImportPlan(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)

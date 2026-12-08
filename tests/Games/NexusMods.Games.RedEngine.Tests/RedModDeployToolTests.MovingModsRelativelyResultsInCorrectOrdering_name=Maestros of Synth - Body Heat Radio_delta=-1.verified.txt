@@ -1,0 +1,32 @@
+﻿Starting Order:
+
+0: Maestros of Synth - Body Heat Radio
+1: Maestros of Synth - Morro Rock Radio
+2: Maestros of Synth - Night FN
+3: Maestros of Synth - Pacific Dreams
+4: Maestros of Synth - Principales
+5: Maestros of Synth - Radio Pebkac
+6: Maestros of Synth - Radio Vexelstorm
+7: Maestros of Synth - Ritual FM
+8: Maestros of Synth - Royal Blue Radio
+9: Maestros of Synth - SAMIZDAT RADIO
+10: Maestros of Synth - The Dirge
+11: Driver_Shotgun
+
+Moved Item:
+Maestros of Synth - Body Heat Radio
+Delta: -1
+After Move:
+
+0: Maestros of Synth - Body Heat Radio
+1: Maestros of Synth - Morro Rock Radio
+2: Maestros of Synth - Night FN
+3: Maestros of Synth - Pacific Dreams
+4: Maestros of Synth - Principales
+5: Maestros of Synth - Radio Pebkac
+6: Maestros of Synth - Radio Vexelstorm
+7: Maestros of Synth - Ritual FM
+8: Maestros of Synth - Royal Blue Radio
+9: Maestros of Synth - SAMIZDAT RADIO
+10: Maestros of Synth - The Dirge
+11: Driver_Shotgun

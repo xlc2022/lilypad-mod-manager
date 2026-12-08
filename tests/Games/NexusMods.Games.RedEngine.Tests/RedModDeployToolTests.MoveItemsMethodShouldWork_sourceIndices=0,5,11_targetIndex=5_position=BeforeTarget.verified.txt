@@ -1,32 +1,32 @@
 ﻿Starting Order:
 
-0: maestros_of_synth_body_heat_radio
-1: maestros_of_synth_morro_rock_radio
-2: maestros_of_synth_night_fn
-3: maestros_of_synth_pacific_dreams
-4: maestros_of_synth_principales
-5: maestros_of_synth_radio_pebkac
-6: maestros_of_synth_radio_vexelstorm
-7: maestros_of_synth_ritual_fm
-8: maestros_of_synth_royal_blue_radio
-9: maestros_of_synth_samizdat_radio
-10: maestros_of_synth_the_dirge
-11: Driver_Shotguns
+0: Maestros of Synth - Body Heat Radio
+1: Maestros of Synth - Morro Rock Radio
+2: Maestros of Synth - Night FN
+3: Maestros of Synth - Pacific Dreams
+4: Maestros of Synth - Principales
+5: Maestros of Synth - Radio Pebkac
+6: Maestros of Synth - Radio Vexelstorm
+7: Maestros of Synth - Ritual FM
+8: Maestros of Synth - Royal Blue Radio
+9: Maestros of Synth - SAMIZDAT RADIO
+10: Maestros of Synth - The Dirge
+11: Driver_Shotgun
 
 Moved Indices:
 [0,5,11]
-TargetItem: 5: maestros_of_synth_radio_pebkac, position: BeforeTarget
+TargetItem: 5: Maestros of Synth - Radio Pebkac, position: BeforeTarget
 After Move:
 
-0: maestros_of_synth_morro_rock_radio
-1: maestros_of_synth_night_fn
-2: maestros_of_synth_pacific_dreams
-3: maestros_of_synth_principales
-4: maestros_of_synth_body_heat_radio
-5: maestros_of_synth_radio_pebkac
-6: Driver_Shotguns
-7: maestros_of_synth_radio_vexelstorm
-8: maestros_of_synth_ritual_fm
-9: maestros_of_synth_royal_blue_radio
-10: maestros_of_synth_samizdat_radio
-11: maestros_of_synth_the_dirge
+0: Maestros of Synth - Morro Rock Radio
+1: Maestros of Synth - Night FN
+2: Maestros of Synth - Pacific Dreams
+3: Maestros of Synth - Principales
+4: Maestros of Synth - Body Heat Radio
+5: Maestros of Synth - Radio Pebkac
+6: Driver_Shotgun
+7: Maestros of Synth - Radio Vexelstorm
+8: Maestros of Synth - Ritual FM
+9: Maestros of Synth - Royal Blue Radio
+10: Maestros of Synth - SAMIZDAT RADIO
+11: Maestros of Synth - The Dirge

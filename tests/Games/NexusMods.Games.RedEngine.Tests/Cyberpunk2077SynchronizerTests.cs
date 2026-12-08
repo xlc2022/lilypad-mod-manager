@@ -31,13 +31,4 @@ public class Cyberpunk2077SynchronizerTests(IServiceProvider serviceProvider) : 
         Synchronizer.IsIgnoredBackupPath(ignoredGamePath).Should().BeFalse("The setting is now disabled");
         Synchronizer.IsIgnoredBackupPath(notIgnoredGamePath).Should().BeFalse("The setting is now disabled");
     }
-
-    [Fact]
-    public void CollectionModsWithoutAnInstallerGoToTheGameFolder()
-    {
-        // Same as the fallback installer of Vortex's Cyberpunk extension: files keep their archive paths under the game folder.
-        var fallback = Game.GetFallbackCollectionInstallDirectory(GameInstallation);
-        fallback.HasValue.Should().BeTrue();
-        fallback.Value.Should().Be(new GamePath(LocationId.Game, ""));
-    }
 }

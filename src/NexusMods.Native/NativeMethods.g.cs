@@ -367,6 +367,17 @@ namespace NexusMods.Native
         internal static extern int lp_nx_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Decides where the files of a Cyberpunk 2077 mod archive go in the game folder, the way Vortex's Cyberpunk
+        ///  extension does. `request` is a UTF-8 JSON `cyberpunk_layout::PlanRequest`; the result is a JSON
+        ///  `cyberpunk_layout::PlanResult`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cyberpunk_layout_plan", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cyberpunk_layout_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Opens (or creates) the database file at the UTF-8 `path`, or an in-memory database when `path_len` is 0, and
         ///  writes its handle to `out_db`. Transactions are written to disk before they return when `durable` is not 0.
         ///  `clock` (may be null for the system clock) gives each transaction's timestamp.
