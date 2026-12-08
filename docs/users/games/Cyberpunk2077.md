@@ -42,6 +42,12 @@ Changes in REDmods are always overwritten by similar changes inside archive mods
 
 When mods using the official REDmod system are installed, it may be necessary to run the the REDmod tool. The app will detect when this is necessary and run it automatically before starting the game. 
 
+### Collections made with Vortex
+Most Cyberpunk 2077 collections are built with Vortex. When a mod in a collection has a layout Lilypad's
+Cyberpunk installers don't recognise, Lilypad copies its files into the game folder exactly as they are in the
+mod's archive, without asking. This is what Vortex does when its "Don't prompt when reaching the fallback
+installer" setting is on, which collection curators usually ask for.
+
 ### Same setup on every computer
 Lilypad is built around playing one Cyberpunk 2077 setup on several Windows and Linux computers. Export your
 loadout to a [setup file](../features/SetupFiles.md), import it on the other computer, and use the check button
