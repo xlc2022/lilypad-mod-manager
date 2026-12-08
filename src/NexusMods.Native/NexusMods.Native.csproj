@@ -22,7 +22,10 @@
 
     <ItemGroup>
         <None Include="$(LilypadNativeFile)" Link="$(LilypadNativeFileName)" Visible="false"
-              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+            <!-- Keep the Windows DLL beside the app, rather than handing it to the single-file bundler. -->
+            <ExcludeFromSingleFile Condition="'$(LilypadNativeFileName)' == 'lilypad_core.dll'">true</ExcludeFromSingleFile>
+        </None>
     </ItemGroup>
 
     <ItemGroup>

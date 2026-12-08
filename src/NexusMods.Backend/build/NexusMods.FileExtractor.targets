@@ -35,5 +35,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Visible>False</Visible>
     </None>
+
+    <!-- The app launches 7z.exe from this directory; it needs 7z.dll beside it. -->
+    <None Update="$(MSBuildThisFileDirectory)../runtimes/win-x64/native/*" Condition="'$(_IsWindows)' == 'true'">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
   </ItemGroup>
 </Project>
