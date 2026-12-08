@@ -115,4 +115,12 @@ public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetup
     }
 
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "bin/x64/Cyberpunk2077.exe");
+
+    /// <summary>
+    /// Collection mods that no Cyberpunk installer recognises are copied into the game folder as they are in the
+    /// archive. This is what Vortex's Cyberpunk extension does with its fallback installer, which collection curators
+    /// tell users to accept, so a collection installs here the way it was built instead of stopping for each such
+    /// mod with the manual installer.
+    /// </summary>
+    public Optional<GamePath> GetFallbackCollectionInstallDirectory(GameInstallation installation) => new GamePath(LocationId.Game, "");
 }
