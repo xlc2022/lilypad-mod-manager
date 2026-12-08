@@ -91,9 +91,7 @@ jobs:
           ProjectFile: ${{ inputs.ProjectFile }}
         run: |
           $projectDir = [System.IO.Path]::GetDirectoryName("$env:ProjectFile")
-          $projectName = [System.IO.Path]::GetFileNameWithoutExtension("$env:ProjectFile")
           echo "projectDir=$projectDir" >> $env:GITHUB_OUTPUT
-          echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
 
       - name: Build & Install PupNet
         run: |
@@ -103,18 +101,18 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
-          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-lilypad -p:RollForward=Major
+          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-lilypad
 
       - name: Create Archive
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} -k zip -p DefineConstants=INSTALLATION_METHOD_ARCHIVE
+        run: pupnet -y -v ${{ inputs.AppVersion }} -k zip -o LilypadModManager-${{ inputs.AppVersion }}-linux-x64.zip -p DefineConstants=INSTALLATION_METHOD_ARCHIVE
 
       - name: Set outputs
         id: setOutputs
         shell: pwsh
         run: |
-          echo "artifactName=${{ steps.transformInputs.outputs.projectName }}-${{ inputs.Target || github.sha }}-Linux-Archive" >> $env:GITHUB_OUTPUT
+          echo "artifactName=LilypadModManager-${{ inputs.Target || github.sha }}-Linux-Archive" >> $env:GITHUB_OUTPUT
 
       - name: Upload
         id: upload
@@ -160,9 +158,7 @@ jobs:
           ProjectFile: ${{ inputs.ProjectFile }}
         run: |
           $projectDir = [System.IO.Path]::GetDirectoryName("$env:ProjectFile")
-          $projectName = [System.IO.Path]::GetFileNameWithoutExtension("$env:ProjectFile")
           echo "projectDir=$projectDir" >> $env:GITHUB_OUTPUT
-          echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
 
       # https://github.com/AppImage/AppImageKit/wiki/FUSE#install-fuse
       - name: Install FUSE
@@ -176,18 +172,18 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
-          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-lilypad -p:RollForward=Major
+          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-lilypad
 
       - name: Create AppImage
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime linux-x64 -k AppImage -p DefineConstants=INSTALLATION_METHOD_APPIMAGE
+        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime linux-x64 -k AppImage -o LilypadModManager-${{ inputs.AppVersion }}-linux-x64.AppImage -p DefineConstants=INSTALLATION_METHOD_APPIMAGE
 
       - name: Set outputs
         id: setOutputs
         shell: pwsh
         run: |
-          echo "artifactName=${{ steps.transformInputs.outputs.projectName }}-${{ inputs.Target || github.sha }}-Linux-AppImage" >> $env:GITHUB_OUTPUT
+          echo "artifactName=LilypadModManager-${{ inputs.Target || github.sha }}-Linux-AppImage" >> $env:GITHUB_OUTPUT
 
       - name: Upload
         id: upload
