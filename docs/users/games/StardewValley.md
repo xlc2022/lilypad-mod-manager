@@ -1,4 +1,4 @@
-Use the Nexus Mods app to manage your Stardew Valley mods!
+Use Lilypad to manage your Stardew Valley mods!
 
 ## Features
 On top of the basic mod management features, players also benefit from these dedicated features:
@@ -48,5 +48,5 @@ This game can be managed via the app on the following operating systems and plat
 
 [^1]: Native Linux only. Proton is not supported.
 [^2]: Offline backup installs from GOG.com cannot be detected automatically.
-[^3]: Xbox Game Pass for PC is not yet supported. <a href="https://github.com/Nexus-Mods/NexusMods.App/issues/1476">More.</a>
+[^3]: Xbox Game Pass for PC is not yet supported.
 [^4]: [Heroic Launcher](https://heroicgameslauncher.com/) is required. 

@@ -1,9 +1,9 @@
 # How to Move the Storage Location for the Library
 
-It is possible to change where the app stores backed up files and downloaded mods/collections. App version 0.13.4 or higher is required. 
+It is possible to change where the app stores backed up files and downloaded mods/collections. 
 
 !!! warning "Follow these instructions carefully"
-    The process to move these files currently requires some specific actions and mistakes can lead to a corrupted setup. If you're not sure at any point, please ask on our [Discord](https://discord.gg/NexusMods) or [Forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/).
+    The process to move these files currently requires some specific actions and mistakes can lead to a corrupted setup. If you're not sure at any point, please [ask on GitHub](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose).
 
 ## Find Your Current Library Folder
 You can find the current storage location in the app's **Settings** under "Storage Location" option. 
@@ -41,7 +41,7 @@ xdg-open file://$HOME/.local/share/LilypadModManager/DataModel/Archives
 
 ## Update the Storage Location
 !!! tip "Recommended Location"
-    We recommended using a location on the root of your desired Hard Drive partition to avoid potential issues related to protected files. For example `D:\NexusMods\Library` on Windows. 
+    We recommended using a location on the root of your desired Hard Drive partition to avoid potential issues related to protected files. For example `D:\Lilypad\Library` on Windows. 
 
 1. Open the app **Settings** page by clicking the :material-cog-outline: icon at the top of the main window. 
 2. Under ":material-monitor: General", find the option **Storage Location** option.
@@ -71,4 +71,4 @@ On Windows, the `AppData` folder is hidden by default. You can show hidden folde
 
 **Other Issues**
 
-If you cannot find your files or the app does not detect your mods after moving them, double-check that you have moved only the `.nx` files to the correct folder and that the app’s Settings points to the new location. If you need help, ask on our [Discord](https://discord.gg/NexusMods) or [Forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/).
+If you cannot find your files or the app does not detect your mods after moving them, double-check that you have moved only the `.nx` files to the correct folder and that the app’s Settings points to the new location. If you need help, [ask on GitHub](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose).

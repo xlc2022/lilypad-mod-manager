@@ -5,7 +5,7 @@ In this guide, we'll cover adding a mod to the Library by downloading it from Ne
 ## Downloading directly from Nexus Mods
 Mods shared on the Nexus Mods website can be downloaded quickly and easily with the app. On a Nexus Mods page for a supported game, look for the "Mod Manager" button in the top-right of the page or the "Mod Manager Download" button on each file in the files tab. Clicking these buttons will pass the mod to the app and begin the download. 
 
-![The Nexus Mods website with the top-right "Vortex" button highlighted and the "Mod Manager Download" button in the Files tab](../images/NexusModsModDownloadButtons.webp)
+![The Nexus Mods website with the top-right "Mod Manager" button highlighted and the "Mod Manager Download" button in the Files tab](../images/NexusModsModDownloadButtons.webp)
 
 Once the mod is downloaded, it will appear in the Library for the relevant game. 
 
@@ -38,4 +38,4 @@ If the buttons on the mod page do not trigger a download, check the following:
 
 - **Check other mod managers:** It's only possible for one application to handle downloads from Nexus Mods at once. Some applications automatically re-register to handle download links when starting up. Check if any other applications open when clicking the buttons on the website. The app will re-register as the primary download handler on startup, so restarting the app should fix this association. 
 - **Troubleshoot common set up issues:** The common use cases for downloads not starting are covered [in the FAQ](../faq/NexusModsDownloads.md).
-- **Still having issues?:** If your downloads still aren't working, consult the [Troubleshooting Website Issues](https://help.nexusmods.com/article/113-troubleshooting-website-issues) guide or reach out on the [forums](https://forums.nexusmods.com/) for additional support.
+- **Still having issues?:** If your downloads still aren't working, consult Nexus Mods' [Troubleshooting Website Issues](https://help.nexusmods.com/article/113-troubleshooting-website-issues) guide for problems with the website, or [report an issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) for problems with Lilypad.

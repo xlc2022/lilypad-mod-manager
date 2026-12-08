@@ -1,6 +1,6 @@
-# How to Uninstall the Nexus Mods app
+# How to Uninstall Lilypad
 
-So you're done with testing the Nexus Mods app and want to remove it from your system? Here's a quick guide on how to do it.
+So you're done with Lilypad and want to remove it from your system? Here's a quick guide on how to do it.
 
 Please keep in mind that the app will make the following changes to your system on uninstall.
 
@@ -11,11 +11,11 @@ Please keep in mind that the app will make the following changes to your system 
 
 ## Uninstall on Windows 10/11
 
-If you installed the Nexus Mods app from the installer (most common), you can remove it by doing the following. 
+If you installed Lilypad from the installer (most common), you can remove it by doing the following. 
 
 - Open your settings menu by pressing the Start button and clicking the ⚙️ icon next to the power button.
 - Select "Apps", then "Installed apps".
-- Type "Nexus Mods app" into the search bar.
+- Type "Lilypad" into the search bar.
 - Click the menu at the end of the row.
 - Select uninstall and click through the wizard.
 
@@ -41,7 +41,7 @@ If something goes wrong during uninstall, it may be necessary to remove the app 
 Inside the App, ensure that all mods for your loadouts in all games are disabled and these changes have been applied. This will remove any files added to the game folder and get the game back to a "vanilla" state. (When possible, you should delete your loadouts). Close the app before continuing. 
 
 ### Manual Uninstall on Windows
-To reset the app on Windows you will need to empty the contents of `%LOCALAPPDATA%\NexusMods.App`. 
+To reset the app on Windows you will need to empty the contents of `%LOCALAPPDATA%\LilypadModManager`. 
 
 1. Press ++win+"R"++ to open the "Run" command box.
 2. Paste `%LOCALAPPDATA%\LilypadModManager\` into the Open field and press OK.
@@ -54,6 +54,6 @@ To reset the app on Linux you will need to empty the contents of `$XDG_STATE_HOM
 
 1. Navigate to your Desktop (on Steam Deck you will need to be in Desktop Mode, which can be found in the power menu).
 2. Open a terminal window (e.g. Konsole)
-3. Paste the following command into the terminal and press ++enter++: `rm -Ird ${XDG_STATE_HOME:-$HOME/.local/state}/NexusMods.App`.
-4. Paste the following command into the terminal and press ++enter++: `rm -Ird ${XDG_DATA_HOME:-$HOME/.local/share}/NexusMods.App`.
-5. Delete the appimage file from your PC. 
+3. Paste the following command into the terminal and press ++enter++: `rm -Ird ${XDG_STATE_HOME:-$HOME/.local/state}/LilypadModManager`.
+4. Paste the following command into the terminal and press ++enter++: `rm -Ird ${XDG_DATA_HOME:-$HOME/.local/share}/LilypadModManager`.
+5. Delete the AppImage file from your PC (or remove it in Gear Lever). 

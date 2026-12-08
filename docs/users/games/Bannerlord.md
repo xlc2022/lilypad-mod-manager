@@ -1,7 +1,7 @@
 # Mount & Blade II: Bannerlord
 
-!!! example "We're working on it"
-    Bannerlord support is currently in development. Get involved by joining us on [GitHub](https://github.com/Nexus-Mods/NexusMods.App/issues/new/choose), [Discord](https://discord.gg/ReWTxb93jS) or the [forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/)!
+!!! example "Not fully supported"
+    Bannerlord support is incomplete. Turn on "Enable unsupported games" in Settings (Experimental) to manage it, at your own risk. Report problems on [GitHub](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose).
 
 ## Features
 In addition to basic mod management features, players also benefit from these dedicated features:
@@ -37,5 +37,5 @@ This game can be managed via the app on the following operating systems and plat
 | :fontawesome-brands-xbox: [Xbox Game Pass (PC)](https://www.xbox.com/en-GB/games/store/mount-blade-ii-bannerlord/9pdhwz7x3p03) | :material-close-thick:[^2] | :material-close-thick: | :material-close-thick: |
 
 [^1]: Offline backup installs from GOG.com cannot be detected automatically.
-[^2]: Xbox Game Pass for PC is not yet supported. <a href="https://github.com/Nexus-Mods/NexusMods.App/issues/1476">More.</a>
-[^3]: Epic Games Store is temporarily unsupported. <a href="https://github.com/Nexus-Mods/NexusMods.App/issues/3116">More.</a>
+[^2]: Xbox Game Pass for PC is not yet supported.
+[^3]: Epic Games Store is temporarily unsupported.

@@ -16,7 +16,7 @@ Log files for the app are located in `%LOCALAPPDATA%\LilypadModManager\Logs` on 
 ![The Run dialogue in Windows pre-filled with %LOCALAPPDATA%\LilypadModManager\Logs](../images/RunCommandLogsWindows.webp)
 3. This will open the correct folder in a File Explorer window.
 4. Identify that latest files starting with `nexusmods.app.main.` and ``nexusmods.app.slim.`. You can sort by "Date Modified" to make this easier.
-5. Share these files in your Discord, GitHub or Forum post by dragging and dropping them into the text field.
+5. Attach these files to your [GitHub issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) by dragging and dropping them into the text field.
 
 
 ## :fontawesome-brands-linux: Linux
@@ -30,4 +30,4 @@ Log files for the app are located in `~/.local/state/LilypadModManager/Logs` on 
 3. In the input box, paste `~/.local/state/LilypadModManager/Logs/`.
     ![The file explorer in Ubuntu pre-filled with /home/mike/.local/state/LilypadModManager/Logs/](../images/RunCommandLogsLinux.webp)
 4. Identify that latest files starting with `nexusmods.app.main.` and ``nexusmods.app.slim.`. You can sort by "Date Modified" to make this easier.
-5. Share these files in your Discord, GitHub or Forum post by dragging and dropping them into the text field.
+5. Attach these files to your [GitHub issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) by dragging and dropping them into the text field.

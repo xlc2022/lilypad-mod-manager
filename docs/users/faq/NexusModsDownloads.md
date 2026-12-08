@@ -1,6 +1,6 @@
 # Why can't I log in or download from Nexus Mods?
 
-These issues most often occur when your PC is not correctly handling Nexus Mods `nxm://` links. These links are used for communication between your web browser and the app. To reset the connection, follow the instructions below.
+These issues most often occur when your PC is not correctly handling Nexus Mods `nxm://` links. These links are used for communication between your web browser and the app. The GOG sign-in uses them too. To reset the connection, follow the instructions below.
 
 ## :fontawesome-brands-windows: Windows
 On a Windows PC, you can re-register the app to handle `nxm://` links by simply closing and reopening the app. If this isn't working it may be related to your browser configuration, please see [Browsers](#browsers) for more. 
@@ -9,9 +9,9 @@ On a Windows PC, you can re-register the app to handle `nxm://` links by simply 
 On a Linux PC, you can check the default app for `nxm://` downloads and reset it following the instructions below:
 
 - Check which app is currently set as the default by running `xdg-mime query default x-scheme-handler/nxm`.
-- If this doesn't return `nexusmods-app-nxm.desktop` run this command:`xdg-settings set default-url-scheme-handler nxm nexusmods-app-nxm.desktop`.
+- If this doesn't return `io.github.xlc2022.LilypadModManager.desktop` run this command: `xdg-settings set default-url-scheme-handler nxm io.github.xlc2022.LilypadModManager.desktop`.
 - Restart any open web browser windows to ensure the change is applied.
-- In your browser, when selecting what application should be used to open the nxm link, select **NexusMods.App NXM Handler**.
+- In your browser, when selecting what application should be used to open the nxm link, select **Lilypad Mod Manager**.
 
 ### Setting up Gear Lever on Linux
 For Linux users who have the AppImage version of the app and are unable to resolve the registration issue using the commands above, we recommend [Gear Lever](https://github.com/mijorus/gearlever).
@@ -27,7 +27,7 @@ For Linux users who have the AppImage version of the app and are unable to resol
     1. In your browser, type `nxm://premium` into the address bar and press enter.
     2. In your terminal, type `xdg-open "nxm://premium"` and press enter.
 
-    In both cases, the Nexus Mods app should open or come into focus. 
+    In both cases, Lilypad should open or come into focus. 
 
 
 ## Browsers

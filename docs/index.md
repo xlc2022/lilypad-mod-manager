@@ -1,10 +1,8 @@
 <div align="center">
-	<h1>The Nexus Mods app</h1>
+	<h1>Lilypad Mod Manager</h1>
 	<img src="./images/Lilypad-Icon.png" width="150" align="center" />
 	<br/> <br/>
-    Mod With Confidence
-    <br/>
-    The <i>future</i> of modding with <i>Nexus Mods</i>. 
+    A mod manager for Windows and Linux that moves your whole mod setup between machines as one file.
 </div>
 
 <div align="center">
@@ -18,7 +16,7 @@
                         User Guides
                     </span>
                     </a>
-                    <p>Tutorials and guides to help you get started with the Nexus Mods app.</p>
+                    <p>Tutorials and guides to help you get started with Lilypad.</p>
                 </th>
                 <th style="text-align: center; border: .05rem solid var(--md-typeset-table-color); width: 50%; vertical-align: top">
                     <a href="./developers/">
@@ -27,7 +25,7 @@
                         Developer Docs
                     </span>
                     </a>
-                    <p>Technical documentation for contributors and users interested in learning about the design of the app.</p>
+                    <p>Technical documentation for contributors and anyone interested in how the app is built.</p>
                 </th>
             </tr>
         </tbody>
@@ -35,10 +33,10 @@
 </div>
 
 <div align="center">
-    <a href="https://discord.gg/ReWTxb93jS" target="_blank">
-        <img src="https://img.shields.io/discord/1134149061080002713?logo=discord&logoColor=white&color=7289da" alt="Discord">
+    <a href="https://github.com/xlc2022/lilypad-mod-manager/releases">
+        <img alt="GitHub Release" src="https://img.shields.io/github/v/release/xlc2022/lilypad-mod-manager?include_prereleases&sort=semver&display_name=release">
     </a>
-    <a href="https://github.com/Nexus-Mods/NexusMods.App/releases/latest">
-        <img alt="GitHub Release" src="https://img.shields.io/github/v/release/nexus-mods/nexusmods.app?include_prereleases&sort=semver&display_name=release">
-    </a> 
 </div>
+
+<sub>Lilypad is a community fork of the open-source Nexus Mods app. It is an independent project and is not made,
+endorsed or supported by Nexus Mods.</sub>

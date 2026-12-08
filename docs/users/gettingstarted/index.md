@@ -1,18 +1,19 @@
 # Getting Started
-<!-- !!! warning "Important Notice"
-    The Nexus Mods app is still in development and is not recommend to be used as your primary mod manager. For the latest supported mod manager please see [Vortex](https://www.nexusmods.com/site/mods/1). -->
 
 Before installing the app, please ensure that your PC meets the system requirements for both [this app](../SystemRequirements.md) and the game you are modding.
 
 ## Installation
 
-Download the latest version of the app and run the installer on your system.
+Download the newest release from the [releases page](https://github.com/xlc2022/lilypad-mod-manager/releases):
 
-[:fontawesome-brands-windows: Windows Installer](https://github.com/Nexus-Mods/NexusMods.App/releases/latest/download/NexusMods.App.x64.exe){ .md-button .md-button--primary }
-[:fontawesome-brands-linux: Linux AppImage](https://github.com/Nexus-Mods/NexusMods.App/releases/latest/download/NexusMods.App.x86_64.AppImage){ .md-button }
+- :fontawesome-brands-windows: Windows: `LilypadModManager-<version>-windows-x64-setup.exe`. Run it and follow the installer.
+  The installer isn't signed yet, so Windows SmartScreen may warn you; choose "More info", then "Run anyway".
+- :fontawesome-brands-linux: Linux: `LilypadModManager-<version>-linux-x64.AppImage`. Make it executable and run it, or
+  add it to [Gear Lever](https://github.com/mijorus/gearlever) so it appears in your app menu and handles download links.
 
+Each release also lists `SHA256SUMS` if you want to check the download.
 
-<sub>[Other releases](https://github.com/Nexus-Mods/NexusMods.App/releases/latest)</sub>
+[:fontawesome-brands-github: Releases](https://github.com/xlc2022/lilypad-mod-manager/releases){ .md-button .md-button--primary }
 
 ??? info "Running the AppImage on a Steam Deck"
     ### Steam Deck setup
@@ -39,7 +40,7 @@ When you first open the app, you will have the option to sign in. If you skipped
 
 ![The top bar navigation of the app while logged out.](../images/0.7.3/Topbar.webp)
 
-On clicking the button, a new page will open in your default web browser where you will be asked to authorise the Nexus Mods app to access your account. 
+On clicking the button, a new page will open in your default web browser where you will be asked to authorise the app to access your account. 
 
 ![The OAuth page requesting the user to grant the app access to their account.](../images/OAuthSignIn.webp)
 

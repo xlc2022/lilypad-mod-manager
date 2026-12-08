@@ -2,19 +2,20 @@
 
 !!! info "Before you start"
 
-    Please be aware of the following points before using the app. If you skip over this information as it may negatively impact your experience.
+    Please read these points before using Lilypad.
 
-    - This is alpha software, meaning it's still very early in development and may have bugs or issues that could break your mod setup. We've done our best to patch up any major problems, but there will always be a few "gotchas" we haven't accounted for. 
-    - The app only works on Windows (10+) or Linux. MacOS support is coming later!
-    - The current build only supports a [limited number of games](./games/index.md) - more games are planned to be added soon, so don't worry if you don't see your favourites yet!
-    - We strongly recommend starting with a clean, un-modded instance of any game installation. This means removing any mods you have installed before managing it with the app.
-    - As we release new versions you may be required to reset your loadout and start over. However we'll do our best to avoid this and it won't be a requirement in the final release!
-    - The app will work on Steam Deck but the experience isn't optimised yet, let us know how you get on!
+    - Lilypad is preview software. It may have bugs that could break your mod setup. Keep backups of anything you can't download again, such as saves.
+    - It runs on Windows (10 or later) and Linux. macOS is not supported.
+    - Stardew Valley and Cyberpunk 2077 are supported. Other games from the Nexus Mods app are available under [Enable unsupported games](./games/index.md#in-development), at your own risk.
+    - We strongly recommend starting with a clean, un-modded copy of the game. Remove any mods you installed before managing the game with Lilypad.
+    - On Steam Deck, Lilypad runs in Desktop Mode, but the experience isn't optimised.
 
-    
     <center>
-    You can share your feedback or get support at the locations linked below.
+    You can report problems or ask for help on GitHub.
 
-    [:material-forum-outline: Forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/){ .md-button } [:fontawesome-brands-discord: Discord](https://discord.gg/NexusMods){ .md-button } [:fontawesome-brands-github: GitHub](https://github.com/Nexus-Mods/NexusMods.App){ .md-button }
+    [:fontawesome-brands-github: Report an issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose){ .md-button }
     </center>
 
+Lilypad is a community fork of the open-source Nexus Mods app. It is not made, endorsed or supported by Nexus
+Mods, so please don't ask Nexus Mods for help with it. It still uses your Nexus Mods account to download mods
+and collections.

@@ -1,7 +1,4 @@
-Use the Nexus Mods app to manage your Cyberpunk 2077 mods!
-
-!!! example "We're working on it"
-    Cyberpunk 2077 support is currently in development. Get involved by joining us on [GitHub](https://github.com/Nexus-Mods/NexusMods.App/issues/new/choose), [Discord](https://discord.gg/ReWTxb93jS) or the [forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/)!
+Use Lilypad to manage your Cyberpunk 2077 mods!
 
 ## Features
 In addition to basic mod management features, players also benefit from these dedicated features:
@@ -45,6 +42,16 @@ Changes in REDmods are always overwritten by similar changes inside archive mods
 
 When mods using the official REDmod system are installed, it may be necessary to run the the REDmod tool. The app will detect when this is necessary and run it automatically before starting the game. 
 
+### Same setup on every computer
+Lilypad is built around playing one Cyberpunk 2077 setup on several Windows and Linux computers. Export your
+loadout to a [setup file](../features/SetupFiles.md), import it on the other computer, and use the check button
+on the loadout card to confirm both game folders have the same files. Logs, caches and other files the game
+writes while running are left out of that check.
+
+### Game updates
+When Steam or GOG updates the game to a version Lilypad doesn't know yet, it checks your files with the store
+(see [Steam and GOG sign-in](../features/StoreSignIn.md)) instead of treating the new game files as mods.
+
 ### Selective Game Backup
 When managing Cyberpunk 2077, the app will back up only the core game files (default) or the entire game folder. Backing up the whole game requires significantly more hard drive space. This option can be toggled in the :material-cog: Settings menu.
 
@@ -54,9 +61,9 @@ This game can be managed via the app on the following operating systems and plat
 || :fontawesome-brands-windows: Windows |  :fontawesome-brands-linux: Linux | :fontawesome-brands-apple: macOS |
 |---|---|---|---|
 | :fontawesome-brands-steam: [Steam](https://store.steampowered.com/app/1091500/Cyberpunk_2077/) | :material-check-circle: | :material-check-circle: | :material-close-thick: |
-| <img src="../../images/GOG.com_logo_white.svg" alt="GOG" width="14"/> [GOG](https://store.steampowered.com/app/1091500/Cyberpunk_2077/) | :material-check-circle:[^1] | :material-check-circle:[^1][^2] | :material-close-thick: |
+| <img src="../../images/GOG.com_logo_white.svg" alt="GOG" width="14"/> [GOG](https://www.gog.com/en/game/cyberpunk_2077) | :material-check-circle:[^1] | :material-check-circle:[^1][^2] | :material-close-thick: |
 | <img src="../../images/epic-games.svg" alt="Epic Games Store" width="14"/> [Epic Games Store](https://store.epicgames.com/en-US/p/cyberpunk-2077) | :material-close-thick:[^3] | :material-close-thick: | :material-close-thick: |
 
 [^1]: Offline backup installs from GOG.com cannot be detected automatically.
 [^2]: [Heroic Launcher](https://heroicgameslauncher.com/) is required.  
-[^3]: Epic Games Store is temporarily unsupported. <a href="https://github.com/Nexus-Mods/NexusMods.App/issues/3116">More.</a>
+[^3]: Epic Games Store is temporarily unsupported.
