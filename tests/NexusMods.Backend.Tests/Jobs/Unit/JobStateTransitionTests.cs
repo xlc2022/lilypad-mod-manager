@@ -1,3 +1,5 @@
+using System.Reactive.Linq;
+using DynamicData;
 using NexusMods.Backend.Tests.Jobs.TestInfrastructure;
 using NexusMods.Jobs.Tests;
 using NexusMods.Jobs.Tests.TestInfrastructure;
@@ -63,9 +65,16 @@ public class JobStateTransitionTests : AJobsTest
         var job = new FailingJob(expectedException, failSignal);
         var stateChanges = new List<JobStatus>();
         
+        // Observe status at registration, before Begin queues the worker.
+        using var subscription = JobMonitor.GetObservableChangeSet<FailingJob>()
+            .SelectMany(changes => changes)
+            .Where(change => change.Reason == ChangeReason.Add && ReferenceEquals(change.Current.Definition, job))
+            .Take(1)
+            .SelectMany(change => change.Current.ObservableStatus)
+            .Subscribe(status => stateChanges.Add(status));
+
         // Act
         var task = JobMonitor.Begin<FailingJob, string>(job);
-        using var subscription = task.Job.ObservableStatus.Subscribe(status => stateChanges.Add(status));
         
         // Wait for job to reach `Running` state before signaling failure
         await SynchronizationHelpers.WaitForJobState(task.Job, JobStatus.Running, TimeSpan.FromSeconds(30));
