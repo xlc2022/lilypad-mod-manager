@@ -8,6 +8,9 @@ on:
     branches: [ main ]
     paths:
       - ".github/workflows/pr-builds.yaml"
+      - ".github/workflows/build-linux-pupnet.yaml"
+      - ".github/workflows/build-windows-pupnet.yaml"
+      - "global.json"
       - "src/**"
       - "tests/**"
       - "**.props"

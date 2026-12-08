@@ -2,7 +2,6 @@
     <Import Project="$([MSBuild]::GetPathOfFileAbove('NuGet.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
     <ItemGroup>
-      <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
       <PackageReference Include="NexusMods.Paths" />
       <PackageReference Include="Polly.Core" />
       <PackageReference Include="QRCoder" />

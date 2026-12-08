@@ -87,16 +87,11 @@ jobs:
           ref: ${{ inputs.Target || github.sha }}
           submodules: "recursive"
           
-      - name: Setup .NET 9.x
+      # Installs the SDK that global.json names (.NET 11).
+      - name: Setup .NET
         uses: actions/setup-dotnet@v6
-        id: stepid
         with:
-          dotnet-version: '9.x'
-
-      # The runners also have newer .NET SDKs (10, 11), which global.json's "latestMajor" would pick.
-      # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
-      - name: Pin .NET 9 SDK
-        run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
+          global-json-file: global.json
 
       # The native library (native/, Rust) is built by `dotnet build`. rustup is on the runners; this installs the
       # toolchain pinned in native/rust-toolchain.toml.
@@ -126,7 +121,7 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
           dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
 
       - name: Download CodeSignTool
@@ -185,16 +180,11 @@ jobs:
           echo "projectDir=$projectDir" >> $env:GITHUB_OUTPUT
           echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
           
-      - name: Setup .NET 9.x
+      # Installs the SDK that global.json names (.NET 11).
+      - name: Setup .NET
         uses: actions/setup-dotnet@v6
-        id: stepid
         with:
-          dotnet-version: '9.x'
-
-      # The runners also have newer .NET SDKs (10, 11), which global.json's "latestMajor" would pick.
-      # They break the build (System.CommandLine API errors), so pin the SDK that setup-dotnet installed.
-      - name: Pin .NET 9 SDK
-        run: dotnet new globaljson --sdk-version ${{ steps.stepid.outputs.dotnet-version }} --force
+          global-json-file: global.json
 
       # The native library (native/, Rust) is built by `dotnet build`. rustup is on the runners; this installs the
       # toolchain pinned in native/rust-toolchain.toml.
@@ -213,7 +203,7 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
           dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
 
       - name: Download CodeSignTool
