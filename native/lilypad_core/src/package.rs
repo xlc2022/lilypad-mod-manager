@@ -336,7 +336,10 @@ pub fn read(request: &ReadRequest) -> Result<PackageContents, ScanError> {
         let entry = zip
             .by_index_raw(index)
             .map_err(|e| invalid(format!("the setup file is damaged: {e}")))?;
-        if let Some(hash) = entry.name().strip_prefix(BLOB_FOLDER) {
+        let name = entry
+            .name()
+            .map_err(|e| invalid(format!("the setup file is damaged: {e}")))?;
+        if let Some(hash) = name.strip_prefix(BLOB_FOLDER) {
             if is_hash(hash) {
                 blobs.push(StoredBlob {
                     hash: hash.to_string(),

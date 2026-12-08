@@ -69,6 +69,12 @@ updates:
       time: "09:00"
       timezone: "Europe/London"
     groups:
+      # zip pulls in zstd for its "zstd" feature, and lilypad_core uses zstd directly. A new major of one usually needs
+      # the other (zip 9 needs zstd 0.14), so they move in one PR instead of two that each fail or duplicate zstd.
+      zip-zstd:
+        patterns:
+          - "zip"
+          - "zstd"
       cargo-minor:
         patterns:
           - "*"
