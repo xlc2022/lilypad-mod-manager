@@ -109,9 +109,7 @@ jobs:
           ProjectFile: ${{ inputs.ProjectFile }}
         run: |
           $projectDir = [System.IO.Path]::GetDirectoryName("$env:ProjectFile")
-          $projectName = [System.IO.Path]::GetFileNameWithoutExtension("$env:ProjectFile")
           echo "projectDir=$projectDir" >> $env:GITHUB_OUTPUT
-          echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
 
       - name: Build & Install PupNet
         run: |
@@ -121,8 +119,8 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
-          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-lilypad -p:RollForward=Major
+          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-lilypad
 
       - name: Download CodeSignTool
         if: inputs.SignExecutable
@@ -132,7 +130,7 @@ jobs:
 
       - name: Create Archive
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} -k zip -p DefineConstants=INSTALLATION_METHOD_ARCHIVE
+        run: pupnet -y -v ${{ inputs.AppVersion }} -k zip -o LilypadModManager-${{ inputs.AppVersion }}-windows-x64.zip -p DefineConstants=INSTALLATION_METHOD_ARCHIVE
         env:
           SignExecutable: ${{ inputs.SignExecutable }}
           CodeSignToolDir: ${{ steps.downloadCodeSignTool.outputs.codeSignToolDir }}
@@ -145,7 +143,7 @@ jobs:
         id: setOutputs
         shell: pwsh
         run: |
-          echo "artifactName=${{ steps.transformInputs.outputs.projectName }}-${{ inputs.Target || github.sha }}-Windows-Archive" >> $env:GITHUB_OUTPUT
+          echo "artifactName=LilypadModManager-${{ inputs.Target || github.sha }}-Windows-Archive" >> $env:GITHUB_OUTPUT
 
       - name: Upload
         id: upload
@@ -176,9 +174,7 @@ jobs:
           ProjectFile: ${{ inputs.ProjectFile }}
         run: |
           $projectDir = [System.IO.Path]::GetDirectoryName("$env:ProjectFile")
-          $projectName = [System.IO.Path]::GetFileNameWithoutExtension("$env:ProjectFile")
           echo "projectDir=$projectDir" >> $env:GITHUB_OUTPUT
-          echo "projectName=$projectName" >> $env:GITHUB_OUTPUT
           
       # Installs the SDK that global.json names (.NET 11).
       - name: Setup .NET
@@ -203,8 +199,8 @@ jobs:
           cd ../PupNet
           git clone ${{ inputs.PupNetRepo }} .
           git checkout ${{ inputs.PupNetBranch }}
-          dotnet pack -c Release -o . -p:Version=0.0.0-nma -p:RollForward=Major
-          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-nma
+          dotnet pack -c Release -o . -p:Version=0.0.0-lilypad -p:RollForward=Major
+          dotnet tool install --global --add-source . KuiperZone.PupNet --version 0.0.0-lilypad
 
       - name: Download CodeSignTool
         if: inputs.SignExecutable
@@ -219,7 +215,7 @@ jobs:
 
       - name: Create Setup
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
-        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime win-x64 -k Setup -p DefineConstants=INSTALLATION_METHOD_INNO_SETUP
+        run: pupnet -y -v ${{ inputs.AppVersion }} --runtime win-x64 -k Setup -o LilypadModManager-${{ inputs.AppVersion }}-windows-x64-setup.exe -p DefineConstants=INSTALLATION_METHOD_INNO_SETUP
         env:
           SignExecutable: ${{ inputs.SignExecutable }}
           CodeSignToolDir: ${{ steps.downloadCodeSignTool.outputs.codeSignToolDir }}
@@ -287,7 +283,7 @@ jobs:
         id: setOutputs
         shell: pwsh
         run: |
-          echo "artifactName=${{ steps.transformInputs.outputs.projectName }}-${{ inputs.Target || github.sha }}-Windows-Setup" >> $env:GITHUB_OUTPUT
+          echo "artifactName=LilypadModManager-${{ inputs.Target || github.sha }}-Windows-Setup" >> $env:GITHUB_OUTPUT
 
       - name: Upload
         id: upload
