@@ -3,10 +3,10 @@
 In this guide, we will cover the basics of importing existing mods from other mod managers into the app. 
 
 !!! danger "Clean Installation Recommended"
-    We highly recommend that you start modding with the Nexus Mods app using a completely clean game installation. Mods added prior to use of the app may cause issues managing your content.
+    We highly recommend that you start modding with Lilypad using a completely clean game installation. Mods added prior to use of the app may cause issues managing your content.
 
 ## Vortex
-[Vortex](https://www.nexusmods.com/site/mods/1) is the predecessor to the app and is a popular choice among modders. With full Nexus Mods integration, there are two options for importing your mods to the app. 
+[Vortex](https://www.nexusmods.com/site/mods/1) is Nexus Mods' own mod manager and a popular choice among modders. With full Nexus Mods integration, there are two options for importing your mods to the app. 
 
 === "Option 1 - Making a Quick Collection"
     !!! warning "Quick Collections require Vortex 1.14.0 or later"
@@ -48,7 +48,7 @@ In this guide, we will cover the basics of importing existing mods from other mo
     2. Click "Deploy Mods" to ensure all Vortex-managed files are removed from the game folder. 
     3. Select on the "Downloads" option in the side menu, the click "Open Folder" on the toolbar. 
     4. Take note of the download folder location - you'll need this shortly. You may now close Vortex.
-    5. Open the Nexus Mods app and [your game](../gettingstarted/AddGames.md).
+    5. Open Lilypad and [your game](../gettingstarted/AddGames.md).
     6. In the Library, select "Get Mods: From Drive".
     7. Navigate to the download folder location found in Step 2.
     8. Press ++ctrl+"A"++ to select all mod archives in the folder.
@@ -67,7 +67,7 @@ In this guide, we will cover the basics of importing existing mods from other mo
     ![The Mod Organizer 2 UI showing the button to open the download folder](../images/MO2DownloadFolder.webp)
 2. Take note of the download folder location - you'll need this shortly.
 3. Uninstall any additional mods from your game folder (e.g. [SMAPI for Stardew Valley](https://stardewvalleywiki.com/Modding:Installing_SMAPI_on_Windows#Uninstall)).
-4. Open the Nexus Mods app and [your game](../gettingstarted/AddGames.md).
+4. Open Lilypad and [your game](../gettingstarted/AddGames.md).
 5. In the Library, select "Get Mods: From Drive".
 6. Navigate to the download folder location found in Step 2.
 7. Press ++ctrl+"A"++ to select all mod archives in the folder.
@@ -99,7 +99,7 @@ By default, Stardrop uses a subfolder of "Mods" in the game directory. To preser
 
 ## Manually Installed Mods
 !!! warning "Manual Mods will be deleted when uninstalling the app"
-    If you had manually installed mods when managing the game, they are added to the loadout as [External Changes](../features/ExternalChanges.md). Deleting the loadout of uninstalling the app will remove all of these files and revert your game folder back to game files only. 
+    If you had manually installed mods when managing the game, they are added to the loadout as [External Changes](../features/ExternalChanges.md). Deleting the loadout or uninstalling the app will remove all of these files and revert your game folder back to game files only. 
 
 Some users choose to install their mods by manually copying and pasting the downloaded mod files into their game folder. If you manage the game with mods already installed, the app will figure out which files are from the base game and which are from mods then adds all non-game files to [External Changes](../features/ExternalChanges.md) in the loadout. 
 

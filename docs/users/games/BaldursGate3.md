@@ -1,5 +1,5 @@
-!!! example "We're working on it"
-    Baldur's Gate 3 support is currently in development. Get involved by joining us on [GitHub](https://github.com/Nexus-Mods/NexusMods.App/issues/new/choose), [Discord](https://discord.gg/ReWTxb93jS) or the [forums](https://forums.nexusmods.com/forum/9052-nexus-mods-app/)!
+!!! example "Not fully supported"
+    Baldur's Gate 3 support is incomplete. Turn on "Enable unsupported games" in Settings (Experimental) to manage it, at your own risk. Report problems on [GitHub](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose).
 
 ## Features
 In addition to basic mod management features, players also benefit from these dedicated features:

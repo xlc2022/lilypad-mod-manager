@@ -1,6 +1,6 @@
 # Games
 
-The following games are currently supported. Click on the game icon to learn more.
+The following games are supported. Click on the game icon to learn more. Lilypad keeps every game the Nexus Mods app supported.
 
 
 ## Ready to Play
@@ -40,35 +40,3 @@ The following games are currently supported. Click on the game icon to learn mor
 </a> -->
 </div>
 
----
-
-To find out which games are going to be supported next, please see [the roadmap](https://trello.com/b/gPzMuIr3/nexus-mods-app-roadmap). 
-
-<!-- Alternate layout
-## Ready to Play
-<div class="grid cards" markdown>
-
--   [![Stardew Valley](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Games/NexusMods.Games.StardewValley/Resources/icon.png?raw=true){ width="150" }](StardewValley.md)
-    
-    **Stardew Valley**
-
--   More Games coming soon!
-     
-</div>
-## In Development
-<div class="grid cards" markdown>
-
--   [![Cyberpunk 2077](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Games/NexusMods.Games.RedEngine/Resources/Cyberpunk2077/icon.png?raw=true){ width="150" }](Cyberpunk2077.md)
-    
-    **Cyberpunk 2077**
-
--   [![Baldur's Gate 3](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Games/NexusMods.Games.Larian/Resources/BaldursGate3/icon.png?raw=true){ width="150" }](BaldursGate3.md)
-    
-    **Baldur's Gate 3**
-
--   [![Mount & Blade II: Bannerlord](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Games/NexusMods.Games.MountAndBlade2Bannerlord/Resources/icon.png?raw=true){ width="150" }](Bannerlord.md)
-    
-    **Mount & Blade II: Bannerlord**
-
-</div>
--->

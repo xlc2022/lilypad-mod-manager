@@ -48,7 +48,8 @@ Product decisions already made (do not reopen them without the owner):
 | `src/NexusMods.Cli`, `src/NexusMods.App.Cli` | CLI verbs (the app binary doubles as the CLI). |
 | `tests/` | Test projects, mostly xUnit v2. `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit. All run on Microsoft.Testing.Platform (see Toolchain). |
 | `tests/Games/NexusMods.Games.TestFramework` | Base classes for game tests (`AIsolatedGameTest`, `ACyberpunkIsolatedGameTest`). |
-| `docs/developers/` | Upstream developer docs (concepts, guidelines). Still right about loadouts, DI, jobs and UI; out of date on storage (RocksDB is gone, see `docs/agents/mnemonicdb-port.md`) and game hashes (now committed in this repository). |
+| `docs/developers/` | Developer docs (concepts, guidelines, per-game notes), updated for Lilypad. The decision records under `decisions/` are upstream history; superseded ones say so. |
+| `docs/users/` | End-user help pages (install, games, features, FAQ). Update them when a change alters what users see. |
 | `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer, via `build-linux-pupnet.yaml` and `build-windows-pupnet.yaml`), `refresh-games-list.yaml`. |
 | `.github/dependabot.yml` | Dependabot for NuGet, Cargo and GitHub Actions. Keep it in step with repository changes (see Toolchain). |
 | `native/` | Rust workspace. `lilypad_core` is the native library the app loads (C ABI, JSON in and out); see `docs/agents/rust-migration.md`. |
@@ -118,7 +119,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - `.lpd` setup files are read and written only by the Rust library (`native/lilypad_core/src/package.rs`,
   wrapped by `NexusMods.Native.Packaging.NativePackage`); there is no .NET fallback. The C# side (`Portability/`)
   builds the manifest and decides which files go in. Changing what is stored means bumping
-  `LoadoutPackage.CurrentFormatVersion`; older versions are refused with a message, not converted.
+  `LoadoutPackage.CurrentFormatVersion`. Owner's rule (2026-12-08): setup files written by any build from #66 on
+  (format version 3 at that point) must keep importing after a format change, converted on import; only older
+  versions may be refused with a message. Add a test that imports a file in each older supported version.
 - Import planning is in Rust too (`native/lilypad_core/src/import.rs`, wrapped by `NativeSetupImport`): the format
   version check, matching attributes by name, translating record ids inside values, dropping parts of records that
   point at nothing on this machine, splitting out load orders, and listing the file contents the loadout needs. The
@@ -260,7 +263,7 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
    registered in that project's `Services.cs`; the folder does not exist until the first one) with a test. Rust
    (`native/lilypad_db/src/schema.rs`) decides which migrations are due and commits each one; the migration
    bodies are C#. There are none yet: the upstream migrations were deleted (#50) because no databases from before
-   Lilypad exist, so the first one is `_0001_`. `main` as of #61 is the first build the owner uses for real (#50 was
+   Lilypad exist, so the first one is `_0001_`. The build with #66 is the first one the owner uses for real (#50 and #61 were
    never deployed), so from then on every change to stored data or to the `lilypad.db` layout must keep existing databases working,
    through a migration. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever

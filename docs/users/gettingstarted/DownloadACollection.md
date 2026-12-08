@@ -34,7 +34,12 @@ After clicking "Install Collection", the mods will be added to your loadout to m
 
 ![The Collection showing in the left menu after being installed.](../images/0.7.3/CollectionLeftMenu.webp)
 
-Your collection is now installed. Don't forgot to click "Apply" before playing the game!
+Your collection is now installed. Don't forget to click "Apply" before playing the game!
+
+!!! tip "Taking the collection to another computer"
+    When you [export the loadout to a setup file](../features/SetupFiles.md), the collection keeps its link to
+    Nexus Mods. On the other computer, Lilypad finds or downloads the same revision, so update checks keep
+    working there.
 
 ## Troubleshooting
 Below are the common issues users report while installing collections and the solutions.
@@ -45,5 +50,5 @@ If the buttons on the collection page do not trigger a download, check the follo
 
 - **Check other mod managers:** It's only possible for one application to handle downloads from Nexus Mods at once. Some applications automatically re-register to handle download links when starting up. Check if any other applications open when clicking the buttons on the website. The app will re-register as the primary download handler on startup, so restarting the app should fix this association. 
 - **Troubleshoot common set up issues:** The common use cases for downloads not starting are covered [in the FAQ](../faq/NexusModsDownloads.md).
-- **Still having issues?:** If your downloads still aren't working, consult the [Troubleshooting Website Issues](https://help.nexusmods.com/article/113-troubleshooting-website-issues) guide or reach out on the [forums](https://forums.nexusmods.com/) for additional support.
+- **Still having issues?:** If your downloads still aren't working, consult Nexus Mods' [Troubleshooting Website Issues](https://help.nexusmods.com/article/113-troubleshooting-website-issues) guide for problems with the website, or [report an issue](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose) for problems with Lilypad.
 

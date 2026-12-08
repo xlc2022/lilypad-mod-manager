@@ -35,20 +35,20 @@ This page lists the recommended system requirements to install and run the app o
 The following libraries are required:
 
 - [FUSE 2](https://github.com/AppImage/AppImageKit/wiki/FUSE) if running the AppImage
-- `glibc` 2.2.5 or newer
-- `glibc++` 3.4 or newer
+- `glibc` 2.34 or newer
+- `libstdc++` (GCC 3.4 ABI or newer)
 - `fontconfig`
+
+The AppImage brings its own ICU (text and language support), so it also runs on systems without one, such as
+NixOS through [Gear Lever](https://github.com/mijorus/gearlever) or `appimage-run`.
 
 The app also requires the XDG Desktop Portal and one backend to be installed and available. You might need to restart your PC after installing. If you use a standard desktop environment like GNOME or KDE, then you should already have the portal and one backend installed. See the [portal docs](https://flatpak.github.io/xdg-desktop-portal/#using-portals) for more details.
 
 ### Linux Packages
 
-The status of packages for various Linux builds can be seen below:
-
-[![Packaging status](https://repology.org/badge/vertical-allrepos/nexusmods-app.svg)](https://repology.org/project/nexusmods-app/versions)
-
-If you want to create a package for your platform, see [Contributing](../developers/Contributing.md#for-package-maintainers) for more details.
+Lilypad is published as an AppImage only. If you want to create a package for your distribution, see
+[Contributing](../developers/Contributing.md#for-package-maintainers).
 
 ## macOS
 
-!!! failure  "macOS is not currently supported."
+!!! failure  "macOS is not supported, and support is not planned."

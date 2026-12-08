@@ -1,13 +1,21 @@
-#Frequently Asked Questions (FAQ)
+# Frequently Asked Questions (FAQ)
 
 This page includes answers to the commonly asked questions about the app. 
 
-## Why doesn't the app support my game?
-The Nexus Mods app is still in development and will not support some games because these features have not been included yet. Our primary focus is to establish core functionality and foundational elements. 
+## Which games does the app support?
+Lilypad supports the games the Nexus Mods app supported: Stardew Valley and Cyberpunk 2077 fully, and others
+(such as Baldur's Gate 3 and Mount & Blade II: Bannerlord) after you turn on "Enable unsupported games" in
+Settings. See [Games](../games/index.md). If your copy isn't found automatically, you can
+[add it from a folder](../gettingstarted/AddGames.md#if-your-game-isnt-found).
 
-Adding support for a wide range of games is not a practical decision at this stage of development, as it can introduce additional complexity and obscure underlying issues that need to be resolved first. The goal is to ensure the mod manager works seamlessly for a select few games before expanding compatibility in subsequent beta and final releases.
+## Is Lilypad made by Nexus Mods?
+No. Lilypad is a community fork of the open-source Nexus Mods app, which Nexus Mods stopped developing in
+January 2026. It isn't made, endorsed or supported by Nexus Mods, so report problems
+[on GitHub](https://github.com/xlc2022/lilypad-mod-manager/issues/new/choose), not to Nexus Mods. It still uses the Nexus Mods website and your account for
+downloads.
 
-Our plan is to go game-by-game and work collaboratively with the modding community at each step to ensure we're building something great. To see which games are supported, coming next and planned for the future, please see the [roadmap](https://trello.com/b/gPzMuIr3/nexus-mods-app-roadmap).
+## How do I move my mod setup to another computer?
+Export the loadout to a setup file and import it there. See [Setup Files](../features/SetupFiles.md).
 
 ## Why can't I log into the app or download from Nexus Mods?
 

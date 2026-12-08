@@ -35,6 +35,6 @@ body:
       label: "Attach Log Files"
       description: >-
         Please attach your logs. If you are having issues finding your log
-        files, see [this guide](https://nexus-mods.github.io/NexusMods.App/users/faq/LogFiles/).
+        files, see [this guide](https://github.com/xlc2022/lilypad-mod-manager/blob/main/docs/users/faq/LogFiles.md).
     validations:
       required: true

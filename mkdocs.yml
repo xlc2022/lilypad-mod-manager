@@ -56,7 +56,6 @@ nav:
     - System Requirements: users/SystemRequirements.md
     - Getting Started: 
       - users/gettingstarted/index.md
-      # - Introduction: users/gettingstarted/Introduction.md
       - Adding a Game: users/gettingstarted/AddGames.md      
       - Downloading a Mod: users/gettingstarted/DownloadAMod.md
       - Downloading a Collection: users/gettingstarted/DownloadACollection.md
@@ -65,10 +64,11 @@ nav:
     - Features: 
       - Loadouts: users/features/Loadouts.md
       - Health Check: users/features/HealthCheck.md
-      # - Global Undo: users/features/Undo.md
       - External Changes: users/features/ExternalChanges.md
       - Workspaces: users/features/Workspaces.md
       - Collections: users/features/Collections.md
+      - Setup Files: users/features/SetupFiles.md
+      - Steam and GOG Sign-in: users/features/StoreSignIn.md
     - Games:
       - users/games/index.md
       - Stardew Valley: users/games/StardewValley.md
