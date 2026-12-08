@@ -1,4 +1,7 @@
-﻿# Use xUnit Testing Framework
+!!! warning "Superseded in Lilypad"
+    Most test projects still use xUnit v2, but all tests run on Microsoft.Testing.Platform, and `NexusMods.Backend.Tests` and `NexusMods.Sdk.Tests` use TUnit. Rust code is tested with `cargo test`.
+
+# Use xUnit Testing Framework
 
 ## Context and Problem Statement
 

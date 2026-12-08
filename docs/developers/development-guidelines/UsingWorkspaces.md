@@ -47,4 +47,4 @@ To create a `Page`, you only need to know the ID of the factory and the context 
 
 ## Examples
 
-See the [Examples projects](https://github.com/Nexus-Mods/NexusMods.App/tree/main/src/Examples) on how to use these concepts and APIs.
+See the [Examples projects](https://github.com/xlc2022/lilypad-mod-manager/tree/main/src/Examples) on how to use these concepts and APIs.

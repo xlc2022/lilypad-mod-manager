@@ -1,85 +1,76 @@
-﻿## Code Contributions
+# Contributing
 
-### Prerequisites
+The rules every change follows (branches, commits, pull requests, no fallbacks, Rust first for new logic) are in
+[AGENTS.md](https://github.com/xlc2022/lilypad-mod-manager/blob/main/AGENTS.md). This page covers getting a working setup.
 
-- The latest version of the [.NET SDK](https://dotnet.microsoft.com/en-us/download/dotnet/8.0).
-- An IDE:
-    - [JetBrains Rider](https://www.jetbrains.com/rider/) and the [Avalonia Rider Extension](https://plugins.jetbrains.com/plugin/14839-avaloniarider),
-    - [Visual Studio](https://visualstudio.microsoft.com/downloads/) and the [Avalonia Visual Studio Extension](https://marketplace.visualstudio.com/items?itemName=AvaloniaTeam.AvaloniaVS).
+## Prerequisites
 
-There are also some [Item Templates](https://github.com/AvaloniaUI/avalonia-dotnet-templates) for Avalonia that can be very useful to have,
-helping you make things like new 'Windows' and 'Controls' easier.
+- The **.NET 11 SDK** (the version is pinned in `global.json`; any 11.0.x works).
+- **Rust** through [rustup](https://rustup.rs/). The build runs `cargo` for the native library in `native/`, and
+  rustup installs the toolchain pinned in `native/rust-toolchain.toml`.
+- An IDE, for example [JetBrains Rider](https://www.jetbrains.com/rider/) with the
+  [Avalonia plugin](https://plugins.jetbrains.com/plugin/14839-avaloniarider), or
+  [Visual Studio](https://visualstudio.microsoft.com/downloads/) with the
+  [Avalonia extension](https://marketplace.visualstudio.com/items?itemName=AvaloniaTeam.AvaloniaVS).
 
-### Running the project
+Lilypad runs on Windows and Linux. macOS is not a target.
 
-- Clone the repository (optionally make a fork first)
-- Ensure submodules have been cloned as well, you may use `git submodule update --init --recursive` to do so
-- Build and run the `NexusMods.App` project from your IDE to start the app, or use
-  `dotnet run --project src/NexusMods.App/NexusMods.App.csproj `
+## Building and running
 
-### Writing code
+```bash
+git submodule update --init --depth 1 extern/SMAPI
+dotnet build NexusMods.App.sln
+dotnet run --project src/NexusMods.App/NexusMods.App.csproj
+```
 
-Make sure to follow our [Development Guidelines](./development-guidelines/UICodingGuidelines.md).
+Tests use Microsoft.Testing.Platform. To run what CI runs:
 
-### Debugging the App
-This app is designed to be used with [games](../users/games/index.md) that are currently supported. It is recommended to
-have a supported game installed on your system to debug the app with full functionality.
+```bash
+dotnet test --solution NexusMods.App.sln --no-build --treenode-filter "/**[(RequiresNetworking!=True)&(FlakeyTest!=True)]"
+```
 
-If you want to contribute to the app without a supported game installed, you can continue
-doing so by manually adding a supported game. However, supported games that are manually added and not installed properly for 
-testing purposes may not be playable. You can still use the app to test the UI and other features, 
-but some features may not work as expected. To add a supported game manually:
+## Debugging without a store copy of a game
 
-1. Have a directory ready and copy its path for the game you want to add to store its mods.
-2. After building the project, go to your terminal and change the directory to the `src/NexusMods.App/bin/Debug/net11.0` folder.
-3. Enter the following CLI command and replace the arguments: 
-   ```bash
-   NexusMods.App as-main add-game -g "Game Name" -v [Version] -p "Path"
-   ```
-4. Save the `EntityID` provided and run the app to check if the game is listed in the "My Games" section.
-5. Later on, you can remove the game by running the following CLI command:
-   ```bash
-   NexusMods.App as-main remove-game -g "Game Name" -id "EntityID"
-   ```
+Lilypad finds games installed through Steam, GOG and other stores by itself. A game in any other folder can be
+added from the **My Games** page or from the command line, using the built app (`as-main` runs the command without a running app)
+(`src/NexusMods.App/bin/Debug/net11.0`):
 
-### Testing with Nexus API Integration
+```bash
+NexusMods.App as-main game check-folder -f "/path/to/game"   # shows which supported game the folder holds
+NexusMods.App as-main game add-folder -f "/path/to/game"
+NexusMods.App as-main game folders                           # lists folders added by hand
+NexusMods.App as-main game forget-folder -f "/path/to/game"  # nothing on disk is touched
+```
 
-Some tests in the project require a valid Nexus Mods API key to run properly.
-These tests are marked with the `RequiresApiKey` trait and will fail if the API key is not set.
+A copy that isn't installed properly may not start, but the rest of the app works with it.
 
-#### Obtaining a Nexus API Key
+## Tests that need a Nexus Mods API key
 
-1. Go to your [API Key management page](https://www.nexusmods.com/users/myaccount?tab=api)
-2. Generate a new API key for development/testing purposes
-
-#### Setting Up the Environment Variable
-
-To run networking tests locally, set the `NEXUS_API_KEY` environment variable.
+Tests that call the Nexus Mods API are tagged `RequiresNetworking` (some also `RequiresApiKey`) and need the
+`NEXUS_API_KEY` environment variable. Create a key on your
+[Nexus Mods API key page](https://www.nexusmods.com/users/myaccount?tab=api). CI does not run these tests.
 
 ## Translations
 
-Translations are currently handled via the IDE. See [this issue](https://github.com/Nexus-Mods/NexusMods.App/issues/598) for more details.
+UI strings live in `.resx` files under `src/NexusMods.App.UI/Resources`; see
+[Localization and Translation](./development-guidelines/LocalizationAndTranslation.md).
 
-## For Package Maintainers
+## For package maintainers
 
-If you want to create a package for your distribution, here are some helpful tips to get started. If you have questions or want to let us know about your new package, consider joining our [Discord](https://discord.gg/ReWTxb93jS).
-
-If possible, use `nexusmods-app` for the package name and `com.nexusmods.app` as the rDNS ID for Flatpaks and similar. See [Linux Dependencies](../users/SystemRequirements.md#linux-dependencies) for a list of dependencies.
-
-There are various build variables you should consider using. You can set compile constants using `-p:DefineConstants="NAME"` with `dotnet build` or `dotnet publish`. For a full list of available application-specific compile constants, see [`Directory.Build.props`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/Directory.Build.props):
-
-- `NEXUSMODS_APP_USE_SYSTEM_EXTRACTOR`: We ship a build of `7zz` that you can disable. Setting this constant will force the code to use `7zz` available in `PATH`. See [#1306](https://github.com/Nexus-Mods/NexusMods.App/issues/1306#issuecomment-2095755699) for details. Do note that some versions of `7zz` don't support RAR files, due to licensing issues. The build that the App ships with supports RAR files. Many mods still come in RAR archives, for a better user experience, we expect `7zz` to support RAR files. We won't accept issues around extraction failures for builds that don't support RAR archives.
-- `INSTALLATION_METHOD_PACKAGE_MANAGER`: This constant will prevent the App from generating a `.desktop` file at runtime, and will change the update notification that notifies the user about new versions. If this constant is set, the App will tell the user to update using their package manager.
-
-We publish the App using [PupNet](https://github.com/kuiperzone/PupNet-Deploy). Releases are built using GitHub Actions, see [`build-linux-pupnet.yaml`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/.github/workflows/build-linux-pupnet.yaml) for details. PupNet will use `dotnet publish` before packaging the result in some specialized format.
-
-If you don't wish to use PupNet, you should still prefer `dotnet publish` over `dotnet build`. The arguments we use with `dotnet publish` can be found in [`app.pupnet.conf`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.App/app.pupnet.conf). Also see the [`dotnet publish` documentation](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish#options) for a list of options.
-
-We provide a [Desktop Entry](https://specifications.freedesktop.org/desktop-entry-spec/desktop-entry-spec-latest.html) file called [`com.nexusmods.app.desktop`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.App/com.nexusmods.app.desktop). When building the package, you should use this file and replace `${INSTALL_EXEC}` with an absolute path to the `NexusMods.App` binary.
-
-The App will [generate](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.CrossPlatform/ProtocolRegistration/ProtocolRegistrationLinux.cs) this `.desktop` file and replace the placeholder with the absolute path to the executable if `INSTALLATION_METHOD_PACKAGE_MANAGER` is not set.
-
-Besides the Desktop Entry file, we also provide the following files that you should make use of, if possible:
-
-- [AppStream](https://www.freedesktop.org/software/appstream/docs/) [`com.nexusmods.app.metainfo.xml`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.App/com.nexusmods.app.metainfo.xml)
-- [`icon.svg`](../../src/NexusMods.App/icon.svg) and [`icon.ico`](../../src/NexusMods.App/icon.ico)
+- Use `io.github.xlc2022.LilypadModManager` as the reverse-DNS id (Flatpak and similar). The Desktop Entry
+  ([`io.github.xlc2022.LilypadModManager.desktop`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/io.github.xlc2022.LilypadModManager.desktop))
+  and the AppStream file
+  ([`io.github.xlc2022.LilypadModManager.metainfo.xml`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/io.github.xlc2022.LilypadModManager.metainfo.xml))
+  are in `src/NexusMods.App`, with [`icon.svg`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/icon.svg) and
+  [`icon.ico`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/icon.ico). In the Desktop Entry, replace `${INSTALL_EXEC}` with the
+  absolute path to the `NexusMods.App` binary.
+- Packages are built with [PupNet](https://github.com/kuiperzone/PupNet-Deploy), which runs `dotnet publish`
+  first; see `.github/workflows/build-linux-pupnet.yaml` and the publish arguments in
+  [`app.pupnet.conf`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App/app.pupnet.conf). Without PupNet, still prefer `dotnet publish` to
+  `dotnet build`. Linux `linux-x64` publishes bundle their own ICU (see AGENTS.md).
+- Compile constants (`-p:DefineConstants="NAME"`) are listed in [`Directory.Build.props`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/Directory.Build.props).
+  The two that matter most for packages:
+    - `NEXUSMODS_APP_USE_SYSTEM_EXTRACTOR`: use the `7zz` on `PATH` instead of the bundled one. Many mods come as
+      RAR archives, so that `7zz` must support RAR.
+    - `INSTALLATION_METHOD_PACKAGE_MANAGER`: the app doesn't write its own `.desktop` file at runtime, and tells
+      users to update through their package manager.

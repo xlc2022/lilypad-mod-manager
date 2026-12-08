@@ -3,7 +3,15 @@
 The app uses a small database of game hashes to determine what files in a game folder are part of the game, and what files
 are added by the user or "external files". These hashes can also be used to detect changes from files and installed game versions. 
 
-The data for these hashes is stored in the `https://github.com/Nexus-Mods/game-hashes` repository. There are two main folders
+!!! info "How this works in Lilypad"
+    Nexus Mods' `game-hashes` repository is frozen (last release 2025-09-30). Lilypad keeps the last built
+    database in this repository, `src/NexusMods.Games.FileHashes/Resources/` (`game_hashes_db.zip` and
+    `manifest.json`); the build embeds it, and the app checks `manifest.json` on `main` for a newer one.
+    Game versions released after the freeze are recognised another way: the app asks whether the folder is a
+    fresh install, and checks files against Steam (depot manifests) or GOG (MD5 file lists) when you are
+    signed in. Rebuilding the database is only needed to add whole new data, as described below.
+
+The source data for these hashes is in the `https://github.com/Nexus-Mods/game-hashes` repository. There are two main folders
 in this repository: `json` and `contrib`. The `json` folder contains machine generated data (described below), while the 
 `contrib` folder contains human curated data.
 
@@ -83,7 +91,7 @@ file hash types, so part of the database build process is linking all the entiti
 ## What to do when a game updates
 When a game updates, the hashes for the new version of the game and the build information need to be indexed, and then a
 new hash database needs to be built and released. All hash data is centralized in the GitHub repository, to the first step is
-to do a checkout of the repository and checkout the latest copy of the NexusMods app. 
+to do a checkout of the repository and checkout the latest copy of Lilypad. 
 
 ``git clone https://github.com/Nexus-Mods/game-hashes.git``
 
@@ -122,7 +130,7 @@ are ignored by the rest of the indexing code.
 
 You do not have to log into Epic Games via the CLI, as the `egdata.api` is public. So first of all index the game's files:
 
-`dotnet run -- --as-main egs app index -a "{AppId}" -o {GithubCloneFolder}/json`
+`dotnet run -- as-main egs app index -a "{AppId}" -o {GithubCloneFolder}/json`
 
 This command will pull the latest manifest and build information for the given game. At this point, all we have is the build
 information and the SHA1 hashes of the files, we still need to somehow get the other hash variants so we can link all the data
@@ -131,16 +139,20 @@ together.
 Next make sure the game is installed on your machine and up-to-date. The folder need not be clean, as files found there that do 
 not match the SHA1 hash will be ignored, but a dirty game folder may cause a build to be skipped. 
 
-`dotnet run -- --as-main egs app hash -g "{GameName}" -o {GithubCloneFolder}/json --hashes`
+`dotnet run -- as-main egs app hash -g "{GameName}" -o {GithubCloneFolder}/json --hashes`
 
 This command will go to the game folder for the given game and create all the hashes for the files in that folder.
 
 
 ### Building the Hash Database
-Once all the files have been indexed, they should be commited to the github repository. The next step is to build the hash database
-and release it. This is done by running the GitHub action `Build and Release` in the `game-hashes` repository. This action will
-build the hash database and release it as a GitHub release. The app will detect the new release and update its internal
-hash database automatically.
+Once all the files have been indexed, build the database from the clone with the app's CLI:
+
+`dotnet run -- as-main game-hashes-db build -p {GithubCloneFolder} -o {OutputFolder}`
+
+This writes `game_hashes_db.zip` (a database export, `database.mdbx` inside) and `manifest.json`. Replace the
+two files in `src/NexusMods.Games.FileHashes/Resources/` with them in a pull request. Once it merges, builds embed
+the new database, and installed apps pick it up from the `manifest.json` on `main` (`as-main game-hashes-db update` forces
+the check).
 
 This build process essentially links all the data together, the graph of entity types looks something like the following:
 

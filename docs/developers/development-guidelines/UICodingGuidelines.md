@@ -1,6 +1,6 @@
 ﻿# UI Coding Conventions and Guidelines
 
-!!! info "The Nexus Mods app uses [Avalonia] combined with [ReactiveUI] and [Dynamic Data] for the user interface."
+!!! info "Lilypad uses [Avalonia] combined with [ReactiveUI] and [Dynamic Data] for the user interface."
 
     This document contains conventions, guidelines, tips and tutorials on how to use these tools in the project.
 
@@ -158,7 +158,7 @@ only a specific part of the UI, since it now knows exactly which parts of the UI
 
 !!! warning "Changes to the displayed content must be done on the UI Thread."
 
-## How Nexus Mods app Does UI (ReactiveUI)
+## How Lilypad Does UI (ReactiveUI)
 
 ### Events & Bindings
 
@@ -1896,7 +1896,7 @@ This API isn't easy to discover, so there you go :P
 This section will be completely about the specifics of the project and the differences to a "normal" Avalonia UI project.
 
 The project `NexusMods.App.UI` was built with dependency injection in mind. We have a custom View locator
-that using the DI system called [`InjectedViewLocator`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.App.UI/InjectedViewLocator.cs#L9).
+that using the DI system called [`InjectedViewLocator`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App.UI/InjectedViewLocator.cs).
 As mentioned previously, ReactiveUI can construct a View from a ViewModel.
 
 ### Adding Views
@@ -1906,7 +1906,7 @@ to the `TViewModel` type. When we request a View for `TViewModel`, the framework
 and tries to construct it using the default constructor.
 
 In this project, however, the Views are created using DI, meaning that you have to register the Views and ViewModel
-beforehand in the [`Services`](https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/NexusMods.App.UI/Services.cs#L60) file:
+beforehand in the [`Services`](https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/NexusMods.App.UI/Services.cs) file:
 
 ```csharp
 .AddView<MyView, IMyViewModel>()
@@ -2355,13 +2355,13 @@ public ParentViewModel()
 [Extension Methods]: https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/extension-methods#orderby-example
 [observable design pattern]: https://learn.microsoft.com/en-us/dotnet/standard/events/observer-design-pattern
 [expression trees]: https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/expression-trees/
-[treedatagrid examples]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/README.md
-[treedatagrid basic]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/Basic
-[treedatagrid basic view]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/Basic/FileTreeView.axaml
-[treedatagrid basic vm]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/Basic/ViewModel/IFileViewModel.cs
-[treedatagrid basic vm impl]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/Basic/FileTreeDesignViewModel.cs
-[treedatagrid single column]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/SingleColumn
-[treedatagrid single column view]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileTreeView.axaml
-[treedatagrid single column column view]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileColumn/FileColumnView.axaml
-[treedatagrid single column vm]: https://github.com/Nexus-Mods/NexusMods.App/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileColumn/IFileColumnViewModel.cs
+[treedatagrid examples]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/README.md
+[treedatagrid basic]: https://github.com/xlc2022/lilypad-mod-manager/tree/main/src/Examples/TreeDataGrid/Basic
+[treedatagrid basic view]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/Basic/FileTreeView.axaml
+[treedatagrid basic vm]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/Basic/ViewModel/IFileViewModel.cs
+[treedatagrid basic vm impl]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/Basic/FileTreeDesignViewModel.cs
+[treedatagrid single column]: https://github.com/xlc2022/lilypad-mod-manager/tree/main/src/Examples/TreeDataGrid/SingleColumn
+[treedatagrid single column view]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileTreeView.axaml
+[treedatagrid single column column view]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileColumn/FileColumnView.axaml
+[treedatagrid single column vm]: https://github.com/xlc2022/lilypad-mod-manager/blob/main/src/Examples/TreeDataGrid/SingleColumn/FileColumn/IFileColumnViewModel.cs
 [treedatagrid column bug]: https://github.com/AvaloniaUI/Avalonia.Controls.TreeDataGrid/issues/221

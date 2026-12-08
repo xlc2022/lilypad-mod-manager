@@ -1,25 +1,8 @@
-site_name: Nexus Mods app
-site_url: https://github.com/Nexus-Mods/NexusMods.App
+site_name: Lilypad Mod Manager
+site_url: https://github.com/xlc2022/lilypad-mod-manager
 
-repo_name: Nexus-Mods/NexusMods.App
-repo_url: https://github.com/Nexus-Mods/NexusMods.App
-
-extra:
-  social:
-    # - icon: fontawesome/brands/twitter
-    #   link: https://twitter.com/NexusSites
-    - icon: fontawesome/brands/discord
-      link: https://discord.gg/NexusMods
-    - icon: fontawesome/brands/bluesky
-      link: https://bsky.app/profile/nexusmods.com
-    - icon: fontawesome/brands/tiktok
-      link: https://www.tiktok.com/@nexusmodsofficial
-    - icon: fontawesome/brands/twitch
-      link: https://www.twitch.tv/nexusmodsofficial
-    - icon: fontawesome/brands/youtube
-      link: https://www.youtube.com/@NexusModsOfficial
-    - icon: fontawesome/brands/instagram
-      link: https://www.instagram.com/nexusmodsofficial
+repo_name: xlc2022/lilypad-mod-manager
+repo_url: https://github.com/xlc2022/lilypad-mod-manager
 
 extra_css:
   - Nexus/Stylesheets/extra.css
@@ -103,6 +86,7 @@ nav:
     - Home: developers/index.md
     - Mod With Confidence: developers/ModWithConfidence.md
     - Contributing: developers/Contributing.md
+    - FAQ: developers/FAQ.md
     - Development Guidelines:
         - Project Guidelines: developers/development-guidelines/Projects.md
         - Dependency Injection: developers/development-guidelines/DependencyInjection.md
@@ -115,13 +99,12 @@ nav:
         - Using Workspaces: developers/development-guidelines/UsingWorkspaces.md
         - Jobs System: developers/development-guidelines/JobsSystem.md
         - Diagnostics: developers/development-guidelines/Diagnostics.md
+        - Updating Game Hashes: developers/development-guidelines/UpdatingGameHashes.md
         - Processes:
           - Release Process: developers/development-guidelines/Processes/ReleaseProcess.md
-          - Ceremonies: developers/development-guidelines/Processes/Ceremonies.md
-          - Design Process: developers/development-guidelines/Processes/DesignProcess.md
-          - QA Process: developers/development-guidelines/Processes/QAProcess.md
 
     - Decisions:
+        - developers/decisions/index.md
         - Backend:
             - '00: Use xxhash64': developers/decisions/backend/0000-use-xxhash64.md
             - '01: Use SQLite': developers/decisions/backend/0001-use-sqlite.md
@@ -172,7 +155,7 @@ nav:
     - Misc:
         - About Fomod: developers/misc/AboutFomod.md
         - Comparison of File Management Systems: developers/misc/ComparisonOfFileManagementSystems.md
-        - Drawbacks of Nexus App Approach: developers/misc/DrawbacksOfNexusApproach.md
+        - Drawbacks of Lilypad's Approach: developers/misc/DrawbacksOfNexusApproach.md
         - Research:
             - '00: Update Implementation': developers/misc/research/00-update-implementation-research.md
     - Contributing to Docs: Nexus/Pages/contributing.md

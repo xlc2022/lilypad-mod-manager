@@ -1,4 +1,7 @@
-﻿# Use C# and .NET for project development
+!!! warning "Superseded in Lilypad"
+    Lilypad is on .NET 11 and moves core logic (database, file store, setup files, sync decisions, game folder scans) to Rust in `native/`. The UI, the Nexus Mods API client and game support stay C#. See `docs/agents/rust-migration.md`.
+
+# Use C# and .NET for project development
 
 ## Context and Problem Statement
 

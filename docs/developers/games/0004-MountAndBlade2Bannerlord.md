@@ -208,7 +208,7 @@ Thankfully the `LauncherManager` library is ready to support this.
 
 ## Diagnostics
 
-[Diagnostics NMA Wiki Link](https://nexus-mods.github.io/NexusMods.App/developers/development-guidelines/Diagnostics/#choosing-the-severity)
+[Diagnostics developer docs](../development-guidelines/Diagnostics.md#choosing-the-severity)
 
 ### Warning: Gauntlet (non-C#) Modules Must load Before Official Module
 

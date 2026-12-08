@@ -1,4 +1,7 @@
-﻿# Use SqlLite as a datastore
+!!! warning "Superseded in Lilypad"
+    Superseded twice. Upstream moved the data store to RocksDB (MnemonicDB); Lilypad then ported the database to Rust on `redb` (one file, `lilypad.db`). See `docs/agents/mnemonicdb-port.md`.
+
+# Use SqlLite as a datastore
 
 !!! warning "This is outdated."
 
