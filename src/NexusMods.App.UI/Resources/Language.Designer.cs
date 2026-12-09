@@ -4099,5 +4099,95 @@ namespace NexusMods.App.UI.Resources {
                 return ResourceManager.GetString("MarkdownCodeBlock_CopiedTooltip", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rename this loadout.
+        /// </summary>
+        public static string LoadoutCard_RenameLoadoutToolTip {
+            get {
+                return ResourceManager.GetString("LoadoutCard_RenameLoadoutToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rename loadout.
+        /// </summary>
+        public static string LoadoutRename_Title {
+            get {
+                return ResourceManager.GetString("LoadoutRename_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Choose a new name for “{0}”. Its mods, and whether it is applied, stay as they are..
+        /// </summary>
+        public static string LoadoutRename_Text {
+            get {
+                return ResourceManager.GetString("LoadoutRename_Text", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rename.
+        /// </summary>
+        public static string LoadoutRename_Button {
+            get {
+                return ResourceManager.GetString("LoadoutRename_Button", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Name the imported loadout.
+        /// </summary>
+        public static string LoadoutImport_NameTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_NameTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The setup file will be imported as a new loadout. Keep the name from the file, or choose another..
+        /// </summary>
+        public static string LoadoutImport_NameText {
+            get {
+                return ResourceManager.GetString("LoadoutImport_NameText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Continue.
+        /// </summary>
+        public static string LoadoutImport_NameButton {
+            get {
+                return ResourceManager.GetString("LoadoutImport_NameButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Loadout name.
+        /// </summary>
+        public static string LoadoutName_InputLabel {
+            get {
+                return ResourceManager.GetString("LoadoutName_InputLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to e.g. Night City playthrough.
+        /// </summary>
+        public static string LoadoutName_InputWatermark {
+            get {
+                return ResourceManager.GetString("LoadoutName_InputWatermark", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The name can't be blank..
+        /// </summary>
+        public static string LoadoutName_BlankError {
+            get {
+                return ResourceManager.GetString("LoadoutName_BlankError", resourceCulture);
+            }
+        }
     }
 }

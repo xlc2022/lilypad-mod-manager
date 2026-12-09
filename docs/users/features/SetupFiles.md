@@ -24,8 +24,11 @@ fingerprint** of the game folder, so the other computer can check that it ends u
 ## Importing a setup file
 1. Add the game on the new computer first (see [Managing Games](../gettingstarted/AddGames.md)).
 2. Open :material-view-carousel: My Loadouts and click **Import setup file** on the "Create New Loadout" card.
-3. Choose the `.lpd` file. Lilypad downloads the mods it needs and creates a new loadout.
-4. Apply the loadout to build the game folder.
+3. Choose the `.lpd` file.
+4. Name the new loadout. The name from the file is filled in; keep it or type another. A blank name isn't
+   accepted, and **Cancel** stops the import before anything is downloaded or created.
+5. Lilypad downloads the mods it needs and creates the new loadout.
+6. Apply the loadout to build the game folder.
 
 Nexus Mods collections in the loadout keep their link to Nexus Mods (see [Collections](./Collections.md)).
 

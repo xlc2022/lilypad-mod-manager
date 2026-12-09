@@ -17,6 +17,7 @@ using NexusMods.App.UI.Dialog.Enums;
 using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
 using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Pages.LoadoutPage;
+using NexusMods.App.UI.Pages.MyLoadouts;
 using NexusMods.App.UI.Resources;
 using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceSystem;
@@ -127,15 +128,24 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
         try
         {
             var importer = serviceProvider.GetRequiredService<LoadoutImporter>();
-
-            // The file hash database is frozen, so a store patch released after it was built isn't in it and the
-            // app can't name this machine's version. Ask the user to name it, so the loadout records a version
-            // instead of an unknown one.
             var manifest = await LoadoutImporter.ReadManifest(paths[0]);
-            var gameVersion = await AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation);
 
-            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation,
-                new LoadoutImportOptions { GameVersion = gameVersion }));
+            var windowManager = serviceProvider.GetRequiredService<IWindowManager>();
+            var options = await AskImportOptions(
+                manifest,
+                initialName => LoadoutNamePrompt.Ask(
+                    dialog => windowManager.ShowDialog(dialog, DialogWindowType.Modal),
+                    LoadoutNamePrompt.ImportDialog,
+                    initialName
+                ),
+                // The file hash database is frozen, so a store patch released after it was built isn't in it and
+                // the app can't name this machine's version. Ask the user to name it, so the loadout records a
+                // version instead of an unknown one.
+                () => AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation)
+            );
+            if (options is null) return;
+
+            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation, options));
 
             var description = string.Format(Language.LoadoutImport_DoneDescription, result.Loadout.Name);
             var details = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Select(w => "- " + w));
@@ -151,6 +161,22 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             serviceProvider.GetRequiredService<ILogger<GameLoadoutsSectionEntryViewModel>>().LogError(e, "Failed to import setup file {Path}", paths[0]);
             await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message);
         }
+    }
+
+    /// <summary>
+    /// Asks the user for the name of the imported loadout (prefilled from the setup file), then for anything else
+    /// the import needs. Returns null when the user cancelled, before anything is downloaded or created.
+    /// </summary>
+    internal static async Task<LoadoutImportOptions?> AskImportOptions(
+        LoadoutPackageManifest manifest,
+        Func<string, Task<string?>> askName,
+        Func<Task<VanityVersion?>> askGameVersion)
+    {
+        var name = await askName(manifest.LoadoutName);
+        if (name is null) return null;
+
+        var gameVersion = await askGameVersion();
+        return new LoadoutImportOptions { Name = name, GameVersion = gameVersion };
     }
 
     /// <summary>

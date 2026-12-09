@@ -40,6 +40,13 @@
                                                  ToolTip.Tip="{x:Static resources:Language.LoadoutCard_CompareSetupToolTip}"
                                                  DockPanel.Dock="Right"/>
 
+                        <controls:StandardButton x:Name="RenameButton"
+                                                 ShowLabel="False"
+                                                 ShowIcon="Left"
+                                                 LeftIcon="{x:Static icons:IconValues.Pencil}"
+                                                 ToolTip.Tip="{x:Static resources:Language.LoadoutCard_RenameLoadoutToolTip}"
+                                                 DockPanel.Dock="Right"/>
+
                         <controls:StandardButton x:Name="ExportButton"
                                                  ShowLabel="False"
                                                  ShowIcon="Left"
