@@ -27,7 +27,7 @@ Last reviewed: 2026-12-08.
 | GOG sign-in (top bar button) and GOG game file checks by MD5, all in Rust | #35 |
 | Delete upstream database compat: the 9 upstream schema migrations, their legacy test databases, and 4 record types only old databases held | #50 |
 | Linux AppImage fixes for NixOS: bundle ICU, fix the crash on window close, log unhandled exceptions as FATAL | #13, #14 |
-| Preview packages `v0.0.2` and `v0.0.3` (version passed by the manual packaging workflow) | #31, #49 |
+| Preview packages `v0.0.2`, `v0.0.3`, and `v0.0.4` (version passed by the manual packaging workflow) | #31, #49, #81 |
 | Remove the C# fallbacks around the Rust library | #36 |
 | Fix the test host crash when the database closes during load order updates | #38 |
 | Loadout engine decisions (sync rule table and tree building) in Rust | #41 |
