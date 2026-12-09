@@ -3930,6 +3930,51 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Unknown game version.
+        /// </summary>
+        public static string LoadoutImport_UnknownVersionTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_UnknownVersionTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This setup was exported from game version {0}, but this machine&apos;s {1} version of {2} isn&apos;t in the app&apos;s list of known versions, because that list is frozen and {3} updated the game after it was made. The loadout can still be imported and applied; the version is only used for display and warnings. You can name the version yourself, or leave it unknown..
+        /// </summary>
+        public static string LoadoutImport_UnknownVersionText {
+            get {
+                return ResourceManager.GetString("LoadoutImport_UnknownVersionText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Game version (optional).
+        /// </summary>
+        public static string LoadoutImport_UnknownVersionInputLabel {
+            get {
+                return ResourceManager.GetString("LoadoutImport_UnknownVersionInputLabel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to e.g. 2.5.
+        /// </summary>
+        public static string LoadoutImport_UnknownVersionInputWatermark {
+            get {
+                return ResourceManager.GetString("LoadoutImport_UnknownVersionInputWatermark", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Name the version.
+        /// </summary>
+        public static string LoadoutImport_UnknownVersionNameButton {
+            get {
+                return ResourceManager.GetString("LoadoutImport_UnknownVersionNameButton", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Check that this game folder matches a setup file.
         /// </summary>
         public static string LoadoutCard_CompareSetupToolTip {

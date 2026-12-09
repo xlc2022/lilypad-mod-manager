@@ -10,6 +10,7 @@ using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Collections.Portability;
+using NexusMods.Games.RedEngine.Cyberpunk2077;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
@@ -18,9 +19,11 @@ using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Native.Packaging;
 using NexusMods.Paths;
+using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
+using NexusMods.StandardGameLocators.TestHelpers;
 using OneOf;
 using Xunit.Abstractions;
 
@@ -29,6 +32,33 @@ namespace NexusMods.Collections.Tests;
 public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<LoadoutPortabilityTests>(helper)
 {
     private static readonly string[] RedModArchives = ["one_mod.7z", "several_red_mods.7z"];
+
+    [Fact]
+    public async Task Import_WhenTheStoreVersionIsUnknown_StillRecordsTheGameVersion()
+    {
+        // A setup imported on a machine whose store version isn't in the file hashes database used to be written
+        // without the version attribute, and launching the game then crashed. The import now records the default
+        // version, like the synchronizer does. The export carries the version the exporting machine resolved; the
+        // import resolves this machine's version again, so the test makes this machine report an unknown one.
+        var loadout = await CreateModdedLoadout();
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        // This machine's store version isn't in the file hashes database, like Cyberpunk 2.5 on a frozen database.
+        // The installation is re-located so it reports the unknown version, the way a re-located game does.
+        var locator = ServiceProvider.GetServices<IGameLocator>().OfType<UniversalStubbedGameLocator<Cyberpunk2077Game>>().Single();
+        locator.LocatorIds = [StubbedFileHasherService.UnknownVersionLocatorId];
+        GameRegistry.ClearCache();
+        GameInstallation = GameRegistry.LocateGameInstallations().Single(g => g.Game is Cyberpunk2077Game);
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation);
+
+        result.Loadout.Contains(Loadout.GameVersion).Should().BeTrue("the import always records the game version");
+        result.Loadout.GameVersion.Value.ToString().Should().Be(VanityVersion.DefaultValue.Value);
+        result.Warnings.Should().Contain(w => w.Contains("the game version on this machine is unknown"),
+            "the unknown version is reported, not hidden");
+    }
 
     [Fact]
     public async Task ExportThenImport_RebuildsTheSameLoadout()

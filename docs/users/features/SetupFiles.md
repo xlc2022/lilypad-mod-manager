@@ -29,6 +29,13 @@ fingerprint** of the game folder, so the other computer can check that it ends u
 
 Nexus Mods collections in the loadout keep their link to Nexus Mods (see [Collections](./Collections.md)).
 
+??? info "The game version is unknown"
+    Lilypad knows the game versions of the versions its frozen file list database was built with. A game patched
+    after that (Cyberpunk 2.5, for example) shows as "Version: Unknown" on the game card, and importing a setup
+    file on that computer asks you to name the version. Naming it only changes what the app shows and warns
+    about; it doesn't change which files count as original. You can also leave it unknown and apply the loadout
+    as usual.
+
 ??? note "Names the other computer allows but Windows doesn't"
     A setup exported from Linux can carry file names Windows refuses, such as a question mark. Windows would fail
     to apply the loadout because it can't create those files. Lilypad replaces the characters Windows doesn't allow

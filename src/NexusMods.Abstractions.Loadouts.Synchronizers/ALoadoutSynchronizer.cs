@@ -575,7 +575,23 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
         // No reason to change the loadout if the version is the same
         if (locatorsToAdd.Length == 0 && locatorsToRemove.Length == 0)
+        {
+            // Unless the loadout has no version at all: a setup imported while this machine's store version wasn't
+            // in the file hashes database used to be written without one, and that made launching crash. Record the
+            // version the same way the import does, so the first sync of such a loadout heals it.
+            if (!loadout.Contains(Loadout.GameVersion))
+            {
+                using var healTx = Connection.BeginTransaction();
+                var healVersion = _fileHashService.TryGetVanityVersion((gameLocatorResult.Store, newLocatorIds), out var healedVanityVersion)
+                    ? healedVanityVersion
+                    : VanityVersion.DefaultValue;
+                healTx.Add(loadout, Loadout.GameVersion, healVersion);
+                var healResult = await healTx.Commit();
+                return loadout.Rebase(healResult.Db);
+            }
+
             return loadout;
+        }
 
         if (Logger.IsEnabled(LogLevel.Information))
         {
