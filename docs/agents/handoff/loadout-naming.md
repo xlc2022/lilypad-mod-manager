@@ -1,7 +1,7 @@
 # Name loadouts in My Loadouts
 
 - **Branch:** `lilypad/loadout-naming`
-- **PR:** open for review; not to be merged without the owner's go-ahead.
+- **PR:** #88 (open for review; do not merge without the owner)
 - **Status item:** Not listed.
 - **Last updated:** 2026-12-09
 
