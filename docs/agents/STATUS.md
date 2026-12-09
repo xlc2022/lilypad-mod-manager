@@ -4,7 +4,7 @@ Shared view of what is done and what is open. Feature PRs only move their own li
 [AGENTS.md](../../AGENTS.md#working-in-parallel). Work in progress is tracked by open PRs and
 [handoff notes](handoff/README.md), not in this file.
 
-Last reviewed: 2026-12-08.
+Last reviewed: 2026-12-09.
 
 ## Done
 
@@ -39,6 +39,7 @@ Last reviewed: 2026-12-08.
 | Steam file check reads each manifest's depot and branch from the app manifest (fixes the hang adding Cyberpunk) | #72 |
 | Steam file check asks for DLC depots under the DLC's app id (Phantom Liberty) | #73 |
 | Selectable, copyable diagnostic and dialog text; copy button on code blocks (Steam launch options) | #75 |
+| Restore the Windows registry service for the Steam/GOG/Epic locators (fixes the v0.0.4 startup crash); the Windows installer smoke now runs installed game discovery | #82 |
 
 ## Open, in priority order
 

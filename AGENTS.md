@@ -52,7 +52,7 @@ Product decisions already made (do not reopen them without the owner):
 | `tests/Games/NexusMods.Games.TestFramework` | Base classes for game tests (`AIsolatedGameTest`, `ACyberpunkIsolatedGameTest`). |
 | `docs/developers/` | Developer docs (concepts, guidelines, per-game notes), updated for Lilypad. The decision records under `decisions/` are upstream history; superseded ones say so. |
 | `docs/users/` | End-user help pages (install, games, features, FAQ). Update them when a change alters what users see. |
-| `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer, via `build-linux-pupnet.yaml` and `build-windows-pupnet.yaml`), `refresh-games-list.yaml`. |
+| `.github/workflows/` | CI: `clean_environment_tests.yaml` (build + test, Linux and Windows), `pr-builds.yaml` (AppImage + Windows installer, via `build-linux-pupnet.yaml` and `build-windows-pupnet.yaml`; the Windows job also smoke-tests the installed app: database create/reopen, `as-main game folders` game discovery, bundled 7-Zip round trip), `refresh-games-list.yaml`. |
 | `.github/dependabot.yml` | Dependabot for NuGet, Cargo and GitHub Actions. Keep it in step with repository changes (see Toolchain). |
 | `native/` | Rust workspace. `lilypad_core` is the native library the app loads (C ABI, JSON in and out); see `docs/agents/rust-migration.md`. |
 | `native/lilypad_db` | The Rust datom database: the app's database file (`lilypad.db`), reached through `lilypad_core`'s `lp_db_*` functions; see `docs/agents/mnemonicdb-port.md`. |
