@@ -5,10 +5,12 @@ using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Library.Installers;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
+using NexusMods.Sdk.NexusModsApi;
 
 namespace NexusMods.Abstractions.Loadouts.Synchronizers;
 
@@ -25,6 +27,12 @@ public interface ILoadoutManager
     /// the app can't tell genuine game files from other files in the game folder.
     /// </summary>
     ValueTask<bool> IsGameVersionKnown(GameInstallation installation);
+
+    /// <summary>
+    /// The game versions the file hash database knows for this game, so the user can pick the version of a game
+    /// whose store version isn't in the database (a store patch released after the database was built).
+    /// </summary>
+    ValueTask<IReadOnlyList<VanityVersion>> GetKnownGameVersions(GameInstallation installation);
 
     /// <summary>
     /// Records every file currently in the game folder that the file hash database doesn't know as an original

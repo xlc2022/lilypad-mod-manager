@@ -8,9 +8,12 @@ using DynamicData.Binding;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.Games.FileHashes;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.App.UI.Controls.LoadoutCard;
+using NexusMods.App.UI.Dialog;
+using NexusMods.App.UI.Dialog.Enums;
 using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
 using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Pages.LoadoutPage;
@@ -18,9 +21,12 @@ using NexusMods.App.UI.Resources;
 using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.UI.Sdk;
+using NexusMods.UI.Sdk.Dialog;
+using NexusMods.UI.Sdk.Dialog.Enums;
 using ReactiveUI;
 
 namespace NexusMods.App.UI.Pages.MyLoadouts.GameLoadoutsSectionEntry;
@@ -121,7 +127,15 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
         try
         {
             var importer = serviceProvider.GetRequiredService<LoadoutImporter>();
-            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation));
+
+            // The file hash database is frozen, so a store patch released after it was built isn't in it and the
+            // app can't name this machine's version. Ask the user to name it, so the loadout records a version
+            // instead of an unknown one.
+            var manifest = await LoadoutImporter.ReadManifest(paths[0]);
+            var gameVersion = await AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation);
+
+            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation,
+                new LoadoutImportOptions { GameVersion = gameVersion }));
 
             var description = string.Format(Language.LoadoutImport_DoneDescription, result.Loadout.Name);
             var details = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Select(w => "- " + w));
@@ -137,6 +151,53 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             serviceProvider.GetRequiredService<ILogger<GameLoadoutsSectionEntryViewModel>>().LogError(e, "Failed to import setup file {Path}", paths[0]);
             await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message);
         }
+    }
+
+    /// <summary>
+    /// Asks the user for the game version when the app can't resolve this machine's store version from the frozen
+    /// file hash database. Returns the version to record, or null to import with the app's default (unknown).
+    /// </summary>
+    private async Task<VanityVersion?> AskForUnknownGameVersion(IServiceProvider serviceProvider,
+        LoadoutPackageManifest manifest, GameInstallation installation)
+    {
+        // The version is only unknown when the store version isn't in the file hash database
+        var loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
+        if (await loadoutManager.IsGameVersionKnown(installation)) return null;
+
+        var windowManager = serviceProvider.GetRequiredService<IWindowManager>();
+        var knownVersions = await loadoutManager.GetKnownGameVersions(installation);
+        var knownHint = knownVersions.Count > 0
+            ? $" Known versions include {string.Join(", ", knownVersions.Take(5).Select(v => v.Value))}."
+            : string.Empty;
+        var text = string.Format(Language.LoadoutImport_UnknownVersionText,
+            manifest.GameVersion ?? "an unknown version", installation.LocatorResult.Store.Value,
+            manifest.GameName, installation.LocatorResult.Store.Value) + knownHint;
+
+        var dialog = DialogFactory.CreateStandardDialog(
+            Language.LoadoutImport_UnknownVersionTitle,
+            new StandardDialogParameters
+            {
+                Text = text,
+                InputLabel = Language.LoadoutImport_UnknownVersionInputLabel,
+                InputWatermark = Language.LoadoutImport_UnknownVersionInputWatermark,
+            },
+            [
+                DialogStandardButtons.No,
+                new DialogButtonDefinition(
+                    Language.LoadoutImport_UnknownVersionNameButton,
+                    ButtonDefinitionId.Accept,
+                    ButtonAction.Accept,
+                    ButtonStyling.Primary
+                ),
+            ],
+            DialogWindowSize.Small
+        );
+
+        var result = await windowManager.ShowDialog(dialog, DialogWindowType.Modal);
+        if (result.ButtonId != ButtonDefinitionId.Accept) return null;
+
+        var typed = result.InputText?.Trim();
+        return string.IsNullOrEmpty(typed) ? null : VanityVersion.From(typed);
     }
 
     private void NavigateToLoadout(Loadout.ReadOnly loadout)

@@ -42,18 +42,26 @@ public class ToolManager : IToolManager
         if (!tool.GameIds.Contains(loadout.Game.GameId)) throw new NotSupportedException("Tool does not support this game");
 
         _logger.LogInformation("Applying loadout {LoadoutId} on {GameName} {GameVersion}", 
-            loadout.Id, loadout.InstallationInstance.Game.DisplayName, loadout.GameVersion);
+            loadout.Id, loadout.InstallationInstance.Game.DisplayName, VersionName(loadout));
         await _syncService.Synchronize(loadout);
         var appliedLoadout = loadout.Rebase();
 
         _logger.LogInformation("Running tool {ToolName} for loadout {LoadoutId} on {GameName} {GameVersion}", 
-            tool.Name, appliedLoadout.Id, appliedLoadout.InstallationInstance.Game.DisplayName, appliedLoadout.GameVersion);
+            tool.Name, appliedLoadout.Id, appliedLoadout.InstallationInstance.Game.DisplayName, VersionName(appliedLoadout));
         await tool.StartJob(appliedLoadout, monitor, token);
 
         _logger.LogInformation("Ingesting loadout {LoadoutId} from {GameName} {GameVersion}", 
-            appliedLoadout.Id, appliedLoadout.InstallationInstance.Game.DisplayName, appliedLoadout.GameVersion);
+            appliedLoadout.Id, appliedLoadout.InstallationInstance.Game.DisplayName, VersionName(appliedLoadout));
         await _syncService.Synchronize(appliedLoadout);
 
         return appliedLoadout.Rebase();
     }
+
+    /// <summary>
+    /// The game version for log messages. A loadout can lack the version when its store version isn't in the
+    /// file hashes database (it was imported before the app knew the version, or the store patched the game);
+    /// that must never stop the game from launching, so the log says "unknown" instead of throwing.
+    /// </summary>
+    private static string VersionName(Loadout.ReadOnly loadout) =>
+        loadout.Contains(Loadout.GameVersion) ? loadout.GameVersion.Value.ToString() : "unknown";
 }

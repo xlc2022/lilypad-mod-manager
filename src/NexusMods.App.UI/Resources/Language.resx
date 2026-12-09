@@ -1374,6 +1374,21 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="LoadoutImport_FailedTitle" xml:space="preserve">
         <value>Import failed</value>
     </data>
+    <data name="LoadoutImport_UnknownVersionTitle" xml:space="preserve">
+        <value>Unknown game version</value>
+    </data>
+    <data name="LoadoutImport_UnknownVersionText" xml:space="preserve">
+        <value>This setup was exported from game version {0}, but this machine's {1} version of {2} isn't in the app's list of known versions, because that list is frozen and {3} updated the game after it was made. The loadout can still be imported and applied; the version is only used for display and warnings. You can name the version yourself, or leave it unknown.</value>
+    </data>
+    <data name="LoadoutImport_UnknownVersionInputLabel" xml:space="preserve">
+        <value>Game version (optional)</value>
+    </data>
+    <data name="LoadoutImport_UnknownVersionInputWatermark" xml:space="preserve">
+        <value>e.g. 2.5</value>
+    </data>
+    <data name="LoadoutImport_UnknownVersionNameButton" xml:space="preserve">
+        <value>Name the version</value>
+    </data>
     <data name="LoadoutCard_CompareSetupToolTip" xml:space="preserve">
         <value>Check that this game folder matches a setup file</value>
     </data>

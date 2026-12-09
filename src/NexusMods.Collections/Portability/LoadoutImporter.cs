@@ -44,6 +44,13 @@ public record LoadoutImportOptions
     /// Name of the new loadout. Defaults to the exported loadout's name.
     /// </summary>
     public string? Name { get; init; }
+
+    /// <summary>
+    /// Game version to record for the loadout, for when the app can't resolve this machine's store version from
+    /// the file hashes database (the user typed it when the version was unknown). Defaults to the resolved version,
+    /// or the default version when the store version isn't known.
+    /// </summary>
+    public VanityVersion? GameVersion { get; init; }
 }
 
 /// <summary>
@@ -213,14 +220,18 @@ public class LoadoutImporter
         // 6. Write the records.
         var loadout = await WriteRecords(manifest, plan, metadata, installation, options, warnings);
 
-        // 7. Report a different game version. This never blocks the import.
+        // 7. Report a different game version. This never blocks the import. An unknown version on this machine is
+        //    stored as the default version (0.0.0), so the warning compares against that.
         if (manifest.GameVersion is not null && loadout.Contains(Loadout.GameVersion) && !string.Equals(manifest.GameVersion, loadout.GameVersion.Value, StringComparison.OrdinalIgnoreCase))
         {
-            warnings.Add($"The setup was exported from game version {manifest.GameVersion}, but this machine has {loadout.GameVersion.Value}. Saves may not load the same way.");
-        }
-        else if (manifest.GameVersion is not null && !loadout.Contains(Loadout.GameVersion))
-        {
-            warnings.Add($"The setup was exported from game version {manifest.GameVersion}; the game version on this machine is unknown.");
+            if (loadout.GameVersion.Value == VanityVersion.DefaultValue)
+            {
+                warnings.Add($"The setup was exported from game version {manifest.GameVersion}; the game version on this machine is unknown.");
+            }
+            else
+            {
+                warnings.Add($"The setup was exported from game version {manifest.GameVersion}, but this machine has {loadout.GameVersion.Value}. Saves may not load the same way.");
+            }
         }
 
         if (!string.Equals(manifest.Store, installation.LocatorResult.Store.Value, StringComparison.OrdinalIgnoreCase))
@@ -578,8 +589,23 @@ public class LoadoutImporter
             tx.Add(loadoutNewId, Loadout.Revision, 0UL);
             tx.Add(loadoutNewId, Loadout.LoadoutKind, LoadoutKind.Default);
             foreach (var locatorId in locatorIds) tx.Add(loadoutNewId, Loadout.LocatorIds, locatorId);
-            if (_fileHashesService.TryGetVanityVersion(new LocatorIdsWithGameStore(installation.LocatorResult.Store, locatorIds), out var version))
+            // The version is always written, like the synchronizer does: when this machine's store version isn't in
+            // the file hashes database the loadout gets the default version, so it never ends up without one. The
+            // user can name the version themselves (the app asks when it is unknown).
+            if (options.GameVersion is { } explicitVersion)
+            {
+                tx.Add(loadoutNewId, Loadout.GameVersion, explicitVersion);
+            }
+            else if (_fileHashesService.TryGetVanityVersion(new LocatorIdsWithGameStore(installation.LocatorResult.Store, locatorIds), out var version))
+            {
                 tx.Add(loadoutNewId, Loadout.GameVersion, version);
+            }
+            else
+            {
+                tx.Add(loadoutNewId, Loadout.GameVersion, VanityVersion.DefaultValue);
+                _logger.LogWarning("Found no game version for the store version of {Game} ({Store}); the setup is imported with an unknown version",
+                    installation.Game.DisplayName, installation.LocatorResult.Store.Value);
+            }
 
             var result = await tx.Commit();
             realIds = newIds.ToDictionary(kv => kv.Key, kv => result[kv.Value]);

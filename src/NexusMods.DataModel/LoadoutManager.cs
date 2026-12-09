@@ -22,6 +22,7 @@ using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.Internals;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
@@ -77,6 +78,12 @@ internal partial class LoadoutManager : ILoadoutManager
         await _fileHashesService.GetFileHashesDb();
         var locatorIds = installation.LocatorResult.LocatorIds.Distinct().ToArray();
         return _fileHashesService.IsKnownVersion((installation.LocatorResult.Store, locatorIds));
+    }
+
+    public async ValueTask<IReadOnlyList<VanityVersion>> GetKnownGameVersions(GameInstallation installation)
+    {
+        await _fileHashesService.GetFileHashesDb();
+        return _fileHashesService.GetKnownVanityVersions(installation.Game.NexusModsGameId.Value).ToArray();
     }
 
     public async ValueTask<int> RecordCurrentFilesAsGameFiles(GameInstallation installation)

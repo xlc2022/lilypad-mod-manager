@@ -76,8 +76,9 @@ public static class LoadoutManagementVerbs
         // Retract the old ids
         foreach (var existingId in loadout.LocatorIds)
             tx.Retract(loadout, Loadout.LocatorIds, existingId);
-        // And the old version
-        tx.Retract(loadout, Loadout.GameVersion, loadout.GameVersion);
+        // And the old version, when the loadout has one (a loadout imported with an unknown store version may not)
+        if (loadout.Contains(Loadout.GameVersion))
+            tx.Retract(loadout, Loadout.GameVersion, loadout.GameVersion);
         
         // Add the new ids and version
         foreach (var newId in newCommonIds)
@@ -158,7 +159,7 @@ public static class LoadoutManagementVerbs
         var db = conn.Db;
         await Loadout.All(db)
             .Where(x => x.IsVisible())
-            .Select(list => (list.LoadoutId, list.Name, list.Installation.Name, list.GameVersion, list.Installation.Store, LoadoutItem.FindByLoadout(db, list.Id)))
+            .Select(list => (list.LoadoutId, list.Name, list.Installation.Name, list.Contains(Loadout.GameVersion) ? list.GameVersion.Value.ToString() : "unknown", list.Installation.Store, LoadoutItem.FindByLoadout(db, list.Id)))
             .RenderTable(renderer, "Id", "Name", "Game", "Version", "Store", "Items");
         return 0;
     }
