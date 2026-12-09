@@ -11,6 +11,7 @@ using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.ValueSerializers;
+using NexusMods.Native;
 using NexusMods.Native.FileSystems;
 using NexusMods.Native.Fingerprint;
 using NexusMods.Native.Packaging;
@@ -78,6 +79,26 @@ public class LoadoutExporter
         _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();
     }
 
+    private static string? ReadGameVersion(Loadout.ReadOnly loadout)
+    {
+        if (loadout.Game is not IHaveInstalledGameVersion versionReader)
+            return loadout.Contains(Loadout.GameVersion) ? loadout.GameVersion.Value : null;
+
+        const string message = "Couldn't read the installed game version. Repair the game installation before exporting a setup file.";
+        var registry = loadout.Db.Connection.ServiceProvider.GetRequiredService<IGameRegistry>();
+        if (!registry.TryGetGameInstallation(loadout, out var installation))
+            throw new InvalidOperationException(message);
+
+        try
+        {
+            return versionReader.ReadInstalledGameVersion(installation);
+        }
+        catch (NativeCallException e)
+        {
+            throw new InvalidOperationException(message, e);
+        }
+    }
+
     /// <summary>
     /// Exports <paramref name="loadout"/> to <paramref name="destination"/>.
     /// </summary>
@@ -89,6 +110,7 @@ public class LoadoutExporter
     {
         options ??= new LoadoutExportOptions();
         var db = loadout.Db;
+        var gameVersion = ReadGameVersion(loadout);
 
         // 1. Every record that belongs to the loadout.
         var loadoutEntityIds = CollectLoadoutEntities(db, loadout);
@@ -215,7 +237,7 @@ public class LoadoutExporter
             GameId = loadout.Installation.GameId.Value,
             GameName = loadout.Installation.Name,
             Store = loadout.Installation.Store.Value,
-            GameVersion = loadout.Contains(Loadout.GameVersion) ? loadout.GameVersion.Value : null,
+            GameVersion = gameVersion,
             LocatorIds = loadout.LocatorIds.Select(x => x.Value).ToArray(),
             LoadoutEntity = loadout.Id.Value,
             InstallationEntity = loadout.InstallationId.Value.Value,

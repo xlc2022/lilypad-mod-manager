@@ -128,11 +128,13 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
         {
             var importer = serviceProvider.GetRequiredService<LoadoutImporter>();
 
-            // The file hash database is frozen, so a store patch released after it was built isn't in it and the
-            // app can't name this machine's version. Ask the user to name it, so the loadout records a version
-            // instead of an unknown one.
-            var manifest = await LoadoutImporter.ReadManifest(paths[0]);
-            var gameVersion = await AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation);
+            // Games that report their installed version don't need a user-supplied store version for comparison.
+            VanityVersion? gameVersion = null;
+            if (_gameInstallation.Game is not IHaveInstalledGameVersion)
+            {
+                var manifest = await LoadoutImporter.ReadManifest(paths[0]);
+                gameVersion = await AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation);
+            }
 
             var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation,
                 new LoadoutImportOptions { GameVersion = gameVersion }));

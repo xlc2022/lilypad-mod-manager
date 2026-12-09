@@ -32,14 +32,26 @@ namespace NexusMods.Collections.Tests;
 public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<LoadoutPortabilityTests>(helper)
 {
     private static readonly string[] RedModArchives = ["one_mod.7z", "several_red_mods.7z"];
+    private AbsolutePath Executable => GameInstallation.Locations.ToAbsolutePath(GameInstallation.Game.GetPrimaryFile(GameInstallation));
+
+    protected override Task GenerateGameFiles() => WriteExecutable("pe_product_version_250.bin");
+
+    private Task WriteExecutable(string fixture)
+    {
+        var path = Executable;
+        path.Parent.CreateDirectory();
+        var source = FileSystem.GetKnownPath(KnownPath.EntryDirectory).Combine("Resources/" + fixture);
+        File.Copy(source.ToString(), path.ToString(), overwrite: true);
+        return Task.CompletedTask;
+    }
 
     [Fact]
     public async Task Import_WhenTheStoreVersionIsUnknown_StillRecordsTheGameVersion()
     {
         // A setup imported on a machine whose store version isn't in the file hashes database used to be written
         // without the version attribute, and launching the game then crashed. The import now records the default
-        // version, like the synchronizer does. The export carries the version the exporting machine resolved; the
-        // import resolves this machine's version again, so the test makes this machine report an unknown one.
+        // version, like the synchronizer does. The executable version is separate: it's used for the setup
+        // metadata and warning without changing the loadout's store-based version.
         var loadout = await CreateModdedLoadout();
 
         await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
@@ -56,8 +68,51 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
 
         result.Loadout.Contains(Loadout.GameVersion).Should().BeTrue("the import always records the game version");
         result.Loadout.GameVersion.Value.ToString().Should().Be(VanityVersion.DefaultValue.Value);
-        result.Warnings.Should().Contain(w => w.Contains("the game version on this machine is unknown"),
-            "the unknown version is reported, not hidden");
+        (await LoadoutImporter.ReadManifest(package.Path)).GameVersion.Should().Be("2.5");
+        result.Warnings.Should().NotContain(w => w.Contains("game version"),
+            "both executables are 2.5 even though the receiving store version is unknown");
+    }
+
+    [Theory]
+    [InlineData("pe_product_version_250.bin", false)]
+    [InlineData("pe_product_version_251.bin", true)]
+    public async Task Import_OnlyWarnsWhenTheReceivingExecutableHasADifferentPatch(string receivingExecutable, bool mismatch)
+    {
+        var loadout = await CreateLoadout();
+        await using var exported = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, exported.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+        var manifest = await LoadoutImporter.ReadManifest(exported.Path);
+        manifest.GameVersion.Should().Be("2.5");
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        var json = JsonSerializer.Serialize(manifest with { GameVersion = "2.50", Blobs = [] }, LoadoutPackage.JsonOptions);
+        NativePackage.Write(package.Path.ToString(), json, null, []);
+        await WriteExecutable(receivingExecutable);
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation);
+        if (mismatch)
+            result.Warnings.Should().Contain(w => w.Contains("game version 2.50") && w.Contains("this machine has 2.51"));
+        else
+            result.Warnings.Should().NotContain(w => w.Contains("game version"));
+    }
+
+    [Fact]
+    public async Task UnreadableExecutable_AsksForRepairWithoutSubstitutingAnotherVersion()
+    {
+        var loadout = await CreateLoadout();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        var exporter = new LoadoutExporter(ServiceProvider);
+        var options = new LoadoutExportOptions { IncludeFingerprint = false };
+        await exporter.Export(loadout, package.Path, options);
+        await Executable.WriteAllTextAsync("not a Windows executable");
+
+        await using var other = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        var export = () => exporter.Export(loadout, other.Path, options);
+        await export.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Repair the game installation*");
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation);
+        result.Warnings.Should().Contain(w => w.Contains("Repair the game installation"));
+        result.Warnings.Should().NotContain(w => w.Contains("this machine has"));
     }
 
     [Fact]

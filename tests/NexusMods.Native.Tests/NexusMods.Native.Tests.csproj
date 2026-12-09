@@ -6,5 +6,6 @@
 
     <ItemGroup>
       <PackageReference Include="System.IO.Hashing" />
+      <None Include="../../native/lilypad_core/tests/fixtures/pe_product_version_*.bin" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

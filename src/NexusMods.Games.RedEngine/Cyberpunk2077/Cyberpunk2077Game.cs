@@ -11,6 +11,8 @@ using NexusMods.Games.FOMOD;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077.SortOrder;
 using NexusMods.Games.RedEngine.ModInstallers;
+using NexusMods.Native;
+using NexusMods.Native.FileSystems;
 using NexusMods.Native.Games;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
@@ -19,7 +21,7 @@ using NexusMods.Sdk.IO;
 namespace NexusMods.Games.RedEngine.Cyberpunk2077;
 
 [UsedImplicitly]
-public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetupFingerprintExcludes, IHaveCollectionLoadOrderFiles
+public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetupFingerprintExcludes, IHaveCollectionLoadOrderFiles, IHaveInstalledGameVersion
 {
     /// <summary>
     /// Files the game, REDmod, redscript and Cyber Engine Tweaks write on each machine. They differ between machines
@@ -134,4 +136,16 @@ public class Cyberpunk2077Game : IGame, IGameData<Cyberpunk2077Game>, IHaveSetup
     }
 
     public GamePath GetPrimaryFile(GameInstallation installation) => new(LocationId.Game, "bin/x64/Cyberpunk2077.exe");
+
+    public string ReadInstalledGameVersion(GameInstallation installation) =>
+        LilypadCore.ReadCyberpunkVersion(RealDisk.PathOf(installation.Locations.ToAbsolutePath(GetPrimaryFile(installation))));
+
+    public bool InstalledGameVersionsMatch(string exported, string installed)
+    {
+        if (string.Equals(exported, installed, StringComparison.Ordinal)) return true;
+
+        // A single minor digit with no patch is displayed as 2.5, but can also be written 2.50.
+        var dot = installed.IndexOf('.');
+        return dot >= 0 && dot == installed.Length - 2 && exported == installed + "0";
+    }
 }

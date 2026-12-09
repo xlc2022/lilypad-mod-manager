@@ -284,6 +284,15 @@ namespace NexusMods.Native
         internal static extern int lp_game_folder_inspect(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Reads the installed Cyberpunk patch number. `request` is a JSON path; the result is a JSON string.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_cyberpunk_version", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_cyberpunk_version(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  Matches the Nexus Mods collections recorded in a setup file with the collection revisions known on this machine,
         ///  so imported collections keep their link to Nexus Mods. `request` is a UTF-8 JSON `collection_link::PlanRequest`;
         ///  the result is a JSON `collection_link::PlanResult`. `cancel` and `progress` are ignored.
