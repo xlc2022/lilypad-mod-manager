@@ -1,3 +1,4 @@
+using GameFinder.RegistryUtils;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -31,6 +32,9 @@ public static class ServiceExtensions
         OSInformation.Shared.SwitchPlatform(
             onWindows: () =>
             {
+#pragma warning disable CA1416 // SwitchPlatform only calls this branch on Windows.
+                serviceCollection.AddSingleton<IRegistry>(WindowsRegistry.Shared);
+#pragma warning restore CA1416
                 serviceCollection.AddSingleton<IGameLocator, SteamLocator>();
                 serviceCollection.AddSingleton<IGameLocator, GOGLocator>();
                 serviceCollection.AddSingleton<IGameLocator, EGSLocator>();

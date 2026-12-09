@@ -236,7 +236,7 @@ jobs:
           ES_CREDENTIAL_ID: ${{ secrets.ES_CREDENTIAL_ID }}
           ES_TOTP_SECRET: ${{ secrets.ES_TOTP_SECRET }}
 
-      - name: Smoke test the installed app and bundled 7-Zip
+      - name: Smoke test the installed database, game discovery and bundled 7-Zip
         timeout-minutes: 5
         shell: pwsh
         working-directory: ${{ steps.transformInputs.outputs.projectDir }}
@@ -267,6 +267,16 @@ jobs:
             }
             Write-Host "Database $operation passed: $db"
           }
+
+          # The CLI reaches the same GameRegistry as the desktop My Games page without requiring a GUI session.
+          $discovery = Start-Process -FilePath $app -ArgumentList 'as-main', 'game', 'folders' -WorkingDirectory $smoke.FullName -Wait -PassThru
+          $mainLog = Join-Path $env:LOCALAPPDATA 'LilypadModManager/Logs/lilypad.main.current.log'
+          if ($discovery.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $mainLog) -or
+              -not (Select-String -LiteralPath $mainLog -Pattern '\(NexusMods\.Backend\.Games\.GameRegistry\) Found \d+ game installations' -Quiet)) {
+            Get-Content -LiteralPath $mainLog -Tail 80 -ErrorAction Continue
+            throw "Installed game discovery did not complete (exit $($discovery.ExitCode))."
+          }
+          Write-Host 'Installed game discovery passed.'
 
           Set-Location -LiteralPath $smoke.FullName
           $sevenZip = Join-Path $install 'runtimes/win-x64/native/7z.exe'
