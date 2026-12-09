@@ -17,4 +17,8 @@
       <EmbeddedResource Include="default-collection-image.webp" />
     </ItemGroup>
 
+    <ItemGroup>
+      <InternalsVisibleTo Include="NexusMods.Collections.Tests" />
+    </ItemGroup>
+
 </Project>
