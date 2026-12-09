@@ -1,7 +1,7 @@
 # Fix the v0.0.4 launch crash on loadouts without a game version
 
 - **Branch:** `lilypad/loadout-game-version-crash`
-- **PR:** #84 (draft)
+- **PR:** #85 (ready)
 - **Status item:** none yet (feature PR moves its own line when merged)
 - **Last updated:** 2026-12-09
 
@@ -43,7 +43,7 @@ without the attribute, and `ToolManager.RunTool` read it unguarded on its first 
 
 ## Next steps
 
-1. Merge after CI is green; move the item into STATUS.md Done and delete this note.
+1. Wait for CI on PR #85, then merge; move the item into STATUS.md Done and delete this note.
 
 ## Files and areas touched
 
