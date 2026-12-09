@@ -19,6 +19,7 @@
 
     <ItemGroup>
       <None Include="..\Games\NexusMods.Games.RedEngine.Tests\LibraryArchiveInstallerTests\Resources\*.7z" Link="Resources\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="../../native/lilypad_core/tests/fixtures/pe_product_version_*.bin" Link="Resources/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>
