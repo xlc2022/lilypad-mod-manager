@@ -140,8 +140,10 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
                 ),
                 // The file hash database is frozen, so a store patch released after it was built isn't in it and
                 // the app can't name this machine's version. Ask the user to name it, so the loadout records a
-                // version instead of an unknown one.
-                () => AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation)
+                // version instead of an unknown one. Games that report their installed version don't need it.
+                () => _gameInstallation.Game is IHaveInstalledGameVersion
+                    ? Task.FromResult<VanityVersion?>(null)
+                    : AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation)
             );
             if (options is null) return;
 

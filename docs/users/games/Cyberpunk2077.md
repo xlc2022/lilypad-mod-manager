@@ -3,6 +3,12 @@ Use Lilypad to manage your Cyberpunk 2077 mods!
 ## Features
 In addition to basic mod management features, players also benefit from these dedicated features:
 
+### Installed game version
+The Cyberpunk card reads the patch number from your installed `Cyberpunk2077.exe`, including when you run it through
+Proton on Linux. The number describes the executable on disk, not the latest update available from your store or the
+version recorded in a loadout. If the card can’t read it, check that the executable from your intended patch is
+present and intact. Lilypad won’t try to repair or update the game for you.
+
 ### Loadout Health Check
 Get information on potential issues in your loadout(s). [Learn more about Health Checks.](../features/HealthCheck.md)
 

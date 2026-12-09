@@ -225,9 +225,22 @@ public class LoadoutImporter
         // 6. Write the records.
         var loadout = await WriteRecords(manifest, plan, metadata, installation, options, warnings);
 
-        // 7. Report a different game version. This never blocks the import. An unknown version on this machine is
-        //    stored as the default version (0.0.0), so the warning compares against that.
-        if (manifest.GameVersion is not null && loadout.Contains(Loadout.GameVersion) && !string.Equals(manifest.GameVersion, loadout.GameVersion.Value, StringComparison.OrdinalIgnoreCase))
+        // 7. Report version differences without affecting import or the stored loadout version.
+        if (installation.Game is IHaveInstalledGameVersion versionReader)
+        {
+            try
+            {
+                var installed = versionReader.ReadInstalledGameVersion(installation);
+                if (manifest.GameVersion is { } exported && !versionReader.InstalledGameVersionsMatch(exported, installed))
+                    warnings.Add($"The setup was exported from game version {exported}, but this machine has {installed}. Saves may not load the same way.");
+            }
+            catch (NativeCallException e)
+            {
+                _logger.LogWarning(e, "Couldn't read the installed game version for `{Path}`", packagePath);
+                warnings.Add("Couldn't read this machine's game version. Repair the game installation to check the version.");
+            }
+        }
+        else if (manifest.GameVersion is not null && loadout.Contains(Loadout.GameVersion) && !string.Equals(manifest.GameVersion, loadout.GameVersion.Value, StringComparison.OrdinalIgnoreCase))
         {
             if (loadout.GameVersion.Value == VanityVersion.DefaultValue)
             {

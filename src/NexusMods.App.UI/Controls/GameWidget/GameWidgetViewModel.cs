@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games.FileHashes;
 using NexusMods.App.UI.Resources;
+using NexusMods.Native;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Settings;
 using NexusMods.UI.Sdk;
@@ -47,6 +48,20 @@ public class GameWidgetViewModel : AViewModel<IGameWidgetViewModel>, IGameWidget
                     .WhereNotNull()
                     .SelectMany(async installation =>
                     {
+                        if (installation.Game is IHaveInstalledGameVersion localVersion)
+                        {
+                            try
+                            {
+                                var version = await Task.Run(() => localVersion.ReadInstalledGameVersion(installation));
+                                return $"Version: {version}";
+                            }
+                            catch (NativeCallException ex)
+                            {
+                                _logger.LogWarning(ex, "Could not read the installed version of {Game}", installation.Game.DisplayName);
+                                return Language.GameWidget_VersionRepairInstall;
+                            }
+                        }
+
                         await fileHashesService.GetFileHashesDb();
                         var locatorIds = installation.LocatorResult.LocatorIds.ToArray();
                         if (!fileHashesService.TryGetVanityVersion((installation.LocatorResult.Store, locatorIds), out var vanityVersion))

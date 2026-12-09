@@ -1300,6 +1300,9 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="GameWidget_VersionUnknown" xml:space="preserve">
         <value>Version: Unknown</value>
     </data>
+    <data name="GameWidget_VersionRepairInstall" xml:space="preserve">
+        <value>Version unreadable. Repair install.</value>
+    </data>
 
     <data name="CollectionLoadoutView_More_ToolTip" xml:space="preserve">
         <value>More</value>

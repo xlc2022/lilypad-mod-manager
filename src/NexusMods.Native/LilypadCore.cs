@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using JetBrains.Annotations;
 
 namespace NexusMods.Native;
@@ -134,6 +135,15 @@ public static unsafe class LilypadCore
     /// <exception cref="NativeCallException">The request was invalid.</exception>
     public static byte[] GameFolderInspect(ReadOnlySpan<byte> requestJson)
         => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_game_folder_inspect);
+
+    /// <summary>
+    /// Reads the product patch number from the installed Cyberpunk executable without running it.
+    /// </summary>
+    public static string ReadCyberpunkVersion(string executablePath)
+    {
+        var result = Invoke(JsonSerializer.SerializeToUtf8Bytes(executablePath), null, CancellationToken.None, &NativeMethods.lp_cyberpunk_version);
+        return JsonSerializer.Deserialize<string>(result) ?? throw new NativeCallException("Missing Cyberpunk version");
+    }
 
     /// <summary>
     /// Matches the Nexus Mods collections of a setup file with the revisions on this machine. See

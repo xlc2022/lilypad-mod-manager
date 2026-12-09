@@ -34,6 +34,15 @@ public class LilypadCoreTests
         LilypadCore.XxHash3(data).Should().Be(XxHash3.HashToUInt64(data));
     }
 
+    [Theory]
+    [InlineData("pe_product_version_250.bin", "2.5")]
+    [InlineData("pe_product_version_251.bin", "2.51")]
+    public void CyberpunkVersionReadsThePatchFromTheExecutable(string fixture, string expected)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, fixture);
+        LilypadCore.ReadCyberpunkVersion(path).Should().Be(expected);
+    }
+
     [Fact]
     public void BadRequestBecomesAnException()
     {

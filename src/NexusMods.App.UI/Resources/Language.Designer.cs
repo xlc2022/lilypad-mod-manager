@@ -1531,6 +1531,15 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Version unreadable. Repair install.
+        /// </summary>
+        public static string GameWidget_VersionRepairInstall {
+            get {
+                return ResourceManager.GetString("GameWidget_VersionRepairInstall", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Version: Unknown.
         /// </summary>
         public static string GameWidget_VersionUnknown {

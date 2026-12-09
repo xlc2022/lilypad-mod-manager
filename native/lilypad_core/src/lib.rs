@@ -11,6 +11,7 @@
 
 pub mod collection_link;
 pub mod cyberpunk_layout;
+mod cyberpunk_version;
 pub mod db;
 pub mod fingerprint;
 pub mod game_folder;
@@ -669,6 +670,30 @@ pub unsafe extern "C" fn lp_game_folder_inspect(
         progress_context,
         out,
         |r: game_folder::InspectRequest, _, _| game_folder::inspect(&r),
+    )
+}
+
+/// Reads the installed Cyberpunk patch number. `request` is a JSON path; the result is a JSON string.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_cyberpunk_version(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |path: std::path::PathBuf, _, _| cyberpunk_version::read(&path),
     )
 }
 
