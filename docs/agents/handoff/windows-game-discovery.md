@@ -1,7 +1,7 @@
 # Restore Windows game discovery at startup
 
 - **Branch:** `lilypad/windows-game-discovery`
-- **PR:** Windows game discovery startup fix
+- **PR:** #82
 - **Status item:** Release regression; not listed separately.
 - **Last updated:** 2026-12-09
 
@@ -15,13 +15,13 @@ Exercise the installed app's `as-main game folders` command in packaging CI. It 
 
 ## State
 
-- The released startup failure reaches `GameRegistry.LocateGameInstallations` and reports that the Windows Steam locator cannot resolve `GameFinder.RegistryUtils.IRegistry`.
-- The first change adds the installed-game-discovery smoke test against the unfixed app.
+- The regression-only [Windows setup job](https://github.com/xlc2022/lilypad-mod-manager/actions/runs/48351344086/job/148472580532) created and reopened the database, then failed in `GameRegistry.LocateGameInstallations` because DI could not resolve `GameFinder.RegistryUtils.IRegistry` for `SteamLocator`.
+- The fix registers GameFinder's Windows registry service for Steam, GOG and Epic. Linux registrations are unchanged.
 - Rust migration: not applicable.
 
 ## Next steps
 
-1. Confirm the Windows installer smoke reproduces the failure, then restore the missing Windows registry dependency and verify the same smoke passes.
+1. Confirm the same installed-app smoke passes with the Windows registration restored and that the full PR suite is green.
 
 ## Files and areas touched
 
