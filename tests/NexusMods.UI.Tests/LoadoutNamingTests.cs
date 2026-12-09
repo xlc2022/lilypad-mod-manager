@@ -70,23 +70,14 @@ public class LoadoutNamingTests
         name.Should().BeNull();
     }
 
-    private static readonly LoadoutPackageManifest Manifest = new()
-    {
-        FormatVersion = LoadoutPackage.CurrentFormatVersion,
-        CreatedBy = "test",
-        CreatedAt = DateTimeOffset.UnixEpoch,
-        LoadoutName = "Exported name",
-        GameId = 3333,
-        GameName = "Cyberpunk 2077",
-        Store = "Steam",
-    };
+    private const string ExportedName = "Exported name";
 
     [Fact]
     public async Task ImportCancelledAtTheNameStopsBeforeAnythingElse()
     {
         var versionAsked = false;
         var options = await GameLoadoutsSectionEntryViewModel.AskImportOptions(
-            Manifest,
+            ExportedName,
             _ => Task.FromResult<string?>(null),
             () =>
             {
@@ -104,7 +95,7 @@ public class LoadoutNamingTests
     {
         string? prefilled = null;
         var options = await GameLoadoutsSectionEntryViewModel.AskImportOptions(
-            Manifest,
+            ExportedName,
             initial =>
             {
                 prefilled = initial;

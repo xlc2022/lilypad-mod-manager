@@ -132,7 +132,7 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
 
             var windowManager = serviceProvider.GetRequiredService<IWindowManager>();
             var options = await AskImportOptions(
-                manifest,
+                manifest.LoadoutName,
                 initialName => LoadoutNamePrompt.Ask(
                     dialog => windowManager.ShowDialog(dialog, DialogWindowType.Modal),
                     LoadoutNamePrompt.ImportDialog,
@@ -170,11 +170,11 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
     /// the import needs. Returns null when the user cancelled, before anything is downloaded or created.
     /// </summary>
     internal static async Task<LoadoutImportOptions?> AskImportOptions(
-        LoadoutPackageManifest manifest,
+        string exportedName,
         Func<string, Task<string?>> askName,
         Func<Task<VanityVersion?>> askGameVersion)
     {
-        var name = await askName(manifest.LoadoutName);
+        var name = await askName(exportedName);
         if (name is null) return null;
 
         var gameVersion = await askGameVersion();

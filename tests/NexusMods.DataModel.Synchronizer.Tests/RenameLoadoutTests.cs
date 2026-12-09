@@ -3,6 +3,8 @@ using FluentAssertions;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Games.TestFramework;
+using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Loadouts;
 using Xunit.Abstractions;
 
 namespace NexusMods.DataModel.Synchronizer.Tests;

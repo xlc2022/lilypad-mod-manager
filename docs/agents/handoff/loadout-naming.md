@@ -1,31 +1,38 @@
 # Name loadouts in My Loadouts
 
 - **Branch:** `lilypad/loadout-naming`
-- **PR:** Draft claim for review; do not merge without direction.
-- **Status item:** Not yet listed.
+- **PR:** open for review; not to be merged without the owner's go-ahead.
+- **Status item:** Not listed.
 - **Last updated:** 2026-12-09
 
 ## Goal
 
-Rename a loadout in place from its card and choose a name when importing a setup file in My Loadouts.
+Rename a loadout in place from its My Loadouts card, and choose the loadout's name when importing a setup file.
 
 ## Decisions
 
-- Li wants both changes in one PR. Keep the existing loadout identity, mods and applied state; no CLI, compatibility, or release changes.
+- Owner asked for both changes in one PR. Renaming keeps the loadout id, short name (badge letter), mods and
+  applied state; no CLI, `.lpd` format or release changes.
+- One prompt (`LoadoutNamePrompt`) serves both: prefilled, trimmed, a blank name asks again, Cancel returns null.
+- Import asks for the name first; Cancel stops before the version prompt and before `LoadoutImporter.Import`.
+  #87's rule stays: games with `IHaveInstalledGameVersion` are never asked for a version.
 
 ## State
 
-- Traced the existing card, collection naming dialog and import version prompt. Implementation and tests pending.
+- Done and verified locally: `LoadoutNamingTests` (UI.Tests, 6) and `RenameLoadoutTests` (DataModel.Synchronizer.Tests, 3).
+- Not verified: the dialogs and card button on a real desktop; persistence across a real app restart (tests read
+  the committed database, they don't reopen it).
 
 ## Next steps
 
-1. Add a shared loadout naming prompt and connect it to the card and GUI import.
+1. Owner review; check the Rename button and import prompt on Windows and Linux.
 
 ## Files and areas touched
 
-- My Loadouts cards and `.lpd` import flow, loadout name update, UI tests and user docs.
+- `ILoadoutManager.RenameLoadout`, `LoadoutManager`; loadout card view/view models; `GameLoadoutsSectionEntryViewModel`
+  import flow; `Pages/MyLoadouts/LoadoutNamePrompt.cs`; hot files `Language.resx` / `Language.Designer.cs`; user docs
+  `Loadouts.md`, `SetupFiles.md`.
 
 ## Traps and open questions
 
-- Check the import flow against #87 if it lands first. No changes to that branch.
-- Reuse the .NET SDK and dependency caches; disk space is shared.
+- None open.
