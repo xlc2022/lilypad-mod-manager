@@ -14,6 +14,7 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.App.UI.Controls.LoadoutCard;
 using NexusMods.App.UI.Dialog;
 using NexusMods.App.UI.Dialog.Enums;
+using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
 using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Pages.LoadoutPage;
@@ -147,7 +148,25 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             );
             if (options is null) return;
 
-            var result = await Task.Run(() => importer.Import(paths[0], _gameInstallation, options));
+            // The import can take minutes: it downloads the setup's mods, extracts the package and writes the
+            // loadout. Show a progress overlay the user can cancel. The importer stops at its next checkpoint,
+            // and it writes records only once every file is in place, so a cancelled import leaves no loadout.
+            var progress = new LoadoutImportProgressOverlayViewModel(options.Name ?? manifest.LoadoutName);
+            serviceProvider.GetRequiredService<IOverlayController>().Enqueue(progress);
+
+            LoadoutImportResult result;
+            try
+            {
+                result = await Task.Run(() => importer.Import(paths[0], _gameInstallation, options, progress.CancellationToken));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            finally
+            {
+                progress.Close();
+            }
 
             var description = string.Format(Language.LoadoutImport_DoneDescription, result.Loadout.Name);
             var details = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Select(w => "- " + w));

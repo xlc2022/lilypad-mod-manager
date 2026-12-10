@@ -1,0 +1,65 @@
+<reactive:ReactiveUserControl
+    x:TypeArguments="local:ILoadoutImportProgressOverlayViewModel"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:reactive="http://reactiveui.net"
+    xmlns:local="clr-namespace:NexusMods.App.UI.Pages.MyLoadouts.GameLoadoutsSectionEntry"
+    xmlns:spinner="clr-namespace:NexusMods.App.UI.Controls.Spinner"
+    xmlns:base="clr-namespace:NexusMods.App.UI.Overlays.Generic.MessageBox.Base"
+    xmlns:resources="clr-namespace:NexusMods.App.UI.Resources"
+    xmlns:controls="clr-namespace:NexusMods.App.UI.Controls"
+    mc:Ignorable="d" d:DesignHeight="800"
+    x:Class="NexusMods.App.UI.Pages.MyLoadouts.GameLoadoutsSectionEntry.LoadoutImportProgressOverlayView">
+
+    <Design.DataContext>
+        <local:LoadoutImportProgressOverlayDesignViewModel />
+    </Design.DataContext>
+
+    <reactive:ReactiveUserControl.Styles>
+
+        <Style Selector="local|LoadoutImportProgressOverlayView">
+            <Style Selector="^ TextBlock">
+                <Setter Property="Theme" Value="{StaticResource BodyMDNormalTheme}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style Selector="^ TextBlock#TitleTextBlock">
+                <Setter Property="Theme" Value="{StaticResource HeadingXSSemiTheme}" />
+            </Style>
+        </Style>
+
+    </reactive:ReactiveUserControl.Styles>
+
+    <base:MessageBoxBackground MinWidth="480" MaxWidth="480">
+        <base:MessageBoxBackground.TopContent>
+            <Border Padding="24">
+                <StackPanel Spacing="16">
+                    <TextBlock x:Name="TitleTextBlock"
+                               Text="{x:Static resources:Language.LoadoutImport_ProgressTitle}" />
+                    <TextBlock x:Name="DescriptionTextBlock" />
+                    <spinner:Spinner x:Name="Spinner"
+                                     Width="48" Height="48"
+                                     Margin="0,12"
+                                     HorizontalAlignment="Center" />
+                    <TextBlock x:Name="CancellingTextBlock"
+                               Text="{x:Static resources:Language.LoadoutImport_ProgressCancellingText}"
+                               IsVisible="False" />
+                </StackPanel>
+            </Border>
+        </base:MessageBoxBackground.TopContent>
+
+        <base:MessageBoxBackground.BottomContent>
+            <StackPanel Orientation="Horizontal"
+                        Margin="24"
+                        HorizontalAlignment="Right"
+                        Spacing="10">
+                <controls:StandardButton x:Name="ButtonCancel"
+                                         Type="Tertiary"
+                                         Fill="None"
+                                         Text="{x:Static resources:Language.DialogButton_CANCEL}" />
+            </StackPanel>
+        </base:MessageBoxBackground.BottomContent>
+    </base:MessageBoxBackground>
+
+</reactive:ReactiveUserControl>

@@ -1464,5 +1464,14 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="LoadoutName_BlankError" xml:space="preserve">
         <value>The name can't be blank.</value>
     </data>
+    <data name="LoadoutImport_ProgressTitle" xml:space="preserve">
+        <value>Importing setup file</value>
+    </data>
+    <data name="LoadoutImport_ProgressText" xml:space="preserve">
+        <value>Importing “{0}”. Its mods are downloaded and the loadout is created; this can take a few minutes.</value>
+    </data>
+    <data name="LoadoutImport_ProgressCancellingText" xml:space="preserve">
+        <value>Cancelling. The import stops after its current step and no loadout is created.</value>
+    </data>
 
 </root>
