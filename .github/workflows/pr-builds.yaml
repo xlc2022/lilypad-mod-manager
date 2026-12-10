@@ -17,13 +17,11 @@ on:
       - "**.targets"
       - "**.sln"
       - "**.csproj"
+      - ".gitversion.yml"
     types: [ opened, synchronize, reopened, ready_for_review ]
 
 permissions:
   contents: read
-
-env:
-  ProjectFile: "src/NexusMods.App/NexusMods.App.csproj"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.sha }}
@@ -35,41 +33,52 @@ concurrency:
 # the merge commit but the target branch, which is main.
 
 jobs:
-  transformInputs:
+  version:
+    # The version is computed from the git tags with GitVersion (.gitversion.yml); no version
+    # number lives in the repository. A release is built from its vX.Y.Z tag, which GitVersion
+    # turns into the clean version; a pull request build gets a prerelease label instead, which
+    # is fine for previews.
     if: >-
       (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     outputs:
-      ProjectFile: ${{ steps.setOutputs.outputs.projectFile }}
+      # SemVer without build metadata: it names the artifacts and is passed to PupNet (-v),
+      # which feeds it to dotnet publish as -p:Version.
+      AppVersion: ${{ steps.gitversion.outputs.semVer }}
 
     steps:
-      - name: Set Outputs
-        id: setOutputs
-        shell: pwsh
-        run: |
-          echo "projectFile=${{ env.ProjectFile }}" >> $env:GITHUB_OUTPUT
+      # The full history and every tag: GitVersion computes the version from them.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v5
+        with:
+          versionSpec: 7.0.1
+
+      # GitVersion finds .gitversion.yml at the repository root by itself.
+      - name: Compute the version
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v5
 
   build-linux:
-    needs: [ transformInputs ]
+    needs: [ version ]
     uses: ./.github/workflows/build-linux-pupnet.yaml
     with:
-      AppVersion: "0.5.0"
-      # this is a bit of a hack, you can't use environment variables here
-      # https://docs.github.com/en/actions/learn-github-actions/contexts#context-availability
-      ProjectFile: ${{ needs.transformInputs.outputs.ProjectFile }}
+      AppVersion: ${{ needs.version.outputs.AppVersion }}
+      ProjectFile: "src/NexusMods.App/NexusMods.App.csproj"
       RetentionDays: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
       BuildAppImage: true
       BuildArchive: false
 
   build-windows:
-    needs: [ transformInputs ]
+    needs: [ version ]
     uses: ./.github/workflows/build-windows-pupnet.yaml
     with:
-      AppVersion: "0.5.0"
-      # this is a bit of a hack, you can't use environment variables here
-      # https://docs.github.com/en/actions/learn-github-actions/contexts#context-availability
-      ProjectFile: ${{ needs.transformInputs.outputs.ProjectFile }}
+      AppVersion: ${{ needs.version.outputs.AppVersion }}
+      ProjectFile: "src/NexusMods.App/NexusMods.App.csproj"
       RetentionDays: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
       SignExecutable: false
       BuildInnoSetup: true
