@@ -25,9 +25,10 @@ fine for previews because a preview never sorts above the release it previews.
    that file from `main` and opens the section of the running version) and merge it through a pull request.
 2. Tag that `main` commit `v<version>` and push the tag. The tag is the only place the release version is
    written down; GitVersion turns the tagged commit into exactly that version.
-3. Run the **PR Builds** workflow (`pr-builds.yaml`) manually on `main` (`workflow_dispatch`). Its first job
-   computes the version from the tags with GitVersion, and the two packager jobs build the unsigned Windows x64
-   installer and the Linux x64 AppImage from the exact `main` commit, embedding that version. It never creates
+3. Run the **PR Builds** workflow (`pr-builds.yaml`) manually on the release tag (for example,
+   `gh workflow run pr-builds.yaml --ref v0.6.0`). Its first job checks that GitVersion returns the tag's version
+   and that the changelog has a matching section. The packager jobs build the unsigned Windows x64 installer
+   and the Linux x64 AppImage from the tagged commit, embedding that version. The workflow never creates
    tags or publishes releases. The artifacts are named `LilypadModManager-<commit>-Windows-Setup` and
    `LilypadModManager-<commit>-Linux-AppImage`, and the files in them already carry their release names,
    `LilypadModManager-<version>-windows-x64-setup.exe` and `LilypadModManager-<version>-linux-x64.AppImage`
@@ -39,7 +40,7 @@ fine for previews because a preview never sorts above the release it previews.
 Pull request builds also make a Windows zip (`LilypadModManager-<version>-windows-x64.zip`, artifact
 `LilypadModManager-<commit>-Windows-Archive`), with a prerelease label in the version. Local PupNet runs
 without `-o` name their files after `PackageName` in `src/NexusMods.App/app.pupnet.conf` (`LilypadModManager`);
-pass the version with `-v` (GitVersion computes it: `gitversion /show-variable SemVer`), because the
+pass the version with `-v` (`gitversion --show-variable SemVer`, or `MajorMinorPatch` for Inno Setup), because the
 `AppVersionRelease` there is only a placeholder default for runs without `-v`. New Windows installs go to
 `<Programs>\Lilypad Mod Manager` (`SetupGroupName`); an update keeps the folder of the install it replaces.
 

@@ -47,7 +47,7 @@ public class ChangelogTests
 
         var workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "pr-builds.yaml"));
         workflow.Should().Contain("gitversion", because: "the PR Builds workflow computes the version with GitVersion");
-        Regex.Matches(workflow, "AppVersion: \"[0-9]").Cast<System.Text.RegularExpressions.Match>().Should().BeEmpty(
+        Regex.Matches(workflow, "AppVersion: \"[0-9]").Should().BeEmpty(
             because: "the workflow passes the computed version, never a hardcoded one");
     }
 
@@ -67,7 +67,7 @@ public class ChangelogTests
     /// </summary>
     private static Version LatestReleasedVersion(string repositoryRoot)
     {
-        var startInfo = new ProcessStartInfo("git", "tag --list \"v[0-9]*\" --sort=-v:refname")
+        var startInfo = new ProcessStartInfo("git", "tag --merged HEAD --list \"v[0-9]*\" --sort=-v:refname")
         {
             WorkingDirectory = repositoryRoot,
             RedirectStandardOutput = true,
@@ -85,7 +85,7 @@ public class ChangelogTests
 
         var tag = output
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault();
+            .FirstOrDefault(tag => Regex.IsMatch(tag, @"^v[0-9]+\.[0-9]+\.[0-9]+$"));
 
         if (tag is null || !Version.TryParse(tag.TrimStart('v'), out var version))
             throw new InvalidOperationException(
