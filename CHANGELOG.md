@@ -5,6 +5,11 @@ running version. Releases are on [GitHub](https://github.com/xlc2022/lilypad-mod
 of the upstream Nexus Mods app, which Lilypad is forked from, is kept in
 [docs/upstream/CHANGELOG.md](docs/upstream/CHANGELOG.md).
 
+# v0.5.1 2026-12-10
+
+- **Setup imports show progress and can be cancelled (#92).** The import dialog shows progress while a setup is
+  being imported, so you can tell it is still working or cancel it if you need to stop.
+
 # v0.5.0 2026-12-09
 
 **New version numbers.** Releases now count up the minor version: after `0.0.4` comes `0.5.0`, and the next
