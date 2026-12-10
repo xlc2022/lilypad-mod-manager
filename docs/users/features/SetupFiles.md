@@ -32,6 +32,10 @@ fingerprint** of the game folder, so the other computer can check that it ends u
 
 Nexus Mods collections in the loadout keep their link to Nexus Mods (see [Collections](./Collections.md)).
 
+The loadout page and card group Nexus Mods downloads by mod page, even when the loadout uses several files from
+that page. If an older import listed a page more than once, the app merges the duplicate listings on upgrade.
+It keeps the downloaded files and the installed mods; you don't need to import the setup again.
+
 ??? info "Cyberpunk 2077 patch versions"
     For Cyberpunk 2077, Lilypad reads the patch from `Cyberpunk2077.exe` on both Windows and Linux/Proton. Export
     records that patch; import compares it with the receiving computer's patch and warns if it differs or cannot

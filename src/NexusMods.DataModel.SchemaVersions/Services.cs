@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.DataModel.SchemaVersions.Migrations;
 
 namespace NexusMods.DataModel.SchemaVersions;
 
@@ -10,8 +11,8 @@ public static class Services
         services.AddMigrationLogItemModel();
         services.AddTransient<MigrationService>();
 
-        // Lilypad's own migrations go here, numbered from `_0001_` in the `Migrations` folder:
-        //     .AddMigration<_0001_Something>()
+        // Lilypad's own migrations, numbered from `_0001_` in the `Migrations` folder.
+        services.AddMigration<_0001_MergeDuplicateNexusModsMetadata>();
         return services;
     }
 
