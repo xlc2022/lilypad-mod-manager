@@ -44,6 +44,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+          # ChangelogTests reads the newest vX.Y.Z tag to check the changelog documents it.
+          fetch-depth: 0
 
       # Installs the SDK that global.json names (.NET 11).
       - uses: actions/setup-dotnet@v6

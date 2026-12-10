@@ -1,0 +1,39 @@
+# Version numbers come from the git tags, computed by GitVersion.
+# Lilypad tags are vX.Y.Z on main; each release counts up the minor version, so the next
+# version after the v0.5.0 tag is 0.6.0. CI (.github/workflows/pr-builds.yaml) computes the
+# version with the GitVersion global tool and passes it to PupNet, so there is no version
+# number in the repository to keep in step.
+#
+# This is the GitVersion v7 configuration schema (verified with GitVersion 7.0.1).
+workflow: GitHubFlow/v1
+
+calculation:
+  # Lilypad tags are vX.Y.Z.
+  tag-prefix: '[vV]?'
+
+  branches:
+    main:
+      # Every commit on main moves to the next minor version (0.5.0 -> 0.6.0 -> ...).
+      # On main the version is the clean x.y.z; the commit count shows up as the
+      # prerelease label of the computed version, never in the package version.
+      increment: Minor
+      is-main-branch: true
+      regex: '^main$'
+
+    # A tag dispatch checks out tags/vX.Y.Z rather than main.
+    tagged:
+      regex: '^tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+      label: ''
+      prevent-increment:
+        when-current-commit-tagged: true
+
+    # Any other branch (pull requests, local builds) computes the same next version with a
+    # branch label, e.g. 0.6.0-my-branch.1, so a preview never sorts above a release.
+    unknown:
+      increment: Minor
+
+  # The version right after the last tag, used when a tag is missing.
+  next-version: 0.6.0
+
+output:
+  assembly-versioning-scheme: MajorMinorPatch
