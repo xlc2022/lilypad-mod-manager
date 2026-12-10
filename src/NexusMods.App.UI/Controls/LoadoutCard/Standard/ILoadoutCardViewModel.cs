@@ -35,6 +35,11 @@ public interface ILoadoutCardViewModel : IViewModelInterface
     ReactiveCommand<Unit, Unit> DeleteLoadoutCommand { get; }
 
     /// <summary>
+    /// Asks for a new name and renames the loadout in place.
+    /// </summary>
+    ReactiveCommand<Unit, Unit> RenameLoadoutCommand { get; }
+
+    /// <summary>
     /// Exports the loadout to a single setup file that another installation can import.
     /// </summary>
     ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }

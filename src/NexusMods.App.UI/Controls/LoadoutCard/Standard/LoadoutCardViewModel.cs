@@ -17,6 +17,10 @@ using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
 using NexusMods.Collections.Portability;
 using NexusMods.App.UI.Extensions;
 using NexusMods.App.UI.Pages;
+using NexusMods.App.UI.Pages.MyLoadouts;
+using NexusMods.App.UI.Windows;
+using NexusMods.App.UI.Dialog.Enums;
+using NexusMods.UI.Sdk.Dialog.Enums;
 using NexusMods.App.UI.Resources;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.Games;
@@ -56,6 +60,7 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
             }
         );
         
+        RenameLoadoutCommand = ReactiveCommand.CreateFromTask(() => RenameLoadout(loadout, serviceProvider));
         ExportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ExportLoadout(loadout, serviceProvider));
         CompareSetupCommand = ReactiveCommand.CreateFromTask(() => CompareSetup(loadout, serviceProvider));
 
@@ -130,6 +135,7 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
     public required ReactiveCommand<Unit, Unit> VisitLoadoutCommand { get; init; }
     public ReactiveCommand<Unit, Unit> CloneLoadoutCommand { get; } 
     public ReactiveCommand<Unit, Unit> DeleteLoadoutCommand { get; }
+    public ReactiveCommand<Unit, Unit> RenameLoadoutCommand { get; }
     public ReactiveCommand<Unit, Unit> ExportLoadoutCommand { get; }
     public ReactiveCommand<Unit, Unit> CompareSetupCommand { get; }
     
@@ -177,6 +183,29 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
     private Task CopyLoadout(Loadout.ReadOnly loadout)
     {
         return Task.Run(() => _loadoutManager.CopyLoadout(loadout));
+    }
+
+    private async Task RenameLoadout(Loadout.ReadOnly loadout, IServiceProvider serviceProvider)
+    {
+        var windowManager = serviceProvider.GetRequiredService<IWindowManager>();
+        var currentName = LoadoutName;
+        var newName = await LoadoutNamePrompt.Ask(
+            dialog => windowManager.ShowDialog(dialog, DialogWindowType.Modal),
+            (text, error) => LoadoutNamePrompt.RenameDialog(currentName, text, error),
+            currentName
+        );
+        if (newName is null) return;
+
+        try
+        {
+            var renamed = await Task.Run(() => _loadoutManager.RenameLoadout(loadout.LoadoutId, newName).AsTask());
+            LoadoutName = renamed.Name;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to rename loadout {Name}", currentName);
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutRename_Title, e.Message);
+        }
     }
 
     private async Task ExportLoadout(Loadout.ReadOnly loadout, IServiceProvider serviceProvider)

@@ -1434,5 +1434,35 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="MarkdownCodeBlock_CopiedTooltip" xml:space="preserve">
         <value>Copied</value>
     </data>
+    <data name="LoadoutCard_RenameLoadoutToolTip" xml:space="preserve">
+        <value>Rename this loadout</value>
+    </data>
+    <data name="LoadoutRename_Title" xml:space="preserve">
+        <value>Rename loadout</value>
+    </data>
+    <data name="LoadoutRename_Text" xml:space="preserve">
+        <value>Choose a new name for “{0}”. Its mods, and whether it is applied, stay as they are.</value>
+    </data>
+    <data name="LoadoutRename_Button" xml:space="preserve">
+        <value>Rename</value>
+    </data>
+    <data name="LoadoutImport_NameTitle" xml:space="preserve">
+        <value>Name the imported loadout</value>
+    </data>
+    <data name="LoadoutImport_NameText" xml:space="preserve">
+        <value>The setup file will be imported as a new loadout. Keep the name from the file, or choose another.</value>
+    </data>
+    <data name="LoadoutImport_NameButton" xml:space="preserve">
+        <value>Continue</value>
+    </data>
+    <data name="LoadoutName_InputLabel" xml:space="preserve">
+        <value>Loadout name</value>
+    </data>
+    <data name="LoadoutName_InputWatermark" xml:space="preserve">
+        <value>e.g. Night City playthrough</value>
+    </data>
+    <data name="LoadoutName_BlankError" xml:space="preserve">
+        <value>The name can't be blank.</value>
+    </data>
 
 </root>

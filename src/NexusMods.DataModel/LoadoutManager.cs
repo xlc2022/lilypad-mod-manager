@@ -218,6 +218,21 @@ internal partial class LoadoutManager : ILoadoutManager
         return result;
     }
 
+    public async ValueTask<Loadout.ReadOnly> RenameLoadout(LoadoutId loadoutId, string name, CancellationToken cancellationToken = default)
+    {
+        var trimmed = name.Trim();
+        if (trimmed.Length == 0) throw new ArgumentException("A loadout name can't be blank.", nameof(name));
+
+        var loadout = Loadout.Load(_connection.Db, loadoutId);
+        if (!loadout.IsValid()) throw new InvalidOperationException($"Loadout {loadoutId} doesn't exist.");
+        if (loadout.Name == trimmed) return loadout;
+
+        using var tx = _connection.BeginTransaction();
+        tx.Add(loadoutId, Loadout.Name, trimmed);
+        var result = await tx.Commit();
+        return Loadout.Load(result.Db, loadoutId);
+    }
+
     public async ValueTask<Loadout.ReadOnly> CopyLoadout(LoadoutId loadoutId, CancellationToken cancellationToken = default)
     {
         var baseDb = _connection.Db;

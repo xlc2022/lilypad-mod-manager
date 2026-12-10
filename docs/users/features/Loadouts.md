@@ -9,7 +9,7 @@ Loadouts offer a convenient way to manage several different mod setups for a sin
 
 Loadouts always include a list of mods, but additional data included in a loadout differs by game. For more details on each title, see the [Games](../games/index.md) section. 
 
-In this guide we'll cover adding, copying and removing loadouts.
+In this guide we'll cover adding, copying, renaming and removing loadouts.
 
 
 ## Adding a new Loadout
@@ -28,6 +28,13 @@ New loadouts are completely empty and do not inherit any data from existing ones
 To copy an existing loadout, simply use the "Create Copy" button located at the bottom of the loadout card in the :material-view-carousel: My Loadouts page. 
 
 Copied loadouts contain the same list of mods (and any additional data) of the original loadout but can be modified without affecting it. 
+
+## Renaming a Loadout
+To rename a loadout, use the :material-pencil: icon at the bottom of its card in the :material-view-carousel: My Loadouts
+page, type the new name and click **Rename**. The new name shows right away and is kept after you restart the app.
+
+Renaming changes only the name: the loadout keeps its mods, its letter badge, and whether it is applied. A blank
+name isn't accepted, and **Cancel** leaves the name as it was.
 
 ## Removing a Loadout
 !!! warning "Warning: Removing a loadout is irreversible."

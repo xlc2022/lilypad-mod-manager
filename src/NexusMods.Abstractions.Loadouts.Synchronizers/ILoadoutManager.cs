@@ -52,6 +52,12 @@ public interface ILoadoutManager
     ValueTask<Loadout.ReadOnly> CopyLoadout(LoadoutId loadoutId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Renames a loadout in place. Only the name changes: the loadout keeps its id, short name, items and applied
+    /// state. The name is trimmed and must not be blank.
+    /// </summary>
+    ValueTask<Loadout.ReadOnly> RenameLoadout(LoadoutId loadoutId, string name, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes the loadout for the game. If the loadout is the currently active loadout,
     /// the game's folder will be reset to its initial state.
     /// </summary>
