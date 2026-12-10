@@ -36,6 +36,12 @@ public partial class NexusModsLibrary
     private readonly JsonSerializerOptions _jsonSerializerOptions;
     private readonly IGameDomainToGameIdMappingCache _mappingCache;
 
+    // A bounded set of locks to serialize metadata lookups for the same UID without serializing downloads.
+    // Setup imports can otherwise start two lookups before either has committed the new record.
+    private readonly SemaphoreSlim[] _metadataLocks = Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
+    private SemaphoreSlim MetadataLock(int hash) => _metadataLocks[(uint)hash % (uint)_metadataLocks.Length];
+
     /// <summary>
     /// Constructor.
     /// </summary>
@@ -59,8 +65,24 @@ public partial class NexusModsLibrary
         CancellationToken cancellationToken = default)
     {
         var uid = new ModUid(modId, nexusModsGameId);
+        var gate = MetadataLock(uid.GetHashCode());
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await GetOrAddModPageLocked(uid, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<NexusModsModPageMetadata.ReadOnly> GetOrAddModPageLocked(
+        ModUid uid,
+        CancellationToken cancellationToken)
+    {
         var modPageEntities = NexusModsModPageMetadata.FindByUid(_connection.Db, uid);
-        if (modPageEntities.TryGetFirst(x => x.Uid.GameId == nexusModsGameId, out var modPage)) return modPage;
+        if (modPageEntities.TryGetFirst(x => x.Uid.GameId == uid.GameId, out var modPage)) return modPage;
 
         using var tx = _connection.BeginTransaction();
 
@@ -100,11 +122,28 @@ public partial class NexusModsLibrary
         CancellationToken cancellationToken = default)
     {
         var uid = new FileUid(fileId, modPage.Uid.GameId);
+        var gate = MetadataLock(uid.GetHashCode());
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await GetOrAddFileLocked(uid, modPage, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<NexusModsFileMetadata.ReadOnly> GetOrAddFileLocked(
+        FileUid uid,
+        NexusModsModPageMetadata.ReadOnly modPage,
+        CancellationToken cancellationToken)
+    {
         var fileEntities = NexusModsFileMetadata.FindByUid(_connection.Db, uid);
         if (fileEntities.TryGetFirst(x => x.ModPageId == modPage, out var file))
             return file;
 
-        var modFileResult = await _graphQlClient.QueryModFile(fileId, modPage.Uid.GameId, cancellationToken);
+        var modFileResult = await _graphQlClient.QueryModFile(uid.FileId, uid.GameId, cancellationToken);
         // TODO: handle errors
         var modFile = modFileResult.AssertHasData();
 

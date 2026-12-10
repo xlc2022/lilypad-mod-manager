@@ -35,6 +35,10 @@ release is `0.6.0`. The patch number is only for a fix to a published release (`
   (an unknown version was stored as `0.0.0`). Importing one into v0.5.0 compares that value with the game's patch
   and may warn; nothing handles `0.0.0` specially. Re-export setups with v0.5.0.
 - The app database (`lilypad.db`) and app data folders are the same as in v0.0.3 and v0.0.4; no reset is needed.
+- A setup import downloads mods in parallel. On earlier builds, two downloads from the same Nexus Mods page
+  could each add a record for it, so the loadout page and card could list (and count) that page more than
+  once. This build resolves each page once, so an import shows the same count on every machine. Databases
+  from earlier builds that already hold such duplicates are not repaired; start from a fresh database.
 
 # v0.0.4 2026-12-09
 
