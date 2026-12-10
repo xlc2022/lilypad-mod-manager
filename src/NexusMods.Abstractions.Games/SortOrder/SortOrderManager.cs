@@ -55,7 +55,8 @@ public class SortOrderManager : ISortOrderManager, IDisposable, IAsyncDisposable
         {
             // Reconcile the sort order for each variety
             var sortOrderId = await sortOrderVariety.GetOrCreateSortOrderFor(loadoutId, parentEntity, token);
-            await sortOrderVariety.ReconcileSortOrder(sortOrderId, token: token);
+            if (sortOrderId.HasValue)
+                await sortOrderVariety.ReconcileSortOrder(sortOrderId.Value, token: token);
         }
     }
     
@@ -80,11 +81,13 @@ public class SortOrderManager : ISortOrderManager, IDisposable, IAsyncDisposable
         
         foreach (var sortOrderVariety in _sortOrderVarieties.Values)
         {
-            // Delete the sort order for each variety
-            var sortOrderId = sortOrderVariety.GetSortOrderIdFor(parentEntity);
-            if (!sortOrderId.HasValue) continue;
-            
-            await sortOrderVariety.DeleteSortOrder(sortOrderId.Value, token: token);
+            // Older builds could leave more than one order per variety for the same owner.
+            var sortOrders = SortOrder.FindByParentEntity(_connection.Db, parentEntity)
+                .Where(sortOrder => sortOrder.SortOrderTypeId == sortOrderVariety.SortOrderVarietyId.Value)
+                .ToArray();
+
+            foreach (var sortOrder in sortOrders)
+                await sortOrderVariety.DeleteSortOrder(sortOrder.SortOrderId, token: token);
         }
     }
 

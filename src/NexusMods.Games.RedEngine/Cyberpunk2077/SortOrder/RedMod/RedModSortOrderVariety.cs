@@ -6,6 +6,7 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Extensions;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Models;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Paths;
 using NexusMods.Sdk.Loadouts;
@@ -41,35 +42,48 @@ public class RedModSortOrderVariety : ASortOrderVariety<
         LearnMoreUrl = "https://nexus-mods.github.io/NexusMods.App/users/games/Cyberpunk2077/#redmod-load-ordering"
     };
 
-    public override async ValueTask<SortOrderId> GetOrCreateSortOrderFor(
-        LoadoutId loadoutId, 
+    public override async ValueTask<Optional<SortOrderId>> GetOrCreateSortOrderFor(
+        LoadoutId loadoutId,
         OneOf<LoadoutId, CollectionGroupId> parentEntity,
         CancellationToken token = default)
     {
-        var optionalSortOrderId = GetSortOrderIdFor(parentEntity);
-        if (optionalSortOrderId.HasValue)
-            return optionalSortOrderId.Value;
-        
+        var db = Connection.Db;
+        if (!CanKeepSortOrder(db, loadoutId, parentEntity)) return Optional<SortOrderId>.None;
+        var existing = GetSortOrderIdFor(parentEntity, db);
+        if (existing.HasValue) return existing;
+
         token.ThrowIfCancellationRequested();
-        
-        using var ts = Connection.BeginTransaction();
-        var newSortOrder = new Abstractions.Loadouts.SortOrder.New(ts)
+
+        EntityId orderId = default;
+        using var tx = Connection.BeginTransaction();
+        tx.Add(parentEntity, (tx, basis, parent) =>
         {
-            LoadoutId = loadoutId,
-            ParentEntity = parentEntity,
-            SortOrderTypeId = SortOrderVarietyId.Value,
-        };
+            // Delayed item/collection changes must not create orders for owners that have since been deleted.
+            // Check for an existing order here too: an import or a different handler may have just created it.
+            if (!CanKeepSortOrder(basis, loadoutId, parent)) return;
+            var existing = GetSortOrderIdFor(parent, basis);
+            if (existing.HasValue)
+            {
+                orderId = existing.Value.Value;
+                return;
+            }
 
-        var newRedModSortOrder = new RedModSortOrder.New(ts, newSortOrder)
-        {
-            SortOrder = newSortOrder,
-            IsMarker = true,
-        };
+            orderId = tx.TempId();
+            tx.Add(orderId, Abstractions.Loadouts.SortOrder.Loadout, loadoutId.Value);
+            tx.Add(orderId, Abstractions.Loadouts.SortOrder.ParentEntity, parent);
+            tx.Add(orderId, Abstractions.Loadouts.SortOrder.SortOrderTypeId, SortOrderVarietyId.Value);
+            tx.Add(orderId, RedModSortOrder.Marker, Null.Instance);
+        });
 
-        var commitResult = await ts.Commit();
+        var result = await tx.Commit();
+        return orderId == default(EntityId) ? Optional<SortOrderId>.None : Optional.Some(SortOrderId.From(result[orderId]));
+    }
 
-        var redModSortOrder = commitResult.Remap(newRedModSortOrder);
-        return redModSortOrder.AsSortOrder().SortOrderId;
+    private static bool CanKeepSortOrder(IDb db, LoadoutId loadoutId, OneOf<LoadoutId, CollectionGroupId> parent)
+    {
+        var loadout = Loadout.Load(db, loadoutId);
+        if (!loadout.IsValid() || loadout.LoadoutKind == LoadoutKind.Deleted) return false;
+        return parent.IsT0 || CollectionGroup.Load(db, parent.AsT1).IsValid();
     }
 
     public override IObservable<IChangeSet<RedModReactiveSortItem, SortItemKey<string>>> GetSortOrderItemsChangeSet(SortOrderId sortOrderId)
@@ -196,60 +210,48 @@ public class RedModSortOrderVariety : ASortOrderVariety<
             .ToList();
     }
 
-    protected override void PersistSortOrderCore(
+    protected override Action<ITransaction> PrepareSortOrderWrite(
         SortOrderId sortOrderId,
         IReadOnlyList<SortItemData<SortItemKey<string>>> newOrder,
-        ITransaction tx,
         IDb startingDb,
-        CancellationToken token = default)
+        CancellationToken token)
     {
-        var persistentSortOrderEntries = startingDb.RetrieveRedModSortableEntries(sortOrderId);
-        
         token.ThrowIfCancellationRequested();
-        
-        // Remove outdated persistent items
-        foreach (var dbItem in persistentSortOrderEntries)
+        var entries = startingDb.RetrieveRedModSortableEntries(sortOrderId);
+        var idsByFolder = entries.ToLookup(item => item.RedModFolderName);
+        var newFolders = newOrder.Select(item => RelativePath.FromUnsanitizedInput(item.Key.Key)).ToArray();
+        var foldersToKeep = newFolders.ToHashSet();
+        var removed = entries.Where(item => !foldersToKeep.Contains(item.RedModFolderName)).Select(item => item.Id).ToArray();
+        var reordered = new List<(EntityId Id, int Index)>();
+        var added = new List<(RelativePath Folder, int Index)>();
+        for (var index = 0; index < newFolders.Length; index++)
         {
-            var newItem = newOrder.FirstOrOptional(
-                newItem => newItem.Key.Key == dbItem.RedModFolderName
-            );
-
-            if (!newItem.HasValue)
+            var folder = newFolders[index];
+            if (!idsByFolder.Contains(folder))
             {
-                tx.Delete(dbItem, recursive: false);
+                added.Add((folder, index));
                 continue;
             }
 
-            var liveIdx = newOrder.IndexOf(newItem.Value);
-            
-            // Update existing items
-            if (dbItem.AsSortOrderItem().SortIndex != liveIdx)
+            foreach (var entry in idsByFolder[folder])
             {
-                tx.Add(dbItem, SortOrderItem.SortIndex, liveIdx);
+                if (entry.AsSortOrderItem().SortIndex != index) reordered.Add((entry.Id, index));
             }
         }
-
-        // Add new items
-        for (var i = 0; i < newOrder.Count; i++)
-        {
-            var newItem = newOrder[i];
-            if (persistentSortOrderEntries.Any(si => si.RedModFolderName == newItem.Key.Key))
-                continue;
-
-            var newDbItem = new SortOrderItem.New(tx)
-            {
-                ParentSortOrderId = sortOrderId,
-                SortIndex = i,
-            };
-
-            _ = new RedModSortOrderItem.New(tx, newDbItem)
-            {
-                SortOrderItem = newDbItem,
-                RedModFolderName = newItem.Key.Key,
-            };
-        }
-
         token.ThrowIfCancellationRequested();
+
+        return tx =>
+        {
+            foreach (var id in removed) tx.Delete(id, recursive: false);
+            foreach (var (id, index) in reordered) tx.Add(id, SortOrderItem.SortIndex, index);
+            foreach (var (folder, index) in added)
+            {
+                var id = tx.TempId();
+                tx.Add(id, SortOrderItem.ParentSortOrder, sortOrderId.Value);
+                tx.Add(id, SortOrderItem.SortIndex, index);
+                tx.Add(id, RedModSortOrderItem.RedModFolderName, folder);
+            }
+        };
     }
     
     /// <inheritdoc />

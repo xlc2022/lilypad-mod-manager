@@ -42,6 +42,7 @@ Last reviewed: 2026-12-09.
 | Selectable, copyable diagnostic and dialog text; copy button on code blocks (Steam launch options) | #75 |
 | Restore the Windows registry service for the Steam/GOG/Epic locators (fixes the v0.0.4 startup crash); the Windows installer smoke now runs installed game discovery | #82 |
 | Fix the launch crash on loadouts without a game version; the import asks for an unknown version | #85 |
+| Remove a deleted loadout's saved orders without racing a background update or showing a misleading exception dialog | #90 |
 
 ## Open, in priority order
 

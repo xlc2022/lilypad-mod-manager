@@ -144,6 +144,32 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
     }
 
     [Fact]
+    public async Task DeletingAnImportedLoadoutRemovesItsLoadOrdersWithoutChangingTheSource()
+    {
+        var source = await CreateModdedLoadout();
+        var sourceFiles = Describe(source);
+        var sourceOrders = DescribeLoadOrder(source);
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(source, package.Path);
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+        var imported = result.Loadout;
+        DescribeLoadOrder(imported).Should().NotBeEmpty().And.Equal(sourceOrders);
+        var orders = SortOrder.FindByLoadout(imported.Db, imported).Select(order => order.SortOrderId).ToArray();
+
+        await LoadoutManager.DeleteLoadout(imported.LoadoutId);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (SortOrder.FindByLoadout(Connection.Db, imported).Any())
+            await Task.Delay(25, timeout.Token);
+
+        Loadout.Load(Connection.Db, imported.LoadoutId).IsValid().Should().BeFalse();
+        foreach (var order in orders)
+            Connection.Db.Datoms(SortOrderItem.ParentSortOrder, order).Should().BeEmpty();
+        Describe(source.Rebase()).Should().BeEquivalentTo(sourceFiles);
+        DescribeLoadOrder(source.Rebase()).Should().Equal(sourceOrders);
+    }
+
+    [Fact]
     public async Task Import_OnAnInstallWithoutTheMods_RestoresThemFromTheFile()
     {
         var loadout = await CreateModdedLoadout();

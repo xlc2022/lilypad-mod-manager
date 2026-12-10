@@ -726,8 +726,7 @@ public class LoadoutImporter
         }
 
         // Step 2: load orders, through the game's load order manager, which also keeps them up to date
-        // in the background. It may already have made an empty load order for the new loadout or a
-        // collection in it; GetOrCreateSortOrderFor returns that one.
+        // in the background. Reuse the order if a background update has already created it.
         if (plan.LoadOrders.Count > 0)
             await WriteLoadOrders(plan, installation, realIds, LoadoutId.From(loadoutId), warnings);
 
@@ -758,65 +757,34 @@ public class LoadoutImporter
                 ? LoadoutId.From(owner)
                 : CollectionGroupId.From(owner);
 
-            // The load order manager makes a load order for every new loadout and collection on its own.
-            // Wait briefly for it, so there is only ever one load order per owner.
-            var found = variety.GetSortOrderIdFor(parent);
-            for (var wait = 0; wait < 50 && !found.HasValue; wait++)
+            var order = await variety.GetOrCreateSortOrderFor(loadoutId, parent);
+            if (!order.HasValue) continue;
+            var sortOrderId = order.Value;
+
+            // Import replaces the entire order. Look up the items to replace at commit time, so background
+            // reconciliation cannot make that list stale or cause us to write items under a deleted order.
+            using var tx = _connection.BeginTransaction();
+            tx.Add(sortOrderId, (tx, db, orderId) =>
             {
-                await Task.Delay(100);
-                found = variety.GetSortOrderIdFor(parent);
-            }
-
-            var sortOrderId = found.HasValue ? found.Value : await variety.GetOrCreateSortOrderFor(loadoutId, parent);
-
-            // The load order manager may be updating the same load order right now. Write only if nobody
-            // changed it since we looked, and try again otherwise.
-            for (var attempt = 0; ; attempt++)
-            {
-                var db = _connection.Db;
-                var lastChange = LastChange(db, sortOrderId);
-
-                using var tx = _connection.BeginTransaction();
-                foreach (var existing in db.Datoms(Abstractions.Games.SortOrderItem.ParentSortOrder, sortOrderId))
+                if (!SortOrder.Load(db, orderId).IsValid()) return;
+                foreach (var existing in db.Datoms(Abstractions.Games.SortOrderItem.ParentSortOrder, orderId))
                     tx.Delete(existing.E, recursive: false);
 
                 var newIds = loadOrder.Items.ToDictionary(e => e.Id, _ => tx.TempId());
                 foreach (var item in loadOrder.Items)
                     WriteRecord(tx, item, newIds[item.Id], Resolve);
 
-                tx.Add(sortOrderId.Value, lastChange, (_, txDb, id, expected) =>
-                {
-                    if (LastChange(txDb, SortOrderId.From(id)) != expected)
-                        throw new InvalidOperationException("The load order changed while it was being imported.");
-                });
-
-                try
-                {
-                    await tx.Commit();
-                    break;
-                }
-                catch (InvalidOperationException) when (attempt < 5)
-                {
-                    _logger.LogDebug("Load order {SortOrderId} changed during import, retrying", sortOrderId);
-                }
-
                 EntityId Resolve(ulong id)
                 {
-                    if (id == loadOrder.Id) return sortOrderId.Value;
+                    if (id == loadOrder.Id) return orderId.Value;
                     if (newIds.TryGetValue(id, out var mapped)) return mapped;
                     return realIds[id];
                 }
-            }
+            });
+            await tx.Commit();
 
             // Bring the order up to date with the loadout, keeping the imported order.
             await variety.ReconcileSortOrder(sortOrderId);
-
-            // If the load order manager raced us and made a second load order for the same owner, remove it.
-            var duplicates = SortOrder.FindByParentEntity(_connection.Db, parent)
-                .Where(x => x.SortOrderTypeId == typeId && x.Id != sortOrderId.Value)
-                .ToArray();
-            foreach (var duplicate in duplicates)
-                await variety.DeleteSortOrder(duplicate.SortOrderId);
         }
     }
 
@@ -840,20 +808,5 @@ public class LoadoutImporter
 
         // A Nexus Mods collection that lost its link becomes a local collection you can edit.
         if (record.MakeEditable) tx.Add(newId, CollectionGroup.IsReadOnly, false);
-    }
-
-    /// <summary>
-    /// The last transaction that changed a load order or any of its items.
-    /// </summary>
-    private static TxId LastChange(IDb db, SortOrderId sortOrderId)
-    {
-        var last = db.Get(sortOrderId).Max(datom => datom.T);
-        foreach (var item in db.Datoms(Abstractions.Games.SortOrderItem.ParentSortOrder, sortOrderId))
-        {
-            var itemLast = db.Get(item.E).Max(datom => datom.T);
-            if (itemLast > last) last = itemLast;
-        }
-
-        return last;
     }
 }
