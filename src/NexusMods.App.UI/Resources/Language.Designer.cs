@@ -4198,5 +4198,32 @@ namespace NexusMods.App.UI.Resources {
                 return ResourceManager.GetString("LoadoutName_BlankError", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Importing setup file.
+        /// </summary>
+        public static string LoadoutImport_ProgressTitle {
+            get {
+                return ResourceManager.GetString("LoadoutImport_ProgressTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Importing “{0}”. Its mods are downloaded and the loadout is created; this can take a few minutes..
+        /// </summary>
+        public static string LoadoutImport_ProgressText {
+            get {
+                return ResourceManager.GetString("LoadoutImport_ProgressText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cancelling. The import stops after its current step and no loadout is created..
+        /// </summary>
+        public static string LoadoutImport_ProgressCancellingText {
+            get {
+                return ResourceManager.GetString("LoadoutImport_ProgressCancellingText", resourceCulture);
+            }
+        }
     }
 }
