@@ -27,7 +27,8 @@ fingerprint** of the game folder, so the other computer can check that it ends u
 3. Choose the `.lpd` file.
 4. Name the new loadout. The name from the file is filled in; keep it or type another. A blank name isn't
    accepted, and **Cancel** stops the import before anything is downloaded or created.
-5. Lilypad downloads the mods it needs and creates the new loadout.
+5. A progress dialog shows while Lilypad downloads the mods it needs and creates the new loadout. This can
+   take a few minutes; **Cancel** stops it there, and no loadout is created.
 6. Apply the loadout to build the game folder.
 
 Nexus Mods collections in the loadout keep their link to Nexus Mods (see [Collections](./Collections.md)).
