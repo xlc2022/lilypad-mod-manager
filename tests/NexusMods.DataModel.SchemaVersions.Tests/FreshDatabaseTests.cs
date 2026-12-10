@@ -14,9 +14,8 @@ public class FreshDatabaseTests(IConnection connection, MigrationService migrati
         await migrations.InitialSetup();
         await migrations.MigrateAll();
 
-        var known = new ushort[] { 1 };
-        var plan = connection.PlanMigrations(known);
-        plan.Current.Should().Be(known[^1]);
+        var plan = connection.PlanMigrations([]);
+        plan.Current.Should().Be(0);
         plan.Pending.Should().BeEmpty();
         plan.Newer.Should().BeFalse();
     }

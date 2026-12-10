@@ -37,8 +37,8 @@ release is `0.6.0`. The patch number is only for a fix to a published release (`
 - The app database (`lilypad.db`) and app data folders are the same as in v0.0.3 and v0.0.4; no reset is needed.
 - A setup import downloads mods in parallel. On earlier builds, two downloads from the same Nexus Mods page
   could each add a record for it, so the loadout page and card could list (and count) that page more than
-  once. This build resolves each page once and merges such duplicates when it starts; the downloaded files
-  and installed mods stay as they are.
+  once. This build resolves each page once, so an import shows the same count on every machine. Databases
+  from earlier builds that already hold such duplicates are not repaired; start from a fresh database.
 
 # v0.0.4 2026-12-09
 
