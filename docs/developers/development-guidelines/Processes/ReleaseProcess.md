@@ -3,10 +3,22 @@
 Lilypad has no release schedule. Preview builds are made by hand from `main`, which is kept releasable: every
 change goes through a pull request with green CI.
 
+## Version numbers
+
+Previews `0.0.1` to `0.0.4` counted up the patch number. From `0.5.0` on, each release counts up the **minor**
+version (`0.5.0`, `0.6.0`, ...), and the patch number is only for a fix to a published release (`0.5.1`). The
+major version stays `0` while Lilypad is a preview. Tags are `v<version>`.
+
+The app compares versions as `System.Version` (the update check sorts release tags with `ReleaseTagComparer`), so
+`0.5.0` is newer than every `0.0.x`. Never reuse a version number or go back to a lower one.
+
 ## Building preview packages
 
-1. Set the version in `.github/workflows/pr-builds.yaml` (the `AppVersion` of both packager jobs) and
-   merge that change through a pull request.
+1. Set the version in `.github/workflows/pr-builds.yaml` (the `AppVersion` of both packager jobs), add its
+   section to `CHANGELOG.md` (`# v<version> <date>`; the app's **View changelog** menu reads that file from `main`
+   and opens the section of the running version, and `ChangelogTests` fails without it), and merge that change
+   through a pull request. `AppVersionRelease` in `src/NexusMods.App/app.pupnet.conf` is only the default for
+   local PupNet runs; keep it in step.
 2. Run the **PR Builds** workflow (`pr-builds.yaml`) manually on `main` (`workflow_dispatch`). It builds the
    unsigned Windows x64 installer and the Linux x64 AppImage from the exact `main` commit, and keeps the
    artifacts for 14 days. It never creates tags or publishes releases. The artifacts are named
