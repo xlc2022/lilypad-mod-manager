@@ -27,8 +27,7 @@ The app compares versions as `System.Version` (the update check sorts release ta
    `LilypadModManager-<version>-linux-x64.AppImage` (set with PupNet's `-o` in `build-windows-pupnet.yaml` and
    `build-linux-pupnet.yaml`), so they can be attached without renaming.
 3. Check that both packages were built from the intended commit, then create the GitHub release by hand
-   (prerelease, tag `vX.Y.Z`), attaching the packages, the source and checksums. Only the owner publishes
-   releases.
+   (prerelease, tag `vX.Y.Z`), attaching the packages, the source and checksums.
 
 Pull request builds also make a Windows zip (`LilypadModManager-<version>-windows-x64.zip`, artifact
 `LilypadModManager-<commit>-Windows-Archive`). Local PupNet runs without `-o` name their files after
