@@ -52,10 +52,9 @@ public interface ISortOrderVariety
     
     /// <summary>
     /// Returns the SortOrderId for the given loadout, parent entity and variety.
-    /// If it does not exist, it will first be created.
+    /// If it does not exist, it will first be created. Returns none if the owner is gone or being deleted.
     /// </summary>
-    [Pure]
-    public ValueTask<SortOrderId> GetOrCreateSortOrderFor(
+    public ValueTask<Optional<SortOrderId>> GetOrCreateSortOrderFor(
         LoadoutId loadoutId,
         OneOf<LoadoutId, CollectionGroupId> parentEntity,
         CancellationToken token = default);

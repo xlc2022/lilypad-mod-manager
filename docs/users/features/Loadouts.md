@@ -39,7 +39,8 @@ name isn't accepted, and **Cancel** leaves the name as it was.
 ## Removing a Loadout
 !!! warning "Warning: Removing a loadout is irreversible."
 
-To remove a loadout, use the :material-delete-forever: icon at the bottom of the loadout card.
+To remove a loadout, use the :material-delete-forever: icon at the bottom of the loadout card. This also removes
+its saved load orders, including those from an imported setup. Other loadouts and their orders are unaffected.
 
 ![The My Loadouts screen showing a multiple loadouts for Cyberpunk 2077](../images/0.7.2/LoadoutsMultiple.webp)
 

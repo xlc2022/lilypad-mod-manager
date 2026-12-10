@@ -73,7 +73,7 @@ public abstract class ASortOrderVariety<TKey, TReactiveSortItem, TItemLoadoutDat
     }
 
     /// <inheritdoc />
-    public abstract ValueTask<SortOrderId> GetOrCreateSortOrderFor(
+    public abstract ValueTask<Optional<SortOrderId>> GetOrCreateSortOrderFor(
         LoadoutId loadoutId,
         OneOf<LoadoutId, CollectionGroupId> parentEntity,
         CancellationToken token = default);
@@ -232,14 +232,14 @@ public abstract class ASortOrderVariety<TKey, TReactiveSortItem, TItemLoadoutDat
     {
         using var tx = Connection.BeginTransaction();
         
-        // Delete the items
-        foreach (var item in Connection.Db.Datoms(SortOrderItem.ParentSortOrder, sortOrderId))
+        tx.Add(sortOrderId, static (tx, db, id) =>
         {
-            tx.Delete(item.E, recursive: false);
-        }
-        
-        // Delete the sort order
-        tx.Delete(sortOrderId, recursive: false);
+            // Include items saved after deletion was scheduled but before this transaction runs.
+            foreach (var item in db.Datoms(SortOrderItem.ParentSortOrder, id))
+                tx.Delete(item.E, recursive: false);
+
+            tx.Delete(id, recursive: false);
+        });
         
         try
         {
@@ -267,52 +267,40 @@ public abstract class ASortOrderVariety<TKey, TReactiveSortItem, TItemLoadoutDat
     /// </summary>
     protected virtual async ValueTask<bool> TryPersistSortOrder(SortOrderId sortOrderId, IReadOnlyList<TItemSortData> newOrder, IDb startingDb, CancellationToken token = default)
     {
-        using var tx = Connection.BeginTransaction();
-        
-        PersistSortOrderCore(sortOrderId, newOrder, tx, startingDb, token);
-
-        var sortOrderTxId = GetMaxTxIdForSortOrder(sortOrderId, startingDb) ;
+        var sortOrderTxId = GetMaxTxIdForSortOrder(sortOrderId, startingDb);
         if (sortOrderTxId == default(TxId)) return false;
-        
-        tx.Add(sortOrderId, sortOrderTxId,
-            (_ ,txDb, orderId, oldTxId) =>
-            {
-                var currentTxId = GetMaxTxIdForSortOrder(orderId, txDb);
-                
-                if (currentTxId > oldTxId || currentTxId == default(TxId))
-                {
-                    throw new InvalidOperationException(
-                        $"Unable to complete transaction: Sort Order {orderId} changed, Current TxId: {currentTxId}, Old TxId: {oldTxId}");
-                }
-            });
-        
-        try
-        {
-            await tx.Commit();
-        }
-        catch (InvalidOperationException ex)
-        {
-            _logger.LogError(ex, "Failed to persist sort order {SortOrderId}", sortOrderId);
-            return false;
-        }
 
-        return true;
+        // Stage the write, not the datoms, until the transaction can check that the order still exists
+        // and hasn't changed. A stale write is expected under contention, not an error to show the user.
+        var writeOrder = PrepareSortOrderWrite(sortOrderId, newOrder, startingDb, token);
+        var completed = false;
+        using var tx = Connection.BeginTransaction();
+        tx.Add(sortOrderId, (tx, txDb, id) =>
+        {
+            var currentTxId = GetMaxTxIdForSortOrder(id, txDb);
+            if (currentTxId == default(TxId))
+            {
+                completed = true; // The order was deleted; nothing to write or retry.
+                return;
+            }
+            if (currentTxId != sortOrderTxId) return;
+
+            writeOrder(tx);
+            completed = true;
+        });
+
+        await tx.Commit();
+        return completed;
     }
     
     /// <summary>
-    /// Prepares the transaction to persist the sort order for the provided list of sort items.
+    /// Prepares a write against the supplied snapshot, to be applied only after validation at commit time.
     /// </summary>
-    /// <param name="sortOrderId">Id of the sort order</param>
-    /// <param name="newOrder">A sorted list of entries representing the new order to be persisted</param>
-    /// <param name="tx">The transaction to be used. Will not be committed</param>
-    /// <param name="startingDb">Db revision to base change on</param>
-    /// <param name="token"></param>
-    protected abstract void PersistSortOrderCore(
+    protected abstract Action<ITransaction> PrepareSortOrderWrite(
         SortOrderId sortOrderId,
         IReadOnlyList<TItemSortData> newOrder,
-        ITransaction tx,
         IDb startingDb,
-        CancellationToken token = default);
+        CancellationToken token);
     
     
     protected virtual IReadOnlyList<(TItemSortData SortedEntry, TItemLoadoutData ItemLoadoutData)> ReconcileSortOrderCore(SortOrderId sortOrderId, IDb loadoutRevisionDb)
