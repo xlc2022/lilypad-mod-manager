@@ -119,6 +119,15 @@
     <data name="Helpers_GenerateHeader_STATUS" xml:space="preserve">
         <value>Status</value>
     </data>
+    <data name="LaunchButtonViewModel_LaunchGame_EntryPointNotFound_Description" xml:space="preserve">
+        <value>The game failed to start. This usually happens on a fresh install when the license agreement hasn't been accepted yet. Launch the game once in Steam to accept the agreement, then try again. If that doesn't help, try verifying the game files in Steam.</value>
+    </data>
+    <data name="LaunchButtonViewModel_LaunchGame_Failed_Description" xml:space="preserve">
+        <value>The game failed to start (exit code {0}). Check the app logs for more details.</value>
+    </data>
+    <data name="LaunchButtonViewModel_LaunchGame_Failed_Title" xml:space="preserve">
+        <value>Game failed to start</value>
+    </data>
     <data name="LaunchButtonViewModel_LaunchGame_RUNNING" xml:space="preserve">
         <value>GAME RUNNING...</value>
     </data>
