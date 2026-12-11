@@ -1,4 +1,6 @@
 using System.Reactive.Disposables;
+using System.Reactive.Linq;
+using Avalonia.ReactiveUI;
 using DynamicData;
 using JetBrains.Annotations;
 using Microsoft.Extensions.Hosting;
@@ -27,7 +29,8 @@ public class NexusLoginOverlayService : IHostedService
     {
         _jobMonitor
             .ObserveActiveJobs<IOAuthJob>()
-            .OnUI()
+            // The host starts before Avalonia sets RxApp.MainThreadScheduler.
+            .ObserveOn(AvaloniaScheduler.Instance)
             .SubscribeWithErrorLogging(changeSet =>
             {
                 if (changeSet.Removes > 0) _overlayViewModel?.Close();
