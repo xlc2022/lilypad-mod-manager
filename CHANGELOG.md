@@ -5,6 +5,23 @@ running version. Releases are on [GitHub](https://github.com/xlc2022/lilypad-mod
 of the upstream Nexus Mods app, which Lilypad is forked from, is kept in
 [docs/upstream/CHANGELOG.md](docs/upstream/CHANGELOG.md).
 
+# v0.5.2 2026-12-12
+
+- **A friendly message when a game fails to start (#99).** If launching a game fails, Lilypad now explains what
+  likely went wrong instead of just closing. On Windows, a first launch of a fresh install most often needs the
+  game's license agreement accepted once; that message points there first and suggests verifying the game files
+  otherwise. Other failures show the game's exit code.
+- **Applying shows its status again (#100).** While a loadout is being applied, the Apply card now shows
+  `Applying...` from the start instead of an empty bar until the first progress update arrives.
+- **Nexus Mods sign-in no longer crashes right after login (#97).** The sign-in overlay now closes on the UI
+  thread, which fixes a crash that could appear as soon as sign-in finished.
+- **The setup import progress dialog appears (#98).** The cancellable import progress dialog from v0.5.1 now
+  shows on every machine; its view was not registered, so the dialog could be skipped.
+
+### Compatibility
+
+- The `.lpd` setup format and the app database (`lilypad.db`) are unchanged; no reset or re-export is needed.
+
 # v0.5.1 2026-12-10
 
 - **Setup imports show progress and can be cancelled (#92).** The import dialog shows progress while a setup is
