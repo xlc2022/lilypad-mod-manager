@@ -46,7 +46,9 @@ public class ApplyControlViewModel : AViewModel<IApplyControlViewModel>, IApplyC
     [Reactive] public bool IsProcessing { get; private set; }
     [Reactive] public string ApplyButtonText { get; private set; } = Language.ApplyControlViewModel__APPLY;
 
-    [Reactive] public string ProcessingText { get; private set; } = "";
+    // OneWayBind pushes this initial value over the XAML's static "Applying..." at activation,
+    // so keep it as the fallback text the bar shows before the first job status arrives.
+    [Reactive] public string ProcessingText { get; private set; } = "Applying...";
     [Reactive] public bool IsLaunchButtonEnabled { get; private set; } = true;
 
     public ILaunchButtonViewModel LaunchButtonViewModel { get; }
