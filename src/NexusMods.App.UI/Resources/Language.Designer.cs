@@ -1819,6 +1819,33 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The game failed to start. This usually happens on a fresh install when the license agreement hasn't been accepted yet. Launch the game once in Steam to accept the agreement, then try again. If that doesn't help, try verifying the game files in Steam..
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_EntryPointNotFound_Description {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_EntryPointNotFound_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The game failed to start (exit code {0}). Check the app logs for more details..
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_Failed_Description {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_Failed_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Game failed to start.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_Failed_Title {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_Failed_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to PLAY.
         /// </summary>
         public static string LaunchButtonViewModel_LaunchGame_LAUNCH {

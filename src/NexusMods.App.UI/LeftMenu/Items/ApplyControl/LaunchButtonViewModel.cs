@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using CliWrap.Exceptions;
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
@@ -76,11 +77,38 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
         {
             await MessageBoxOkViewModel.ShowGameAlreadyRunningError(_serviceProvider, marker.Installation.Name);
         }
+        catch (CommandExecutionException ex)
+        {
+            _logger.LogError(ex, "Game failed to start with exit code {ExitCode}", ex.ExitCode);
+            var (title, description) = GetLaunchFailureMessage(ex.ExitCode);
+            await MessageBoxOkViewModel.Show(_serviceProvider, title, description);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error launching game");
         }
         SetLabelToLaunch();
+    }
+
+    /// <summary>
+    /// Maps a non-zero game process exit code to the message shown to the user.
+    /// </summary>
+    internal static (string Title, string Description) GetLaunchFailureMessage(int exitCode)
+    {
+        const int statusEntryPointNotFound = -1073741511; // 0xC0000139 STATUS_ENTRYPOINT_NOT_FOUND
+
+        if (exitCode == statusEntryPointNotFound)
+        {
+            return (
+                Language.LaunchButtonViewModel_LaunchGame_Failed_Title,
+                Language.LaunchButtonViewModel_LaunchGame_EntryPointNotFound_Description
+            );
+        }
+
+        return (
+            Language.LaunchButtonViewModel_LaunchGame_Failed_Title,
+            string.Format(Language.LaunchButtonViewModel_LaunchGame_Failed_Description, exitCode)
+        );
     }
     private void SetLabelToRunning() => Label = Language.LaunchButtonViewModel_LaunchGame_RUNNING;
     private void SetLabelToLaunch() => Label = Language.LaunchButtonViewModel_LaunchGame_LAUNCH;
