@@ -14,6 +14,9 @@
 //!   editable local collection ([`PlannedRecord::make_editable`]).
 //! - Load orders are planned separately: the .NET side writes them through the game's load order manager after the
 //!   loadout exists.
+//! - On Windows, file paths with characters Windows refuses in a file name (a Linux setup can hold
+//!   `ArchiveXL.log?`) are renamed, each such character becoming `_`, with a warning per file. Applying the loadout
+//!   would otherwise fail when it creates those files.
 //!
 //! Writing to the database, downloading mods and running the load order manager stay in .NET.
 
@@ -123,6 +126,8 @@ pub struct SpecialAttributes {
     pub nexus_collection_namespace: String,
     /// Loadout attributes the .NET side sets fresh for this machine.
     pub set_on_import: Vec<String>,
+    /// `LoadoutItemWithTargetPath.TargetPath`: where a file goes in the game folder.
+    pub target_path: String,
 }
 
 /// What to plan.
@@ -140,6 +145,8 @@ pub struct PlanRequest {
     /// Records that already exist here.
     pub external: Vec<ExternalId>,
     pub special: SpecialAttributes,
+    /// This machine runs Windows: file paths must only hold characters Windows allows in a file name.
+    pub windows_file_names: bool,
 }
 
 // ---- Result ----
@@ -255,6 +262,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     let sort_order_type = index_of(&special.sort_order_type);
     let sort_order_item_parent = index_of(&special.sort_order_item_parent);
     let file_hash = index_of(&special.file_hash);
+    let target_path = index_of(&special.target_path).filter(|_| request.windows_file_names);
 
     let has = |entity: &ManifestEntity, index: Option<usize>| {
         index.is_some_and(|i| entity.datoms.iter().any(|d| d.a == i))
@@ -288,6 +296,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         attributes: &attributes,
         external: &external,
         sort_order_parent,
+        target_path,
         collection_read_only: &special.collection_read_only,
         nexus_collection_namespace: &special.nexus_collection_namespace,
     };
@@ -297,9 +306,13 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     for entity in &records {
         let skip =
             |name: &str| entity.id == manifest.loadout_entity && set_on_import.contains(name);
-        result
-            .records
-            .push(context.plan_entity(entity, &|id| record_ids.contains(&id), &skip));
+        let planned = context.plan_entity(
+            entity,
+            &|id| record_ids.contains(&id),
+            &skip,
+            &mut result.warnings,
+        )?;
+        result.records.push(planned);
     }
 
     // Step 2: load orders.
@@ -335,15 +348,21 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         let resolvable =
             |id: u64| id == sort_order.id || item_ids.contains(&id) || record_ids.contains(&id);
 
+        let mut planned_items = Vec::with_capacity(items.len());
+        for item in &items {
+            planned_items.push(context.plan_entity(
+                item,
+                &resolvable,
+                &|_| false,
+                &mut result.warnings,
+            )?);
+        }
         result.load_orders.push(PlannedLoadOrder {
             id: sort_order.id,
             type_id: type_id.v.clone(),
             owner,
             owner_kind,
-            items: items
-                .iter()
-                .map(|item| context.plan_entity(item, &resolvable, &|_| false))
-                .collect(),
+            items: planned_items,
         });
     }
 
@@ -368,6 +387,8 @@ struct Context<'a> {
     attributes: &'a [Option<LocalAttribute>],
     external: &'a HashMap<u64, u64>,
     sort_order_parent: Option<usize>,
+    /// The manifest index of `TargetPath` when paths must be valid Windows file names, else `None`.
+    target_path: Option<usize>,
     collection_read_only: &'a str,
     nexus_collection_namespace: &'a str,
 }
@@ -379,7 +400,8 @@ impl Context<'_> {
         entity: &ManifestEntity,
         in_import: &dyn Fn(u64) -> bool,
         skip: &dyn Fn(&str) -> bool,
-    ) -> PlannedRecord {
+        warnings: &mut Vec<String>,
+    ) -> Result<PlannedRecord, ScanError> {
         // Parts of the record that point at something that doesn't exist here are dropped.
         let mut dropped: HashSet<&str> = HashSet::new();
         for datom in &entity.datoms {
@@ -423,6 +445,9 @@ impl Context<'_> {
                     value[offset..offset + 8].copy_from_slice(&to.to_le_bytes());
                 }
             }
+            if Some(datom.a) == self.target_path {
+                value = windows_target_path(value, warnings)?;
+            }
 
             datoms.push(PlannedDatom {
                 a: local.id,
@@ -432,11 +457,11 @@ impl Context<'_> {
             });
         }
 
-        PlannedRecord {
+        Ok(PlannedRecord {
             id: entity.id,
             datoms,
             make_editable: was_nexus_collection,
-        }
+        })
     }
 
     fn local(&self, index: usize) -> Option<&LocalAttribute> {
@@ -487,6 +512,38 @@ fn map_attributes(
         .collect()
 }
 
+/// Bytes before the path in a `TargetPath` value: the record id (8) and the location id (2).
+const TARGET_PATH_PREFIX: usize = 10;
+
+/// Whether Windows refuses `c` in a file name. `/` separates the folders of a game path and stays.
+fn refused_by_windows(c: char) -> bool {
+    matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || (c as u32) < 0x20
+}
+
+/// Renames a `TargetPath` value whose path holds characters Windows refuses in a file name: each becomes `_`, and
+/// a warning names the file. The record id and location before the path are kept.
+fn windows_target_path(value: Vec<u8>, warnings: &mut Vec<String>) -> Result<Vec<u8>, ScanError> {
+    let damaged = || ScanError::Invalid("The setup file's manifest is damaged.".into());
+    if value.len() < TARGET_PATH_PREFIX {
+        return Err(damaged());
+    }
+    let path = std::str::from_utf8(&value[TARGET_PATH_PREFIX..]).map_err(|_| damaged())?;
+    if !path.chars().any(refused_by_windows) {
+        return Ok(value);
+    }
+
+    let renamed: String = path
+        .chars()
+        .map(|c| if refused_by_windows(c) { '_' } else { c })
+        .collect();
+    warnings.push(format!(
+        "Renamed `{path}` to `{renamed}`: the exporting machine allows this file name, Windows doesn't."
+    ));
+    let mut result = value[..TARGET_PATH_PREFIX].to_vec();
+    result.extend_from_slice(renamed.as_bytes());
+    Ok(result)
+}
+
 fn namespace_of(name: &str) -> &str {
     name.rfind('/').map_or(name, |slash| &name[..slash])
 }
@@ -516,6 +573,7 @@ mod tests {
     const SOI_PARENT: &str = "NexusMods.SortOrderItem/ParentSortOrder";
     const SOI_KEY: &str = "NexusMods.RedModSortOrderItem/Mod";
     const UNKNOWN: &str = "Some.Future/Thing";
+    const TARGET_PATH: &str = "NexusMods.Loadouts.LoadoutItemWithTargetPath/TargetPath";
 
     fn attributes() -> Vec<(&'static str, u8)> {
         vec![
@@ -533,6 +591,7 @@ mod tests {
             (SOI_PARENT, 17),
             (SOI_KEY, 17),
             (UNKNOWN, 4),
+            (TARGET_PATH, 64),
         ]
     }
 
@@ -591,7 +650,9 @@ mod tests {
                 nexus_collection_namespace: "NexusMods.Collections.NexusCollectionLoadoutGroup"
                     .into(),
                 set_on_import: vec![LOADOUT_NAME.into()],
+                target_path: TARGET_PATH.into(),
             },
+            windows_file_names: false,
         }
     }
 
@@ -757,5 +818,116 @@ mod tests {
             json,
             json!({ "id": 1, "datoms": [ { "a": 2, "tag": 17, "v": "AQAAAAAAAAA=", "refs": [ { "offset": 0, "id": 1 } ] } ] })
         );
+    }
+
+    /// A real `TargetPath` value from a setup exported on Linux: record 0xC3, location 57681 (`Game`),
+    /// `red4ext/plugins/ArchiveXL/ArchiveXL.log?`.
+    const REAL_LINUX_TARGET_PATH: &str =
+        "wwAAAAAAAAJR4XJlZDRleHQvcGx1Z2lucy9BcmNoaXZlWEwvQXJjaGl2ZVhMLmxvZz8=";
+
+    fn target_path(record_id: u64, path: &str) -> String {
+        let mut bytes = record_id.to_le_bytes().to_vec();
+        bytes.extend_from_slice(&57681u16.to_le_bytes());
+        bytes.extend_from_slice(path.as_bytes());
+        b64(&bytes)
+    }
+
+    fn with_paths(paths: &[serde_json::Value]) -> serde_json::Value {
+        let mut entities = sample();
+        for (i, path) in paths.iter().enumerate() {
+            entities.as_array_mut().unwrap().push(json!({
+                "id": 20 + i as u64,
+                "datoms": [ datom(NAME, b64(b"file")), datom(PARENT, id(2)), datom(TARGET_PATH, path.as_str().unwrap().to_string()) ],
+            }));
+        }
+        entities
+    }
+
+    /// The record the real value points to, as an existing record here (id 7777).
+    fn real_path_owner() -> (u64, u64) {
+        let original = BASE64.decode(REAL_LINUX_TARGET_PATH).unwrap();
+        (read_u64(&original, 0), 7777)
+    }
+
+    fn path_value(plan: &Plan, record_id: u64) -> &PlannedDatom {
+        record(plan, record_id)
+            .datoms
+            .iter()
+            .find(|d| d.a == 100 + index(TARGET_PATH) as u16)
+            .unwrap()
+    }
+
+    #[test]
+    fn renames_paths_windows_refuses_on_windows() {
+        let mut r = request(
+            with_paths(&[
+                json!(REAL_LINUX_TARGET_PATH),
+                json!(target_path(2, "r6/config/<a>b:c|d?e*f\"g\u{1}h/ok.txt")),
+                json!(target_path(2, "archive/pc/mod/fine.archive")),
+            ]),
+            vec![(50, 5000), real_path_owner()],
+        );
+        r.windows_file_names = true;
+        let plan = plan(&r).unwrap();
+
+        let real = path_value(&plan, 20);
+        let original = BASE64.decode(REAL_LINUX_TARGET_PATH).unwrap();
+        assert_eq!(
+            &real.v.0[..8],
+            7777u64.to_le_bytes(),
+            "the record id is translated"
+        );
+        assert_eq!(&real.v.0[8..10], &original[8..10], "the location is kept");
+        assert_eq!(&real.v.0[10..], b"red4ext/plugins/ArchiveXL/ArchiveXL.log_");
+        assert!(plan
+            .warnings
+            .iter()
+            .any(|w| w.contains("`red4ext/plugins/ArchiveXL/ArchiveXL.log?`")
+                && w.contains("`red4ext/plugins/ArchiveXL/ArchiveXL.log_`")));
+
+        let every = path_value(&plan, 21);
+        assert_eq!(&every.v.0[10..], b"r6/config/_a_b_c_d_e_f_g_h/ok.txt");
+        assert_eq!(
+            every.refs,
+            vec![RefSlot { offset: 0, id: 2 }],
+            "the record id inside stays a slot"
+        );
+
+        let fine = path_value(&plan, 22);
+        assert_eq!(
+            fine.v.0,
+            BASE64
+                .decode(target_path(2, "archive/pc/mod/fine.archive"))
+                .unwrap()
+        );
+        assert_eq!(
+            plan.warnings
+                .iter()
+                .filter(|w| w.starts_with("Renamed"))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn keeps_paths_unchanged_elsewhere() {
+        let plan = plan(&request(
+            with_paths(&[json!(REAL_LINUX_TARGET_PATH)]),
+            vec![(50, 5000), real_path_owner()],
+        ))
+        .unwrap();
+
+        assert_eq!(
+            path_value(&plan, 20).v.0[8..],
+            BASE64.decode(REAL_LINUX_TARGET_PATH).unwrap()[8..]
+        );
+        assert!(plan.warnings.iter().all(|w| !w.starts_with("Renamed")));
+    }
+
+    #[test]
+    fn rejects_a_damaged_target_path_on_windows() {
+        let mut r = request(with_paths(&[json!(b64(&[1, 2, 3]))]), vec![(50, 5000)]);
+        r.windows_file_names = true;
+        assert!(plan(&r).unwrap_err().to_string().contains("damaged"));
     }
 }

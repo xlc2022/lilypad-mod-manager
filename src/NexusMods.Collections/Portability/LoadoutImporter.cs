@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Text;
 using System.Text.Json;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
@@ -217,7 +215,6 @@ public class LoadoutImporter
         foreach (var (from, to) in collectionIds) external.TryAdd(from, to);
         var plan = await PlanRecords(manifestJson, manifest, external, embeddedToCreate, cancellationToken);
         warnings.AddRange(plan.Warnings);
-        plan = RepairTargetPathsForCurrentOs(plan, warnings);
 
         // 5. Make sure every file of the loadout is now available.
         await CheckAllFilesAvailable(plan, cancellationToken);
@@ -519,14 +516,15 @@ public class LoadoutImporter
         return missing.Count;
     }
 
-    private static readonly ImportSpecialAttributes SpecialAttributes = new(
+    internal static readonly ImportSpecialAttributes SpecialAttributes = new(
         SortOrderParent: SortOrderParentEntity,
         SortOrderType: SortOrderTypeId,
         SortOrderItemParent: SortOrderItemParent,
         FileHash: LoadoutFile.Hash.Id.Id,
         CollectionReadOnly: CollectionReadOnly,
         NexusCollectionNamespace: NexusCollectionNamespace,
-        SetOnImport: LoadoutAttributesSetOnImport.ToArray());
+        SetOnImport: LoadoutAttributesSetOnImport.ToArray(),
+        TargetPath: LoadoutItemWithTargetPath.TargetPath.Id.Id);
 
     private Task<ImportPlan> PlanRecords(
         string manifestJson,
@@ -551,108 +549,14 @@ public class LoadoutImporter
         {
             try
             {
-                return NativeSetupImport.Plan(manifestJson, LoadoutPackage.CurrentFormatVersion, attributes, embedded, externalIds, SpecialAttributes, cancellationToken);
+                // On Windows the plan renames file paths with characters Windows refuses (a Linux setup can hold them).
+                return NativeSetupImport.Plan(manifestJson, LoadoutPackage.CurrentFormatVersion, attributes, embedded, externalIds, SpecialAttributes, _osInformation.IsWindows, cancellationToken);
             }
             catch (NativeCallException e)
             {
                 throw new InvalidDataException(LoadoutPackage.Sentence(e.Message), e);
             }
         }, cancellationToken);
-    }
-
-    /// <summary>
-    /// A setup exported from a machine where a name is a legal filename can carry characters Windows refuses there
-    /// (a red4ext plugin log named <c>ArchiveXL.log?</c> on Linux, for example). The synchronizer extracts every loadout
-    /// file to disk, and on Windows creating those names throws, which fails the whole apply. Repair such paths at the
-    /// boundary: replace each character Windows doesn't allow in a filename segment with <c>_</c>, and tell the user.
-    /// On Linux these names are legal and the values are written unchanged.
-    /// </summary>
-    private ImportPlan RepairTargetPathsForCurrentOs(ImportPlan plan, List<string> warnings)
-    {
-        if (!_osInformation.IsWindows) return plan;
-
-        var cache = _connection.Db.AttributeCache;
-        if (!cache.TryGetAttributeId(Symbol.Intern(LoadoutItemWithTargetPath.TargetPath.Id.Id), out var targetPathId))
-            return plan;
-
-        return RepairTargetPathsInPlan(plan, targetPathId.Value, warnings);
-    }
-
-    /// <summary>
-    /// Replaces the target path values of <paramref name="plan"/> that this machine can't hold, in place of new records.
-    /// </summary>
-    internal static ImportPlan RepairTargetPathsInPlan(ImportPlan plan, ushort targetPathAttributeId, List<string> warnings)
-    {
-        var changed = false;
-        var records = new List<ImportRecord>(plan.Records.Count);
-
-        foreach (var record in plan.Records)
-        {
-            List<ImportDatom>? datoms = null;
-            for (var i = 0; i < record.Datoms.Count; i++)
-            {
-                var datom = record.Datoms[i];
-                if (datom.A != targetPathAttributeId || datom.Tag != (byte)ValueTag.Tuple3_Ref_UShort_Utf8I) continue;
-
-                var repaired = RepairTargetPath(datom.V);
-                if (repaired is null) continue;
-
-                datoms ??= record.Datoms.ToList();
-                datoms[i] = datom with { V = repaired.Value.Value };
-                changed = true;
-                warnings.Add($"Renamed `{repaired.Value.From}` to `{repaired.Value.To}`: the exporting machine allows this filename, Windows doesn't.");
-            }
-
-            records.Add(datoms is null ? record : record with { Datoms = datoms });
-        }
-
-        return changed ? plan with { Records = records } : plan;
-    }
-
-    /// <summary>
-    /// Characters Windows refuses in a filename segment; each one is replaced with <c>_</c> on import.
-    /// </summary>
-    internal static readonly char[] WindowsInvalidPathChars =
-        ['<', '>', ':', '"', '|', '?', '*', .. Enumerable.Range(0x00, 0x20).Select(static i => (char)i)];
-
-    /// <summary>
-    /// A target path value repaired for this machine.
-    /// </summary>
-    /// <param name="Value">The re-serialized value, with the record id and location untouched.</param>
-    /// <param name="From">The path as exported.</param>
-    /// <param name="To">The path as written here.</param>
-    internal readonly record struct RepairedTargetPath(byte[] Value, string From, string To);
-
-    /// <summary>
-    /// Repairs one serialized <see cref="LoadoutItemWithTargetPath.TargetPath"/> value, or returns <see langword="null"/>
-    /// when every character of its path is one this machine allows.
-    /// </summary>
-    internal static RepairedTargetPath? RepairTargetPath(byte[] value)
-    {
-        var (entityId, locationId, path) = Tuple3_Ref_UShort_Utf8I_Serializer.Read(value);
-
-        var builder = new StringBuilder(path.Length);
-        var changed = false;
-        foreach (var (segment, index) in path.Split('/').Select(static (s, i) => (s, i)))
-        {
-            if (index > 0) builder.Append('/');
-            foreach (var c in segment)
-            {
-                if (WindowsInvalidPathChars.Contains(c))
-                {
-                    builder.Append('_');
-                    changed = true;
-                }
-                else builder.Append(c);
-            }
-        }
-
-        if (!changed) return null;
-
-        var repaired = builder.ToString();
-        var writer = new ArrayBufferWriter<byte>();
-        Tuple3_Ref_UShort_Utf8I_Serializer.Write((entityId, locationId, repaired), writer);
-        return new RepairedTargetPath(writer.WrittenSpan.ToArray(), path, repaired);
     }
 
     private async Task CheckAllFilesAvailable(ImportPlan plan, CancellationToken cancellationToken)

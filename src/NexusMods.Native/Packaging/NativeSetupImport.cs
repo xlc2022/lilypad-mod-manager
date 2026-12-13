@@ -28,6 +28,7 @@ public record ImportExternalId(ulong From, ulong To);
 /// <param name="CollectionReadOnly">Whether a collection is read-only.</param>
 /// <param name="NexusCollectionNamespace">The namespace of a Nexus Mods collection's link.</param>
 /// <param name="SetOnImport">Loadout attributes set fresh for this machine.</param>
+/// <param name="TargetPath">Where a file goes in the game folder.</param>
 [PublicAPI]
 public record ImportSpecialAttributes(
     string SortOrderParent,
@@ -36,7 +37,8 @@ public record ImportSpecialAttributes(
     string FileHash,
     string CollectionReadOnly,
     string NexusCollectionNamespace,
-    IReadOnlyList<string> SetOnImport);
+    IReadOnlyList<string> SetOnImport,
+    string TargetPath);
 
 /// <summary>
 /// A record id inside a value that the caller fills in: the 8 bytes at <paramref name="Offset"/> become the new id of
@@ -108,6 +110,8 @@ public static class NativeSetupImport
     /// <param name="embeddedLibraryItems">Library items stored in the setup that must be created.</param>
     /// <param name="external">Records that already exist here.</param>
     /// <param name="special">Names of the attributes the planner treats specially.</param>
+    /// <param name="windowsFileNames">This machine runs Windows: file paths with characters Windows refuses in a file
+    /// name are renamed (each such character becomes <c>_</c>), with a warning per file.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <exception cref="NativeCallException">The manifest is damaged or from another format version.</exception>
     public static ImportPlan Plan(
@@ -117,10 +121,11 @@ public static class NativeSetupImport
         IReadOnlyList<ulong> embeddedLibraryItems,
         IReadOnlyList<ImportExternalId> external,
         ImportSpecialAttributes special,
+        bool windowsFileNames,
         CancellationToken cancellationToken)
     {
         var request = JsonSerializer.SerializeToUtf8Bytes(
-            new PlanRequest(manifest, formatVersion, attributes, embeddedLibraryItems, external, special),
+            new PlanRequest(manifest, formatVersion, attributes, embeddedLibraryItems, external, special, windowsFileNames),
             SetupFingerprint.JsonOptions);
         var json = LilypadCore.ImportPlan(request, cancellationToken);
         var plan = JsonSerializer.Deserialize<NativePlan>(json, SetupFingerprint.JsonOptions) ?? throw new NativeCallException("empty result");
@@ -135,7 +140,8 @@ public static class NativeSetupImport
         IReadOnlyList<ImportAttribute> Attributes,
         IReadOnlyList<ulong> EmbeddedLibraryItems,
         IReadOnlyList<ImportExternalId> External,
-        ImportSpecialAttributes Special);
+        ImportSpecialAttributes Special,
+        bool WindowsFileNames);
 
     private record NativePlan(List<ImportRecord> Records, List<ImportLoadOrder> LoadOrders, List<ulong> FileHashes, List<string> Warnings);
 }

@@ -43,6 +43,10 @@ Last reviewed: 2026-12-09.
 | Restore the Windows registry service for the Steam/GOG/Epic locators (fixes the v0.0.4 startup crash); the Windows installer smoke now runs installed game discovery | #82 |
 | Fix the launch crash on loadouts without a game version; the import asks for an unknown version | #85 |
 | Remove a deleted loadout's saved orders without racing a background update or showing a misleading exception dialog | #90 |
+| Read Cyberpunk's installed patch from `Cyberpunk2077.exe` for the game card and setup files | #87 |
+| Rename loadouts in place and name imported setups | #88 |
+| List a Nexus Mods mod page once per setup import (parallel downloads no longer add it twice) | #91 |
+| Review follow-ups: migration 1 gives loadouts without a game version the default one; Windows file name repair on import moved to Rust; launch failure message for every store | #PRNUM |
 
 ## Open, in priority order
 
