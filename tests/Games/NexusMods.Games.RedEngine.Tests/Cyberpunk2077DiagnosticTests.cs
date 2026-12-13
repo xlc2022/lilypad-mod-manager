@@ -1,8 +1,10 @@
+using System.Collections.Frozen;
 using System.Text;
 using FluentAssertions;
 using NexusMods.Abstractions.Diagnostics;
 
 using NexusMods.Abstractions.Loadouts;
+using NexusMods.Games.FileHashes.Emitters;
 using NexusMods.Games.RedEngine.Cyberpunk2077;
 using NexusMods.Games.RedEngine.Cyberpunk2077.Emitters;
 using NexusMods.Games.TestFramework;
@@ -37,6 +39,33 @@ public class Cyberpunk2077DiagnosticTests(ITestOutputHelper outputHelper) : ACyb
     public void CyberpunkGameExposesPatternBasedDiagnostics()
     {
         Game.DiagnosticEmitters.Should().ContainSingle(e => e.GetType() == typeof(PatternBasedDependencyEmitter));
+    }
+
+    [Fact]
+    public async Task AnUnavailableOriginalGameFileWarnsWithoutClaimingApplyIsBlocked()
+    {
+        var loadout = await CreateLoadout();
+        var path = new GamePath(LocationId.Game, "bin/x64/libxess.dll");
+        using (var tx = Connection.BeginTransaction())
+        {
+            _ = new LocalGameFile.New(tx)
+            {
+                GameId = loadout.InstallationId,
+                Path = path.ToGamePathParentTuple(loadout.InstallationId),
+                Hash = Hash.From(123),
+                Size = Size.From(42),
+            };
+            await tx.Commit();
+        }
+
+        Refresh(ref loadout);
+        var tree = (await Synchronizer.BuildSyncTree(loadout)).ToFrozenDictionary();
+        var emitter = Game.DiagnosticEmitters.OfType<UndeployableLoadoutDueToMissingGameFiles>().Single();
+        var diagnostics = await emitter.Diagnose(loadout, tree, CancellationToken.None).ToArrayAsync();
+
+        var diagnostic = diagnostics.Should().ContainSingle().Which;
+        diagnostic.Severity.Should().Be(DiagnosticSeverity.Warning);
+        diagnostic.Summary.Value.Should().Be("Original contents unavailable for {FileCount} game file(s)");
     }
 
     [Theory]

@@ -11,8 +11,10 @@ Diagnostics are divided into several types:
 | Type | Description |
 | --- | --- |
 | :material-help-circle:{style="color:#93C5FD"} Suggestion | Offers an improvement to the user. This is not indicating a problem with the loadout. |
-| :material-alert:{style="color:#FEF08A"} Warning | Highlights something in the loadout which has an unintended adverse effect on the game. |
+| :material-alert:{style="color:#FEF08A"} Warning | Highlights something that may affect the game or what Apply can restore. |
 | :material-alert-circle:{style="color:#F87171"} Critical | Highlights an error in the loadout which will render the game unplayable. |
+
+An **Original Game Files Unavailable** warning means Apply may leave the listed paths missing or modified. It does not mean the game cannot launch. A mod or an external tool can replace a file without changing its name. If those changes are intentional and the game works, don't run your store's repair feature just to clear the warning: it can overwrite them.
 
 When a diagnostic asks you to paste something elsewhere, such as Steam launch options, the text is shown in a box with a :material-content-copy: copy button. Click it to copy the text, then paste it where the diagnostic says. You can also select any text in a diagnostic with the mouse and copy it with ++ctrl+c++.
 
