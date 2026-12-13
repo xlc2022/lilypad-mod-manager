@@ -1819,7 +1819,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The game failed to start. This usually happens on a fresh install when the license agreement hasn't been accepted yet. Launch the game once in Steam to accept the agreement, then try again. If that doesn't help, try verifying the game files in Steam..
+        ///   Looks up a localized string similar to The game failed to start (exit code 0xC0000139): a program file it loads is missing something it needs. On a fresh install, start the game once from its store's launcher (Steam, GOG Galaxy or another), accept any license agreement it shows, then try again. If mods are applied, a mod's DLL file may not match this game version: update or disable mods that add DLL files, such as script extenders and plugin loaders. If neither helps, verify the game files in your store's launcher..
         /// </summary>
         public static string LaunchButtonViewModel_LaunchGame_EntryPointNotFound_Description {
             get {

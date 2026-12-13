@@ -133,7 +133,8 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   versions may be refused with a message. Add a test that imports a file in each older supported version.
 - Import planning is in Rust too (`native/lilypad_core/src/import.rs`, wrapped by `NativeSetupImport`): the format
   version check, matching attributes by name, translating record ids inside values, dropping parts of records that
-  point at nothing on this machine, splitting out load orders, and listing the file contents the loadout needs. The
+  point at nothing on this machine, splitting out load orders, listing the file contents the loadout needs, and, on
+  Windows, renaming file paths with characters Windows refuses in a file name (a Linux setup can hold them). The
   C# importer only downloads mods, restores stored files, and writes the planned values to MnemonicDB (ids of records
   created by the same import are filled in there, from `refs`). Value tags that hold a record id are hard-coded in
   `import.rs` (`Reference`, `Tuple3_Ref_UShort_Utf8I`); a new value tag that holds one must be added to that list.
@@ -219,6 +220,17 @@ no .NET 11 SDK. Agents have copied the SDK out of Microsoft's container image in
    each system `libicu*`. Unhandled exceptions are written as FATAL to
    `~/.local/state/LilypadModManager/Logs/lilypad.main.current.log`.
 
+### Versions and releases
+
+- The app version comes from the git tags: GitVersion (`.gitversion.yml`, run by `pr-builds.yaml`) computes it
+  from the newest `vX.Y.Z` tag, and nothing in the repository carries a version number. `main` counts up the
+  minor version (`0.6.0` after `0.5.x`); the patch number is only for a fix to a published release.
+- Every release needs its `# v<version> <date>` section in `CHANGELOG.md` before it is tagged: the in-app
+  changelog reads it, and `ChangelogTests` check it against the newest tag (that is why the test checkout in
+  `clean_environment_tests.yaml` fetches the full history). Upstream's changelog is kept in `docs/upstream/`.
+- Steps are in `docs/developers/development-guidelines/Processes/ReleaseProcess.md`. Lyrica publishes the
+  GitHub prereleases; cloud sessions can't create or edit releases.
+
 ### Tests that need secrets or a real game
 
 - Tests that call the Nexus Mods API need `NEXUS_API_KEY` (see `ApiKeyTestHelper`) and are tagged
@@ -280,10 +292,12 @@ Several agents may work at once, each in its own clone or worktree. To avoid col
 6. **Database schema changes** (new MnemonicDB attributes or models) update the schema snapshot
    `tests/NexusMods.DataModel.SchemaVersions.Tests/Schema.verified.md`. A change that has to rewrite data
    already in a database needs a migration in `src/NexusMods.DataModel.SchemaVersions/Migrations` (numbered files
-   registered in that project's `Services.cs`; the folder does not exist until the first one) with a test. Rust
+   registered in that project's `Services.cs`) with a test. Rust
    (`native/lilypad_db/src/schema.rs`) decides which migrations are due and commits each one; the migration
-   bodies are C#. There are none yet: the upstream migrations were deleted (#50) because no databases from before
-   Lilypad exist, so the first one is `_0001_`. The build with #66 is the first one the owner uses for real (#50 and #61 were
+   bodies are C#. The upstream migrations were deleted (#50) because no databases from before Lilypad exist, so
+   Lilypad's numbering starts at `_0001_` (`_0001_AddMissingLoadoutGameVersion`). Repairing old data is always a
+   migration: never add code to the synchronizer or the readers that keeps tolerating or fixing it on every run.
+   A new database is set up at the newest migration without running any. The build with #66 is the first one the owner uses for real (#50 and #61 were
    never deployed), so from then on every change to stored data or to the `lilypad.db` layout must keep existing databases working,
    through a migration. Two branches adding
    migrations at once will clash on the number: say so in your handoff note and renumber onto whichever
