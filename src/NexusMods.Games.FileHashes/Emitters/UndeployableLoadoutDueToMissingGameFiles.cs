@@ -48,8 +48,7 @@ public class UndeployableLoadoutDueToMissingGameFiles : ILoadoutDiagnosticEmitte
                 FileCount: count,
                 Game: loadout.InstallationInstance.Game.DisplayName,
                 Files: sb.ToString(),
-                Store: loadout.Installation.Store.Value,
-                Version: loadout.Contains(Loadout.GameVersion) ? loadout.GameVersion.Value.ToString() : "unknown"
+                Store: loadout.Installation.Store.Value
             );
         }
     }

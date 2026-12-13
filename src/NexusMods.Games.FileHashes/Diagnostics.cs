@@ -32,23 +32,18 @@ changes made by you or a game store (such as GOG Galaxy, Steam, etc.) may render
     internal static IDiagnosticTemplate UndeployableLoadoutDueToMissingGameFiles = DiagnosticTemplateBuilder
         .Start()
         .WithId(new DiagnosticId(Source, number: 1))
-        .WithTitle("Missing Game Files")
-        .WithSeverity(DiagnosticSeverity.Critical)
-        .WithSummary("Loadout can't be applied due to {FileCount} missing game file(s) with no valid source")
+        .WithTitle("Original Game Files Unavailable")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("Original contents unavailable for {FileCount} game file(s)")
         .WithDetails("""
-The loadout is based on {Game} v{Version} but there are {FileCount} file(s) missing from the game installation. Unless these file(s) are restored, the loadout cannot be applied. 
+At the last scan, Lilypad did not have a usable copy of the original contents for these {Game} files ({Size} total). A file may be absent or still have the same name with different contents, for example after another tool replaced it.
 
-## How to Resolve
-1. Open the {Store} launcher 
-2. Verify or repair the game files
-3. Close and reopen the app
+Apply may leave these paths missing or modified because Lilypad cannot restore the originals. This check does not determine whether the game can launch.
 
-## Technical Details
-While checking the contents of the game folder against the file list index for {Game} (v{Version}) from {Store}, {FileCount} file(s) - totalling {Size} - could not be located in the game folder, have not been backed up by the app or cannot be fetched from {Store} automatically.
+## What to Do
+If the changes are intentional and the game works, you don't need to repair the installation just to clear this warning. If you need the originals back, back up your mods and check that {Store} is configured for the build you want to keep before using its verify or repair feature. Repair can overwrite intentional changes.
 
-Without all the required base game files, the loadout cannot be applied.
-
-The files with issues:
+Files whose original contents are unavailable:
 
 {Files}
 
@@ -59,7 +54,6 @@ The files with issues:
             .AddValue<string>("Files")
             .AddValue<string>("Game")
             .AddValue<string>("Store")
-            .AddValue<string>("Version")
         )
         .Finish();
 }
