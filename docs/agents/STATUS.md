@@ -46,7 +46,7 @@ Last reviewed: 2026-12-09.
 | Read Cyberpunk's installed patch from `Cyberpunk2077.exe` for the game card and setup files | #87 |
 | Rename loadouts in place and name imported setups | #88 |
 | List a Nexus Mods mod page once per setup import (parallel downloads no longer add it twice) | #91 |
-| Review follow-ups: migration 1 gives loadouts without a game version the default one; Windows file name repair on import moved to Rust; launch failure message for every store | #PRNUM |
+| Review follow-ups: migration 1 gives loadouts without a game version the default one; Windows file name repair on import moved to Rust; launch failure message for every store | #103 |
 
 ## Open, in priority order
 
