@@ -12,7 +12,7 @@ namespace NexusMods.Networking.GOG;
 /// <summary>
 /// Chunked stream loader for GOG data
 /// </summary>
-internal class ChunkedStreamSource : IChunkedStreamSource
+internal class ChunkedStreamSource : NexusMods.Sdk.IO.IChunkedStreamSource
 {
     private readonly Client _client;
     private readonly Chunk[] _chunks;

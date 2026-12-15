@@ -89,7 +89,8 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - Dependabot (`.github/dependabot.yml`) ignores major versions of `Microsoft.Extensions.*`,
   `Microsoft.AspNetCore.*`, `System.*` and SourceLink (they follow the .NET major and move with it, as one PR) and
   of `Microsoft.Testing.*` (must match the test platform major that TUnit and `YTest.MTP.XUnit2` use), and ignores
-  the ICU package entirely (its version is repeated in the app `.csproj`). Cargo 0.x minor bumps are breaking, so they arrive as separate
+  the ICU package entirely (its version is repeated in the app `.csproj`). Polly is updated in the Microsoft group, because
+  `Microsoft.Extensions.Http.Resilience` needs a minimum Polly version (an older Polly fails the build with NU1605). Cargo 0.x minor bumps are breaking, so they arrive as separate
   PRs; `zip` and `zstd` are grouped because `zip` pins `zstd`'s version. When a change makes a rule here wrong,
   update the Dependabot file in the same PR. Verify a bump builds and tests on .NET 11 before merging it.
 - **Rust** is needed too: `src/NexusMods.Native` runs `cargo build --release` for the library in `native/` on every
@@ -98,6 +99,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   whatever is already in `native/target/release`. Rules for Rust code and the C ABI are in
   [`docs/agents/rust-migration.md`](docs/agents/rust-migration.md). Rust crates must have GPL-3.0-compatible
   licences (`native/deny.toml`, checked in CI).
+- `NexusMods.Paths` (0.22 on) has its own `ChunkedStream<T>` and a global-namespace `IChunkedStreamSource`. Lilypad
+  uses its own `NexusMods.Sdk.IO.ChunkedStream<T>` (it disposes its source), so name it and its interface in full in
+  files that also import `NexusMods.Paths`.
 - Game folder rescans (`GameLocationsService`) read the disk through the Rust library.
 - Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
   GameFinder is still used only for the default Steam folder list and the Windows registry lookup. Steam's text

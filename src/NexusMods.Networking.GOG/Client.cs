@@ -310,7 +310,7 @@ internal class Client : IClient
                 var source = new ChunkedStreamSource(this, itemInfo.Chunks, size,
                     secureUrl
                 );
-                return (Stream)new ChunkedStream<ChunkedStreamSource>(source);
+                return (Stream)new NexusMods.Sdk.IO.ChunkedStream<ChunkedStreamSource>(source);
             }
             else
             {
@@ -318,7 +318,7 @@ internal class Client : IClient
                 var subSize = Size.FromLong(depotInfo.SmallFilesContainer!.Chunks.Sum(c => (long)c.Size.Value));
                 var sfcSource = new ChunkedStreamSource(this, depotInfo.SmallFilesContainer!.Chunks, subSize,
                     secureUrl, putInCache: true);
-                var sfcStream = new ChunkedStream<ChunkedStreamSource>(sfcSource);
+                var sfcStream = new NexusMods.Sdk.IO.ChunkedStream<ChunkedStreamSource>(sfcSource);
                 var subStream = new SubStream(sfcStream, itemInfo.SfcRef.Offset, itemInfo.SfcRef.Size);
                 return subStream;
             }
