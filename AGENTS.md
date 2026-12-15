@@ -90,9 +90,13 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `Microsoft.AspNetCore.*`, `System.*` and SourceLink (they follow the .NET major and move with it, as one PR) and
   of `Microsoft.Testing.*` (must match the test platform major that TUnit and `YTest.MTP.XUnit2` use), and ignores
   the ICU package entirely (its version is repeated in the app `.csproj`). Polly is updated in the Microsoft group, because
-  `Microsoft.Extensions.Http.Resilience` needs a minimum Polly version (an older Polly fails the build with NU1605). Cargo 0.x minor bumps are breaking, so they arrive as separate
+  `Microsoft.Extensions.Http.Resilience` needs a minimum Polly version (an older Polly fails the build with NU1605). Avalonia major versions are ignored (Avalonia 12 is its
+  own migration); `Avalonia.ReactiveUI` and `Avalonia.Controls.DataGrid` are versioned apart from Avalonia and stop at
+  older 11.3.x releases. Cargo 0.x minor bumps are breaking, so they arrive as separate
   PRs; `zip` and `zstd` are grouped because `zip` pins `zstd`'s version. When a change makes a rule here wrong,
   update the Dependabot file in the same PR. Verify a bump builds and tests on .NET 11 before merging it.
+- Avalonia's build package (`Avalonia.BuildServices`) sends build statistics to avaloniaui.net from every build.
+  `Directory.Build.targets` replaces its `AvaloniaStats` target with an empty one; keep it (no telemetry of any kind).
 - **Rust** is needed too: `src/NexusMods.Native` runs `cargo build --release` for the library in `native/` on every
   build, so `cargo` must be on the PATH (rustup installs the version pinned in `native/rust-toolchain.toml`). The
   library is copied next to the app like any content file. `-p:LilypadSkipNativeBuild=true` skips Cargo and uses

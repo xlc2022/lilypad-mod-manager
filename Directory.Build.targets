@@ -1,0 +1,8 @@
+<Project>
+  <!--
+    Avalonia's build packages (Avalonia.BuildServices) send build statistics to avaloniaui.net from every build of
+    a project that uses Avalonia. Lilypad has no telemetry of any kind, so that target is replaced with an empty one.
+    This file is imported after the NuGet package targets, so this definition wins.
+  -->
+  <Target Name="AvaloniaStats" />
+</Project>
