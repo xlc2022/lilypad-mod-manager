@@ -40,6 +40,10 @@ updates:
       # Its version is repeated in src/NexusMods.App/NexusMods.App.csproj (LilypadAppLocalIcuVersion); a bump that
       # misses that file makes the Linux app abort at startup.
       - dependency-name: "Microsoft.ICU.ICU4C.Runtime.*"
+      # Avalonia 12 is a breaking upgrade that needs its own migration. Some Avalonia packages (ReactiveUI, DataGrid)
+      # stop at an older 11.3.x than Avalonia itself, so each one moves to its own newest 11.x.
+      - dependency-name: "Avalonia*"
+        update-types: ["version-update:semver-major"]
     groups:
       # Listed before Microsoft so that Microsoft.Testing.* lands here.
       Testing:
