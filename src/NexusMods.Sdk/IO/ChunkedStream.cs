@@ -7,6 +7,11 @@ namespace NexusMods.Sdk.IO;
 /// A stream that reads data in chunks, caching the chunks in a cache and allowing
 /// for random access to the chunks presented as a stream.
 /// </summary>
+/// <remarks>
+/// NexusMods.Paths (0.22 on) ships its own <c>NexusMods.Paths.ChunkedStream{T}</c> and a global-namespace
+/// <c>IChunkedStreamSource</c>. Its stream does not dispose the source when it is disposed, so Lilypad keeps this
+/// one; code that also imports <c>NexusMods.Paths</c> names this type and <see cref="IChunkedStreamSource"/> in full.
+/// </remarks>
 public class ChunkedStream<T> : Stream where T : IChunkedStreamSource
 {
     private ulong _position;

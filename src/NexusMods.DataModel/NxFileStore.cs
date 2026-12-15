@@ -443,7 +443,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         var header = HeaderParser.ParseHeader(provider);
 
         return Task.FromResult<Stream>(
-            new ChunkedStream<ChunkedArchiveStream>(new ChunkedArchiveStream(entry, header, file)));
+            new NexusMods.Sdk.IO.ChunkedStream<ChunkedArchiveStream>(new ChunkedArchiveStream(entry, header, file)));
     }
 
     public Task<byte[]> Load(Hash hash, CancellationToken token = default)
@@ -468,7 +468,7 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
     public AsyncFriendlyReaderWriterLock.WriteLockDisposable WriteLock() => _lock.WriteLock();
     
 
-    private class ChunkedArchiveStream : IChunkedStreamSource, IDisposable
+    private class ChunkedArchiveStream : NexusMods.Sdk.IO.IChunkedStreamSource, IDisposable
     {
         /// <summary>
         /// Closes the archive file, so the garbage collector can delete or repack it.
