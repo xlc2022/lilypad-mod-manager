@@ -10,6 +10,9 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="NexusMods.Archives.Nx" />
+        <PackageReference Include="NexusMods.Paths" />
+        <PackageReference Include="NexusMods.Paths.Extensions.Nx" />
         <None Remove="Resources\question_mark_game.png" />
         <EmbeddedResource Include="Resources\question_mark_game.png" />
         <None Update="xunit.runner.json">
