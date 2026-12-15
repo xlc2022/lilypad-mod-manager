@@ -10,6 +10,9 @@ updates:
     allow:
       - dependency-name: "System.*"
       - dependency-name: "Microsoft.*"
+      # Microsoft.Extensions.Http.Resilience needs a minimum Polly version; a newer one than ours fails the build
+      # (NU1605 downgrade), so Polly is updated, in the Microsoft group, together with it.
+      - dependency-name: "Polly*"
       - dependency-name: "NexusMods.*"
       - dependency-name: "Avalonia*"
       - dependency-name: "GameFinder*"
@@ -50,6 +53,7 @@ updates:
       Microsoft:
         patterns:
           - "Microsoft.*"
+          - "Polly*"
       NexusMods:
         patterns:
           - "NexusMods.*"
