@@ -5,6 +5,31 @@ running version. Releases are on [GitHub](https://github.com/xlc2022/lilypad-mod
 of the upstream Nexus Mods app, which Lilypad is forked from, is kept in
 [docs/upstream/CHANGELOG.md](docs/upstream/CHANGELOG.md).
 
+# v0.5.3 2026-12-15
+
+Fixes and hardening after v0.5.2, mostly around what Apply can and cannot restore.
+
+- **A health check no longer calls a modded game folder broken (#102).** What the Health Check called the critical
+  *Missing Game Files* is now a warning called **Original Game Files Unavailable**: it says Lilypad has no usable
+  copy of the original contents for those files, so Apply may leave them missing or modified, and that it does not
+  determine whether the game can launch. It no longer tells you to repair the installation to clear it — a store
+  repair can overwrite changes a mod or another tool made on purpose. The diagnostic keeps its id.
+- **Setups imported before v0.5.0 are healed on startup (#103).** A setup imported before the game-version fix could
+  be stored without a game version, which crashed launching it. The first Lilypad database migration now gives those
+  loadouts the unknown version on the next start, instead of relying on the loadout being applied first. This runs
+  by itself when the database opens; nothing to back up or reset.
+- **Windows file-name repair moved into the import engine (#103).** Repairing file paths a Linux setup holds that
+  Windows refuses in a file name now happens in the native import plan rather than in the importer, so the warning
+  and the repaired paths are decided in one place. The behaviour is the same as in v0.5.0.
+- **Help covers the launch failure message (#103).** The FAQ explains the "Game failed to start" message, the two
+  common causes of its `0xC0000139` code and what to try for each.
+
+### Compatibility
+
+- The `.lpd` setup format is unchanged (format 3): setups exported by v0.5.0 and v0.5.1 still import, and nothing
+  needs re-exporting.
+- Existing databases are migrated in place on first start; no reset is needed.
+
 # v0.5.2 2026-12-12
 
 - **A friendly message when a game fails to start (#99).** If launching a game fails, Lilypad now explains what
