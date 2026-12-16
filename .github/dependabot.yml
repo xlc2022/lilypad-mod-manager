@@ -44,6 +44,10 @@ updates:
       # stop at an older 11.3.x than Avalonia itself, so each one moves to its own newest 11.x.
       - dependency-name: "Avalonia*"
         update-types: ["version-update:semver-major"]
+      # TreeDataGrid 11.2 and later need a paid Avalonia Accelerate licence (and its licence check at build time);
+      # 11.1.1 is the last MIT release. Lilypad stays on it.
+      - dependency-name: "Avalonia.Controls.TreeDataGrid"
+        versions: [">= 11.2.0"]
     groups:
       # Listed before Microsoft so that Microsoft.Testing.* lands here.
       Testing:
