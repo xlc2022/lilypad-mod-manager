@@ -9,6 +9,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -317,6 +318,10 @@ pub fn access_token(
     folder: &str,
     cancel: &AtomicBool,
 ) -> Result<Result<String, TokenError>, ScanError> {
+    // One at a time: requests that run together must share one refresh. A second refresh with the token the first
+    // one replaced could be refused, which signs the user out.
+    static REFRESH: Mutex<()> = Mutex::new(());
+    let _refresh = REFRESH.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(saved) = load(folder)? else {
         return Ok(Err(TokenError::SignedOut));
     };

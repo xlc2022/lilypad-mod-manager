@@ -34,8 +34,10 @@ pub struct ListRequest {
 #[derive(Debug, Serialize)]
 pub struct Listing {
     pub files: Vec<ListedFile>,
-    /// Entries that could not be read. Their files are left out of `files`.
+    /// Entries that could not be read. Their files are left out of `files`. An empty path means the whole root.
     pub errors: Vec<SkippedEntry>,
+    /// Names of the roots that don't exist (or aren't folders).
+    pub missing: Vec<String>,
 }
 
 /// A file found by [`list`].
@@ -88,13 +90,16 @@ pub struct HashResult {
     pub error: Option<String>,
 }
 
-/// Lists every file under the roots with its size and modification time. Roots that don't exist are skipped.
+/// Lists every file under the roots with its size and modification time. Roots that don't exist are
+/// skipped and named in [`Listing::missing`].
 pub fn list(request: &ListRequest, cancel: &AtomicBool) -> Result<Listing, ScanError> {
     let mut files = Vec::new();
     let mut errors = Vec::new();
+    let mut missing = Vec::new();
     for root in &request.roots {
         let root_path = Path::new(&root.path);
         if !root_path.is_dir() {
+            missing.push(root.name.clone());
             continue;
         }
         for entry in walkdir::WalkDir::new(root_path).follow_links(true) {
@@ -104,10 +109,10 @@ pub fn list(request: &ListRequest, cancel: &AtomicBool) -> Result<Listing, ScanE
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(e) => {
-                    let path = e
-                        .path()
-                        .and_then(|p| relative_path(root_path, p).ok())
-                        .unwrap_or_default();
+                    let path = e.path().map_or_else(String::new, |p| {
+                        relative_path(root_path, p)
+                            .unwrap_or_else(|_| p.to_string_lossy().into_owned())
+                    });
                     errors.push(SkippedEntry {
                         root: root.name.clone(),
                         path,
@@ -152,7 +157,11 @@ pub fn list(request: &ListRequest, cancel: &AtomicBool) -> Result<Listing, ScanE
             }
         }
     }
-    Ok(Listing { files, errors })
+    Ok(Listing {
+        files,
+        errors,
+        missing,
+    })
 }
 
 fn read_block(file: &mut File, offset: u64, buffer: &mut [u8]) -> std::io::Result<()> {
@@ -410,5 +419,26 @@ mod tests {
             .collect();
         assert_eq!(found, [("top.txt", 1), ("x/y/z.bin", 5)]);
         assert!(listing.errors.is_empty());
+        assert_eq!(listing.missing, ["Saves"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn list_names_what_it_could_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("readable.txt"), b"1").unwrap();
+        fs::create_dir(dir.path().join("mods")).unwrap();
+        std::os::unix::fs::symlink("/nonexistent/drive", dir.path().join("mods/elsewhere"))
+            .unwrap();
+        let request = ListRequest {
+            roots: vec![Root {
+                name: "Game".into(),
+                path: dir.path().to_string_lossy().into_owned(),
+            }],
+        };
+        let listing = list(&request, &AtomicBool::new(false)).unwrap();
+        assert_eq!(listing.files.len(), 1);
+        assert_eq!(listing.errors.len(), 1);
+        assert_eq!(listing.errors[0].path, "mods/elsewhere");
     }
 }

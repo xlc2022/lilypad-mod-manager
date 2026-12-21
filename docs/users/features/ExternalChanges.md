@@ -22,6 +22,8 @@ up here.
     - An unscheduled game update has made breaking changes to game files.
 
 
+If a file or folder can't be read, for example because it is on a drive that isn't connected, Lilypad doesn't count it as deleted. If the whole game folder is missing, applying stops with an error and your loadout stays as it was.
+
 ## How to manage External Changes
 
 !!! tip "Overrides"

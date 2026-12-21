@@ -115,7 +115,14 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - `NexusMods.Paths` (0.22 on) has its own `ChunkedStream<T>` and a global-namespace `IChunkedStreamSource`. Lilypad
   uses its own `NexusMods.Sdk.IO.ChunkedStream<T>` (it disposes its source), so name it and its interface in full in
   files that also import `NexusMods.Paths`.
-- Game folder rescans (`GameLocationsService`) read the disk through the Rust library.
+- Game folder rescans (`GameLocationsService`) read the disk through the Rust library. A missing game folder is an
+  error, and a file or folder that can't be read (such as one on an unmounted drive) keeps its last known state: never
+  record either as files the user deleted.
+- `GamePath` ignores case, but Linux file systems don't. Code that extracts, deletes or backs up game files must get
+  the real path from `DiskCasing.Resolve` (`native/lilypad_core/src/disk_case.rs`; `ResolveOnDisk` in
+  `ALoadoutSynchronizer`), which spells a path the way the disk already does.
+- `SortOrder.ParentEntity` stores an entity id inside a number, so a temporary id in it is not replaced on commit.
+  Commit the parent first, then write the sort order with the real id.
 - Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
   GameFinder is still used only for the default Steam folder list and the Windows registry lookup. Steam's text
   `.vdf`/`.acf` files are parsed by `native/lilypad_core/src/vdf.rs`; reuse it rather than writing another parser.

@@ -41,6 +41,9 @@ public class UniversalStubbedGameLocator<TGame> : IGameLocator, IDisposable
         _gameFolder = gameFolder is { } relative ? _path.Path.Combine(relative) : _path.Path;
         _gameFolder.CreateDirectory();
 
+        // An installed game always has its game folder, which can be inside the folder the store reports
+        foreach (var result in Locate()) _game.GetLocations(fileSystem, result)[LocationId.Game].CreateDirectory();
+
         if (gameFiles is null) return;
         foreach (var gameFile in gameFiles)
         {

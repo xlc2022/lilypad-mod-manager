@@ -13,6 +13,7 @@ pub mod collection_link;
 pub mod cyberpunk_layout;
 mod cyberpunk_version;
 pub mod db;
+pub mod disk_case;
 pub mod fingerprint;
 pub mod game_folder;
 pub mod gog_account;
@@ -1025,6 +1026,31 @@ pub unsafe extern "C" fn lp_cyberpunk_layout_plan(
         |r: cyberpunk_layout::PlanRequest, _, _| {
             Ok::<_, fingerprint::ScanError>(cyberpunk_layout::plan(&r))
         },
+    )
+}
+
+/// Spells file paths with the folder and file names that exist on disk, ignoring case. `request` is a UTF-8 JSON
+/// `disk_case::SpellRequest`; the result is a JSON `disk_case::SpellResult`. `cancel` and `progress` are ignored.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_disk_spell_paths(
+    request: *const u8,
+    request_len: usize,
+    cancel: *const LpCancel,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    json_job(
+        request,
+        request_len,
+        cancel,
+        progress,
+        progress_context,
+        out,
+        |r: disk_case::SpellRequest, _, _| disk_case::spell(&r),
     )
 }
 
