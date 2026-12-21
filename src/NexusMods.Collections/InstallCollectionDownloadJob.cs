@@ -5,6 +5,7 @@ using DynamicData.Kernel;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Collections;
 using NexusMods.Abstractions.Collections.Types;
 using NexusMods.Abstractions.Collections.Json;
@@ -91,6 +92,9 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
     /// <inheritdoc/>
     public async ValueTask<LoadoutItemGroup.ReadOnly> StartAsync(IJobContext<InstallCollectionDownloadJob> context)
     {
+        // Patched files are stored before the records that use them are saved
+        await using var heldOffCleanup = await ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().HoldOffAsync(context.CancellationToken);
+
         var (group, patchedFiles) = await Install(context);
 
         using var tx = Connection.BeginTransaction();

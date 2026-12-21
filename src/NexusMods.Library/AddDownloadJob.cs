@@ -6,6 +6,8 @@ using NexusMods.Paths;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
 
+using NexusMods.Abstractions.GC;
+
 namespace NexusMods.Library;
 
 internal class AddDownloadJob : IJobDefinitionWithStart<AddDownloadJob, LibraryFile.ReadOnly>, IAddDownloadJob
@@ -34,6 +36,9 @@ internal class AddDownloadJob : IJobDefinitionWithStart<AddDownloadJob, LibraryF
         await DownloadJob;
 
         await context.YieldAsync();
+
+        // The files are stored before the records that use them are saved
+        await using var heldOffCleanup = await ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().HoldOffAsync(context.CancellationToken);
         using var tx = Connection.BeginTransaction();
 
         var libraryFile = await AddLibraryFileJob.Create(ServiceProvider, tx, DownloadJob.Result);

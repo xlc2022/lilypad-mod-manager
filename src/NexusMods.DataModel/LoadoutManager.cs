@@ -516,6 +516,8 @@ internal partial class LoadoutManager : ILoadoutManager
 
     public async Task<LoadoutItemGroup.ReadOnly> InstallItemWrapper(LoadoutId targetLoadout, Func<ITransaction, Task<LoadoutItemGroupId>> func)
     {
+        // Installing can store files, which are used only once the transaction is committed
+        await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync();
         using var tx = _connection.BeginTransaction();
 
         var groupId = await func(tx);
@@ -549,6 +551,9 @@ internal partial class LoadoutManager : ILoadoutManager
         var job = InstallLoadoutItemJob.Create(_serviceProvider, libraryItem, targetLoadout, tx, groupId: parent, installer: installer, fallbackInstaller: fallbackInstaller);
         return _jobMonitor.Begin(job, async context =>
         {
+            // Installers can store files, which are used only once the transaction is committed
+            await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync(context.CancellationToken);
+
             var result = await job.StartAsync(context);
             var targetId = result.GroupTxId;
             tx.Add(new AddPriorityTxFunc(targetLoadout, targetId));
@@ -720,6 +725,7 @@ internal partial class LoadoutManager : ILoadoutManager
             var index = Array.FindLastIndex(priorities, model => toRemove.Contains(LoadoutItemGroupId.From(model.TargetId)));
             var below = priorities.Take(Math.Max(index, 0)).Reverse().FirstOrOptional(model => !toRemove.Contains(LoadoutItemGroupId.From(model.TargetId)));
 
+            await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync();
             using var tx = _connection.BeginTransaction();
             RemoveItems(tx, toRemove);
             var installed = await InstallItem(libraryItemToInstall, loadoutId, inputTx: tx, parent: LoadoutItemGroupId.From(groups.Key));

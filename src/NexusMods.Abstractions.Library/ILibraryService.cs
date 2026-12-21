@@ -71,6 +71,10 @@ public interface ILibraryService
     /// <summary>
     /// Adds a library file.
     /// </summary>
+    /// <remarks>
+    /// Stores the file's contents right away. Hold the garbage collector off with
+    /// <see cref="IGarbageCollectorRunner.HoldOffAsync"/> until <paramref name="transaction"/> is committed.
+    /// </remarks>
     Task<LibraryFile.New> AddLibraryFile(ITransaction transaction, AbsolutePath source);
 
     /// <summary>

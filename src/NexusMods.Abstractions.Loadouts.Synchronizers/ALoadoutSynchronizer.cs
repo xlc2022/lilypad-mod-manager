@@ -450,6 +450,8 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// <inheritdoc />
     public async Task<Loadout.ReadOnly> RunActions(Dictionary<GamePath, SyncNode> syncTree, Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job = null)
     {
+        // Files are backed up before the records that use them are saved
+        await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync();
         using var _ = await _lock.LockAsync();
         using var tx = Connection.BeginTransaction();
         var gameMetadataId = loadout.InstallationId;
@@ -756,6 +758,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// </summary>
     public async Task RunActions(Dictionary<GamePath, SyncNode> syncTree, GameInstallation gameInstallation)
     {
+        await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync();
         using var _ = await _lock.LockAsync();
         using var tx = Connection.BeginTransaction();
 
@@ -1121,6 +1124,9 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// <inheritdoc />
     public virtual async Task<Loadout.ReadOnly> Synchronize(Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job = null)
     {
+        // The plan relies on which files are stored, so they have to stay until its records are saved
+        await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync();
+
         loadout = loadout.Rebase();
         
         // Update locator IDs before building the sync tree

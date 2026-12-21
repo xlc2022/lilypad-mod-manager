@@ -7,6 +7,7 @@ using System.Text;
 using AvaloniaEdit.Document;
 using JetBrains.Annotations;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Sdk.Settings;
 using NexusMods.App.UI.Extensions;
@@ -51,6 +52,7 @@ public class TextEditorPageViewModel : APageViewModel<ITextEditorPageViewModel>,
         ILogger<TextEditorPageViewModel> logger,
         IWindowManager windowManager,
         IFileStore fileStore,
+        IGarbageCollectorRunner garbageCollectorRunner,
         IConnection connection,
         ISettingsManager settingsManager) : base(windowManager)
     {
@@ -93,6 +95,9 @@ public class TextEditorPageViewModel : APageViewModel<ITextEditorPageViewModel>,
             var bytes = Encoding.UTF8.GetBytes(text);
             var hash = Hash.From(XxHash3.HashToUInt64(bytes));
             var size = Size.From((ulong)bytes.Length);
+
+            // The new contents are stored before the record that uses them is saved
+            await using var heldOffCleanup = await garbageCollectorRunner.HoldOffAsync();
 
             using (var streamFactory = new MemoryStreamFactory(Context.FilePath, new MemoryStream(bytes, writable: false)))
             {

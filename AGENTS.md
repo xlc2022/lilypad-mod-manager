@@ -121,6 +121,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - `GamePath` ignores case, but Linux file systems don't. Code that extracts, deletes or backs up game files must get
   the real path from `DiskCasing.Resolve` (`native/lilypad_core/src/disk_case.rs`; `ResolveOnDisk` in
   `ALoadoutSynchronizer`), which spells a path the way the disk already does.
+- The file store's cleanup (`IGarbageCollectorRunner`) deletes every stored file that no record uses, and every apply
+  runs it. Code that stores files and saves the records that use them afterwards must hold it off until the commit:
+  `await using var heldOffCleanup = await garbageCollectorRunner.HoldOffAsync();` before the transaction.
 - `SortOrder.ParentEntity` stores an entity id inside a number, so a temporary id in it is not replaced on commit.
   Commit the parent first, then write the sort order with the real id.
 - Steam games are found by the Rust library (`native/lilypad_core/src/steam.rs`, called from `SteamLocator`).
