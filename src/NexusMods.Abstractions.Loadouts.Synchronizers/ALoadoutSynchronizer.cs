@@ -18,6 +18,7 @@ using NexusMods.MnemonicDB.Abstractions.IndexSegments;
 using NexusMods.MnemonicDB.Abstractions.Query;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Native.Loadouts;
+using NexusMods.Native.FileSystems;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
@@ -163,12 +164,29 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 directoriesToDelete.Add(highestEmptyDirectory.Value);
         }
 
-        foreach (var dir in directoriesToDelete)
+        foreach (var dir in ResolveOnDisk(directoriesToDelete, installation.Locations).Values)
         {
             // Could have other empty directories as children, so we need to delete recursively
-            installation.Locations.ToAbsolutePath(dir).DeleteDirectory(recursive: true);
+            dir.DeleteDirectory(recursive: true);
         }
     }
+
+    /// <summary>
+    /// Where the files are on disk. The loadout can spell a path with other casing than the disk, which are two
+    /// different files on Linux but one and the same for the app and for the game.
+    /// </summary>
+    private static Dictionary<GamePath, AbsolutePath> ResolveOnDisk(IEnumerable<GamePath> paths, GameLocations locations)
+    {
+        var gamePaths = paths.ToArray();
+        var resolved = DiskCasing.Resolve(gamePaths.Select(path => (locations[path.LocationId].Path, path.Path)).ToArray());
+
+        var result = new Dictionary<GamePath, AbsolutePath>(gamePaths.Length);
+        for (var i = 0; i < gamePaths.Length; i++) result[gamePaths[i]] = resolved[i];
+        return result;
+    }
+
+    private static Dictionary<GamePath, AbsolutePath> ResolveOnDisk(Dictionary<GamePath, SyncNode> syncTree, Actions action, GameLocations locations) =>
+        ResolveOnDisk(syncTree.Where(kv => kv.Value.Actions.HasFlag(action)).Select(static kv => kv.Key), locations);
 
 #region ILoadoutSynchronizer Implementation
 
@@ -670,22 +688,37 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         Logger.LogInformation("Updated {Count} recorded original files of {Game} that its update changed or removed", changed, installation.Game.DisplayName);
     }
 
+    /// <summary>
+    /// The original files of the loadout's game version with their hashes: from the hash database and from the files
+    /// recorded for a version it doesn't know.
+    /// </summary>
+    private Dictionary<GamePath, HashSet<Hash>> GetVersionFiles(Loadout.ReadOnly loadout)
+    {
+        var files = new Dictionary<GamePath, HashSet<Hash>>();
+        foreach (var file in _fileHashService.GetGameFiles((loadout.Installation.Store, loadout.LocatorIds.ToArray())))
+            Add(file.Path, file.Hash);
+        foreach (var localFile in LocalGameFile.FindByGame(loadout.Db, loadout.InstallationId))
+            Add(localFile.Path, localFile.Hash);
+        return files;
+
+        void Add(GamePath path, Hash hash)
+        {
+            ref var hashes = ref CollectionsMarshal.GetValueRefOrAddDefault(files, path, out _);
+            hashes ??= [];
+            hashes.Add(hash);
+        }
+    }
+
     private async ValueTask<Loadout.ReadOnly> ReprocessOverrides(Loadout.ReadOnly loadout)
     {
-        // Make a lookup set of the new files based on current locator IDs
-        var versionFiles = _fileHashService
-            .GetGameFiles((loadout.Installation.Store, loadout.LocatorIds.ToArray()))
-            .Select(file => file.Path)
-            .ToHashSet();
+        var versionFiles = GetVersionFiles(loadout);
 
-        foreach (var localFile in LocalGameFile.FindByGame(loadout.Db, loadout.InstallationId))
-            versionFiles.Add(localFile.Path);
-
-        // Find all files in the overrides that match a path in the new files
+        // Find all files in the overrides that are the game's own files. A game file with other contents, or one that
+        // was deleted, is a change the user made and stays in the overrides.
         var toDelete = from grp in LoadoutItem.FindByLoadout(loadout.Db, loadout).OfTypeLoadoutItemGroup().OfTypeLoadoutOverridesGroup()
             from item in grp.AsLoadoutItemGroup().Children.OfTypeLoadoutItemWithTargetPath()
             let path = (GamePath)item.TargetPath
-            where versionFiles.Contains(path)
+            where LoadoutFile.Hash.TryGetValue(item, out var hash) && versionFiles.TryGetValue(path, out var gameHashes) && gameHashes.Contains(hash)
             select item;
 
         // No files to process, return early
@@ -825,6 +858,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
     private void ActionAddReifiedDelete(Dictionary<GamePath, SyncNode> groupings, Loadout.ReadOnly loadout, ITransaction tx, ref EntityId? overridesGroup)
     {
+        var otherSources = new Lazy<HashSet<GamePath>>(() => FilesOutsideOverrides(loadout));
 
         foreach (var (path, node) in groupings)
         {
@@ -850,7 +884,9 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
                     // If we found a match, we need to remove the entity itself
                     tx.Delete(match, recursive: false);
-                    continue;
+
+                    // A mod or the game also has this file: without a deleted file it would come back
+                    if (!otherSources.Value.Contains(path)) continue;
                 }
             }
                 
@@ -871,9 +907,25 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         }
     }
 
+    /// <summary>
+    /// Paths of the files the loadout gets from its mods (disabled ones too) and from the game, without the overrides.
+    /// </summary>
+    private HashSet<GamePath> FilesOutsideOverrides(Loadout.ReadOnly loadout)
+    {
+        var paths = GetVersionFiles(loadout).Keys.ToHashSet();
+        foreach (var item in LoadoutItem.FindByLoadout(loadout.Db, loadout).OfTypeLoadoutItemWithTargetPath())
+        {
+            if (LoadoutOverridesGroup.Load(loadout.Db, item.AsLoadoutItem().ParentId).IsValid()) continue;
+            paths.Add(item.TargetPath);
+        }
+
+        return paths;
+    }
+
     private async Task ActionExtractToDisk(Dictionary<GamePath, SyncNode> groupings, GameLocations gameLocations, ITransaction tx, EntityId gameMetadataId, SynchronizeLoadoutJob? job = null)
     {
         List<(Hash Hash, AbsolutePath Path)> toExtract = [];
+        var diskPaths = ResolveOnDisk(groupings, Actions.ExtractToDisk, gameLocations);
         
         foreach (var (path, node) in groupings)
         {
@@ -882,7 +934,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             
             Debug.Assert(node.Loadout.Hash != Hash.Zero, "Loadout hash is zero, this should not happen");
 
-            var resolvedPath = gameLocations.ToAbsolutePath(path);
+            var resolvedPath = diskPaths[path];
             toExtract.Add((node.Loadout.Hash, resolvedPath));
         }
 
@@ -899,7 +951,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 if (!node.Actions.HasFlag(Actions.ExtractToDisk))
                     continue;
 
-                var resolvedPath = gameLocations.ToAbsolutePath(gamePath);
+                var resolvedPath = diskPaths[gamePath];
                 var writeTimeUtc = new DateTimeOffset(resolvedPath.FileInfo.LastWriteTimeUtc);
                 
                 // Reuse the old disk state entry if it exists
@@ -958,6 +1010,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         var deleteFileCount = groupings.Sum(static x => x.Value.Actions.HasFlag(Actions.DeleteFromDisk) ? 1 : 0);
         
         // Delete files from disk
+        var diskPaths = ResolveOnDisk(groupings, Actions.DeleteFromDisk, gameLocations);
         foreach (var (path, node) in groupings)
         {
             if (!node.Actions.HasFlag(Actions.DeleteFromDisk))
@@ -967,7 +1020,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 job?.SetStatus($"({itemIndex}/{deleteFileCount}) Deleting files");
             itemIndex++;
 
-            var resolvedPath = gameLocations.ToAbsolutePath(path);
+            var resolvedPath = diskPaths[path];
             resolvedPath.Delete();
 
             // Only delete the entry if we're not going to replace it
@@ -1025,6 +1078,10 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     // Update the file entry
                     tx.Add(existingRecord.Value.Id, LoadoutFile.Hash, node.Disk.Hash);
                     tx.Add(existingRecord.Value.Id, LoadoutFile.Size, node.Disk.Size);
+
+                    // The user put back a file they had deleted, so it is no longer a deleted file
+                    if (existingRecord.Value.TryGetAsDeletedFile(out var deletedFile))
+                        tx.Retract(existingRecord.Value.Id, DeletedFile.Reason, deletedFile.Reason);
                     
                     // Mark that we ingested a file
                     ingestedFiles = true;
@@ -1232,13 +1289,14 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         // Backup the files that are new or changed
         var archivedFiles = new ConcurrentBag<ArchivedFileEntry>();
         var pinnedFileHashes = new ConcurrentBag<Hash>();
+        var diskPaths = ResolveOnDisk(files, Actions.BackupFile, installation.Locations);
         await Parallel.ForEachAsync(files, async (item, _) =>
             {
                 var (gamePath, node) = item;
                 if (!node.Actions.HasFlag(Actions.BackupFile))
                     return;
 
-                var path = installation.Locations.ToAbsolutePath(gamePath);
+                var path = diskPaths[gamePath];
                 Debug.Assert(node.HaveDisk, "Node must have a disk entry to backup");
                 
                 if (await _fileStore.HaveFile(node.Disk.Hash))

@@ -17,8 +17,11 @@ public readonly record struct IndexedFile(string Root, string Path, ulong Size, 
 /// <summary>
 /// Result of <see cref="NativeFileIndexer.List"/>.
 /// </summary>
+/// <param name="Files">Every file that was found.</param>
+/// <param name="Errors">Files and folders that couldn't be read. An empty path means the whole root.</param>
+/// <param name="MissingRoots">Names of the roots that don't exist.</param>
 [PublicAPI]
-public record IndexListing(IReadOnlyList<IndexedFile> Files, IReadOnlyList<FingerprintSkippedFile> Errors);
+public record IndexListing(IReadOnlyList<IndexedFile> Files, IReadOnlyList<FingerprintSkippedFile> Errors, IReadOnlyList<string> MissingRoots);
 
 /// <summary>
 /// How <see cref="NativeFileIndexer.HashFiles"/> hashes.
@@ -44,7 +47,8 @@ public enum NativeHashMode
 public static class NativeFileIndexer
 {
     /// <summary>
-    /// Lists every file under <paramref name="roots"/>. Folders that don't exist are skipped. Blocking.
+    /// Lists every file under <paramref name="roots"/>. Folders that don't exist are skipped and named in
+    /// <see cref="IndexListing.MissingRoots"/>. Blocking.
     /// </summary>
     public static IndexListing List(IReadOnlyList<FingerprintRoot> roots, CancellationToken cancellationToken = default)
     {
@@ -60,7 +64,7 @@ public static class NativeFileIndexer
             files[i] = new IndexedFile(f.Root, f.Path, f.Size, new DateTimeOffset(f.Modified, TimeSpan.Zero));
         }
 
-        return new IndexListing(files, listing.Errors);
+        return new IndexListing(files, listing.Errors, listing.Missing);
     }
 
     /// <summary>
@@ -122,7 +126,7 @@ public static class NativeFileIndexer
 
     private record ListRequest(IReadOnlyList<FingerprintRoot> Roots);
 
-    private record NativeListing(List<NativeListedFile> Files, List<FingerprintSkippedFile> Errors);
+    private record NativeListing(List<NativeListedFile> Files, List<FingerprintSkippedFile> Errors, List<string> Missing);
 
     private record NativeListedFile(string Root, string Path, ulong Size, long Modified);
 

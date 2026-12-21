@@ -61,6 +61,14 @@ public static unsafe class LilypadCore
         => Invoke(requestJson, null, cancellationToken, &IndexListAdapter);
 
     /// <summary>
+    /// Spells file paths the way the disk does, as JSON. See <c>disk_case::SpellRequest</c> and
+    /// <c>disk_case::SpellResult</c> in the Rust code.
+    /// </summary>
+    /// <exception cref="NativeCallException">A folder couldn't be read.</exception>
+    public static byte[] DiskSpellPaths(ReadOnlySpan<byte> requestJson)
+        => Invoke(requestJson, null, CancellationToken.None, &NativeMethods.lp_disk_spell_paths);
+
+    /// <summary>
     /// Hashes many files at once, as JSON. See <c>index::HashRequest</c> and <c>index::HashResults</c> in the Rust code.
     /// </summary>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>

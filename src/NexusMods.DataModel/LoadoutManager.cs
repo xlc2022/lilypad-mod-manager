@@ -27,6 +27,7 @@ using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
+using OneOf;
 
 namespace NexusMods.DataModel;
 
@@ -262,6 +263,12 @@ internal partial class LoadoutManager : ILoadoutManager
             entityIdList[item.Id] = tx.TempId();
         }
 
+        // Which mod wins a file conflict
+        foreach (var priority in LoadoutItemGroupPriority.FindByLoadout(loadout.Db, loadout))
+        {
+            entityIdList[priority.Id] = tx.TempId();
+        }
+
         foreach (var (oldId, newId) in entityIdList)
         {
             // Get the original entity
@@ -293,14 +300,77 @@ internal partial class LoadoutManager : ILoadoutManager
         tx.Add(newLoadoutId, Loadout.ShortName, newShortName);
 
         var result = await tx.Commit();
-        var newLoadout = Loadout.Load(result.Db, result[newLoadoutId]);
-        return newLoadout;
+        var realIds = entityIdList.ToDictionary(static kv => kv.Key, kv => result[kv.Value]);
+        return await CopySortOrders(loadout, result[newLoadoutId], realIds);
 
         // Local function to remap entity ids in the format Attribute.Remap wants
         EntityId RemapFn(EntityId entityId)
         {
             return entityIdList.GetValueOrDefault(entityId, entityId);
         }
+    }
+
+    /// <summary>
+    /// Gives a copied loadout the load orders of the original.
+    /// </summary>
+    /// <remarks>
+    /// Runs after the copy was committed: a load order stores the id of its owner inside a number, and temporary ids
+    /// in there aren't replaced by the real ones on commit.
+    /// </remarks>
+    private async ValueTask<Loadout.ReadOnly> CopySortOrders(Loadout.ReadOnly source, LoadoutId copyId, Dictionary<EntityId, EntityId> copiedIds)
+    {
+        using var tx = _connection.BeginTransaction();
+        tx.Add(copyId, (tx, db, id) =>
+        {
+            var copy = Loadout.Load(db, id);
+            if (!copy.IsValid() || !copy.IsVisible()) return;
+
+            var orderAttributes = OwnAttributes(SortOrder.Loadout, SortOrder.ParentEntity);
+            foreach (var order in SortOrder.FindByLoadout(source.Db, source))
+            {
+                var isKnownParent = copiedIds.TryGetValue(order.ParentEntity.Match(static x => x.Value, static x => x.Value), out var newParentId);
+                if (!isKnownParent) continue;
+                var parent = order.ParentEntity.Match<OneOf<LoadoutId, CollectionGroupId>>(_ => LoadoutId.From(newParentId), _ => CollectionGroupId.From(newParentId));
+
+                // The game's load order manager reacts to the new loadout and may have made the order already
+                var existing = SortOrder.FindByParentEntity(db, parent).FirstOrOptional(x => x.SortOrderTypeId == order.SortOrderTypeId);
+                var orderId = existing.Convert(static x => x.Id).ValueOr(() => tx.TempId());
+                if (existing.HasValue)
+                {
+                    foreach (var item in db.Datoms(SortOrderItem.ParentSortOrder, orderId)) tx.Delete(item.E, recursive: false);
+                }
+                else
+                {
+                    tx.Add(orderId, SortOrder.Loadout, id.Value);
+                    tx.Add(orderId, SortOrder.ParentEntity, parent);
+                    CopyDatoms(order.Id, orderId, orderAttributes);
+                }
+
+                var itemAttributes = OwnAttributes(SortOrderItem.ParentSortOrder);
+                foreach (var item in source.Db.Datoms(SortOrderItem.ParentSortOrder, order.Id))
+                {
+                    var itemId = tx.TempId();
+                    tx.Add(itemId, SortOrderItem.ParentSortOrder, orderId);
+                    CopyDatoms(item.E, itemId, itemAttributes);
+                }
+            }
+
+            return;
+
+            HashSet<AttributeId> OwnAttributes(params IAttribute[] attributes) =>
+                attributes.Select(attribute => source.Db.AttributeCache.GetAttributeId(attribute.Id)).ToHashSet();
+
+            void CopyDatoms(EntityId from, EntityId to, HashSet<AttributeId> except)
+            {
+                foreach (var datom in source.Db.Get(from))
+                {
+                    if (!except.Contains(datom.A)) tx.Add(to, datom.A, datom.Prefix.ValueTag, datom.ValueSpan);
+                }
+            }
+        });
+
+        var result = await tx.Commit();
+        return Loadout.Load(result.Db, copyId);
     }
 
     public async ValueTask DeleteLoadout(LoadoutId loadoutId, GarbageCollectorRunMode gcRunMode = GarbageCollectorRunMode.DoNotRun, bool deactivateIfActive = true, CancellationToken cancellationToken = default)
@@ -452,7 +522,7 @@ internal partial class LoadoutManager : ILoadoutManager
         tx.Add(new AddPriorityTxFunc(targetLoadout, groupId));
 
         var result = await tx.Commit();
-        return LoadoutItemGroup.Load(result.Db, groupId);
+        return LoadoutItemGroup.Load(result.Db, result[groupId]);
     }
 
     public IJobTask<IInstallLoadoutItemJob, InstallLoadoutItemJobResult> InstallItem(
@@ -634,10 +704,38 @@ internal partial class LoadoutManager : ILoadoutManager
 
     public async ValueTask ReplaceItems(LoadoutId loadoutId, LoadoutItemGroupId[] groupsToRemove, LibraryItem.ReadOnly libraryItemToInstall)
     {
-        using var tx = _connection.BeginTransaction();
-        RemoveItems(tx, groupsToRemove);
-        await InstallItem(libraryItemToInstall, loadoutId, inputTx: tx);
-        await tx.Commit();
+        // The new item goes where the old one was: into the same collection (each of them, if there are several) and
+        // to the same place in the file conflict order.
+        var db = _connection.Db;
+        var groupsByParent = groupsToRemove
+            .Select(id => LoadoutItemGroup.Load(db, id))
+            .Where(static group => group.IsValid())
+            .GroupBy(static group => group.AsLoadoutItem().ParentId.Value)
+            .ToArray();
+
+        foreach (var groups in groupsByParent)
+        {
+            var toRemove = groups.Select(static group => group.LoadoutItemGroupId).ToArray();
+            var priorities = LoadoutItemGroupPriority.FindByLoadout(_connection.Db, loadoutId).OrderBy(static model => model.Priority).ToArray();
+            var index = Array.FindLastIndex(priorities, model => toRemove.Contains(LoadoutItemGroupId.From(model.TargetId)));
+            var below = priorities.Take(Math.Max(index, 0)).Reverse().FirstOrOptional(model => !toRemove.Contains(LoadoutItemGroupId.From(model.TargetId)));
+
+            using var tx = _connection.BeginTransaction();
+            RemoveItems(tx, toRemove);
+            var installed = await InstallItem(libraryItemToInstall, loadoutId, inputTx: tx, parent: LoadoutItemGroupId.From(groups.Key));
+            var result = await tx.Commit();
+
+            if (index == -1) continue;
+            var newPriority = LoadoutItemGroupPriority.FindByTarget(result.Db, result[installed.GroupTxId.Value]).Single();
+
+            using var orderTx = _connection.BeginTransaction();
+            orderTx.Add(new ResolveFileConflictsTxFunc(
+                loadoutId,
+                winnerIds: [newPriority.LoadoutItemGroupPriorityId],
+                loserId: below.Convert(static model => model.LoadoutItemGroupPriorityId)
+            ));
+            await orderTx.Commit();
+        }
     }
 
     public async ValueTask ResolveFileConflicts(LoadoutItemGroupPriorityId[] winnerIds, LoadoutItemGroupPriorityId loserId)

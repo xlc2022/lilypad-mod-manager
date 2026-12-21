@@ -387,6 +387,16 @@ namespace NexusMods.Native
         internal static extern int lp_cyberpunk_layout_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
+        ///  Spells file paths with the folder and file names that exist on disk, ignoring case. `request` is a UTF-8 JSON
+        ///  `disk_case::SpellRequest`; the result is a JSON `disk_case::SpellResult`. `cancel` and `progress` are ignored.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_disk_spell_paths", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_disk_spell_paths(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
         ///  The text of Cyberpunk 2077's archive load order file (`archive/pc/mod/modlist.txt`) for an order of archives,
         ///  as Vortex writes it. `request` is a UTF-8 JSON `cyberpunk_layout::modlist::ModListRequest`; the result is a JSON
         ///  `cyberpunk_layout::modlist::ModListResult`. `cancel` and `progress` are ignored.

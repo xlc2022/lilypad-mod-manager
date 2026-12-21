@@ -308,9 +308,12 @@ impl Store {
 
     /// A consistent read view of the store as of the last committed transaction.
     pub fn snapshot(&self) -> Result<Snapshot> {
-        // Take the transaction id first: the read view is then at least as new as the id it reports.
-        let tx_id = self.last_tx();
+        // No transaction may commit between reading the id and opening the read view, or the view would hold datoms
+        // newer than the id it reports.
+        let writer = self.writer.lock().unwrap();
+        let tx_id = writer.last_tx;
         let read = self.db.begin_read()?;
+        drop(writer);
         let table = read.open_table(DATOMS)?;
         Ok(Snapshot { table, tx_id })
     }

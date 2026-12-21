@@ -115,6 +115,14 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
         await FetchMetadata(context);
 
         await context.YieldAsync();
+
+        // Without range requests the server sends the whole file again, so it has to be written from the start.
+        if (_state.TotalBytesDownloaded > Size.Zero && !_state.AcceptRanges.ValueOr(static () => false))
+        {
+            Logger.LogInformation("The server doesn't support range requests, restarting the download from `{PageUri}`", DownloadPageUri);
+            _state.TotalBytesDownloaded = Size.Zero;
+        }
+
         await using var fileStream = Destination.Open(FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
 
         fileStream.Position = (long)_state.TotalBytesDownloaded.Value;

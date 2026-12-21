@@ -64,8 +64,17 @@ internal class GameLocationsService : IGameLocationsService
         }
 
         var listing = NativeFileIndexer.List(roots, cancellationToken);
+
+        // Without its folder (an unmounted drive, a moved game) every file would look like the user deleted it.
+        if (listing.MissingRoots.Contains(LocationId.Game.ToString()))
+            throw new DirectoryNotFoundException($"The folder of {installation.Game.DisplayName} doesn't exist: `{rootPaths[LocationId.Game.ToString()]}`");
+
+        var unreadable = new List<AbsolutePath>();
         foreach (var error in listing.Errors)
+        {
             _logger.LogWarning("Couldn't read `{Path}` in {Root} while indexing: {Reason}", error.Path, error.Root, error.Reason);
+            unreadable.Add(rootPaths[error.Root].Combine(RelativePath.FromUnsanitizedInput(error.Path)));
+        }
 
         var seenPaths = new HashSet<GamePath>();
         var toHash = new List<(GamePath GamePath, AbsolutePath File, IndexedFile Info, bool IsNew)>();
@@ -100,10 +109,21 @@ internal class GameLocationsService : IGameLocationsService
             else modifiedFiles[gamePath] = result;
         }
 
+        // A file that couldn't be read is still there: keep what the last scan knew about it.
+        var removedFiles = previousDiskState.Keys
+            .Except(seenPaths)
+            .Where(gamePath =>
+            {
+                if (unreadable.Count == 0) return true;
+                var file = installation.Locations.ToAbsolutePath(gamePath);
+                return !unreadable.Any(path => file == path || file.InFolder(path));
+            })
+            .ToFrozenSet();
+
         return new IndexGameResult(
             NewFiles: newFiles.ToFrozenDictionary(),
             ModifiedFiles: modifiedFiles.ToFrozenDictionary(),
-            RemovedFiles: previousDiskState.Keys.Except(seenPaths).ToFrozenSet()
+            RemovedFiles: removedFiles
         );
     }
 
