@@ -2,6 +2,7 @@ using System.Text.Json;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Collections;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Games.FileHashes;
@@ -115,6 +116,7 @@ public class LoadoutImporter
     private readonly IServiceProvider _serviceProvider;
     private readonly IConnection _connection;
     private readonly IFileStore _fileStore;
+    private readonly IGarbageCollectorRunner _garbageCollectorRunner;
     private readonly IGameRegistry _gameRegistry;
     private readonly IFileHashesService _fileHashesService;
     private readonly TemporaryFileManager _temporaryFileManager;
@@ -129,6 +131,7 @@ public class LoadoutImporter
         _logger = serviceProvider.GetRequiredService<ILogger<LoadoutImporter>>();
         _connection = serviceProvider.GetRequiredService<IConnection>();
         _fileStore = serviceProvider.GetRequiredService<IFileStore>();
+        _garbageCollectorRunner = serviceProvider.GetRequiredService<IGarbageCollectorRunner>();
         _gameRegistry = serviceProvider.GetRequiredService<IGameRegistry>();
         _fileHashesService = serviceProvider.GetRequiredService<IFileHashesService>();
         _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();
@@ -199,6 +202,9 @@ public class LoadoutImporter
 
         // Start the game's load order manager now, so it sees the new loadout as soon as it exists.
         _ = installation.GetGame().SortOrderManager;
+
+        // The files are stored long before the records that use them are saved
+        await using var heldOffCleanup = await _garbageCollectorRunner.HoldOffAsync(cancellationToken);
 
         // 1. Get every library item the mods were installed from.
         var (resolvedLibraryItems, embeddedToCreate, downloaded, reused) = await ResolveLibraryItems(manifest, cancellationToken);

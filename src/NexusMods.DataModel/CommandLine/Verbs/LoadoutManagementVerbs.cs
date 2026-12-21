@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileSystemGlobbing;
+using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Cli;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Games.FileHashes;
@@ -104,8 +105,11 @@ public static class LoadoutManagementVerbs
         [Injected] IRenderer renderer,
         [Option("l", "loadout", "Loadout to backup files for")]
         Loadout.ReadOnly loadout,
-        [Injected] IFileStore fileStore)
+        [Injected] IFileStore fileStore,
+        [Injected] IGarbageCollectorRunner garbageCollectorRunner,
+        [Injected] IConnection connection)
     {
+        await using var heldOffCleanup = await garbageCollectorRunner.HoldOffAsync();
         var game = loadout.InstallationInstance.GetGame();
         var gameInstallation = loadout.InstallationInstance;
         var tree = await game.Synchronizer.BuildSyncTree(loadout);
@@ -118,6 +122,18 @@ public static class LoadoutManagementVerbs
         
         var entries = toBackup.Select(f => new ArchivedFileEntry(new NativeFileStreamFactory(f.Path), f.Hash, f.Size)).ToArray();
         await fileStore.BackupFiles(entries);
+
+        // Without a record of the backup, the next cleanup would delete it
+        using var tx = connection.BeginTransaction();
+        foreach (var hash in toBackup.Select(static file => file.Hash).Distinct())
+        {
+            _ = new GameBackedUpFile.New(tx)
+            {
+                GameInstallId = loadout.InstallationId,
+                Hash = hash,
+            };
+        }
+        await tx.Commit();
         return 0;
     }
 

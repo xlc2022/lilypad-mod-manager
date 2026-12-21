@@ -5,6 +5,8 @@ using NexusMods.Paths;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
 
+using NexusMods.Abstractions.GC;
+
 namespace NexusMods.Library;
 
 internal class AddLocalFileJob : IJobDefinitionWithStart<AddLocalFileJob, LocalFile.ReadOnly>, IAddLocalFile
@@ -27,6 +29,8 @@ internal class AddLocalFileJob : IJobDefinitionWithStart<AddLocalFileJob, LocalF
 
     public async ValueTask<LocalFile.ReadOnly> StartAsync(IJobContext<AddLocalFileJob> context)
     {
+        // The files are stored before the records that use them are saved
+        await using var heldOffCleanup = await ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().HoldOffAsync(context.CancellationToken);
         using var tx = Connection.BeginTransaction();
         var libraryFile = await AddLibraryFileJob.Create(ServiceProvider, tx, FilePath);
 
