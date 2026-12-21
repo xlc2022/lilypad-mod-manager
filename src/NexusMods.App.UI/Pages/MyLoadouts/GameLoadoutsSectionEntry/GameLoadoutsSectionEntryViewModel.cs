@@ -154,19 +154,19 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             var progress = new LoadoutImportProgressOverlayViewModel(options.Name ?? manifest.LoadoutName);
             serviceProvider.GetRequiredService<IOverlayController>().Enqueue(progress);
 
-            LoadoutImportResult result;
+            LoadoutImportResult? result;
             try
             {
-                result = await Task.Run(() => importer.Import(paths[0], _gameInstallation, options, progress.CancellationToken));
-            }
-            catch (OperationCanceledException)
-            {
-                return;
+                result = await RunUnlessCancelledByUser(
+                    token => Task.Run(() => importer.Import(paths[0], _gameInstallation, options, token)),
+                    progress.CancellationToken
+                );
             }
             finally
             {
                 progress.Close();
             }
+            if (result is null) return;
 
             var description = string.Format(Language.LoadoutImport_DoneDescription, result.Loadout.Name);
             var details = result.Warnings.Count == 0 ? null : string.Join("\n", result.Warnings.Select(w => "- " + w));
@@ -177,10 +177,32 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             var details = string.Join("\n", e.Downloads.Select(d => $"- [{d.Name}]({d.Uri})"));
             await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message, details);
         }
+        catch (OperationCanceledException e)
+        {
+            serviceProvider.GetRequiredService<ILogger<GameLoadoutsSectionEntryViewModel>>().LogError(e, "Import of setup file {Path} was interrupted", paths[0]);
+            await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, Language.LoadoutImport_InterruptedDescription);
+        }
         catch (Exception e)
         {
             serviceProvider.GetRequiredService<ILogger<GameLoadoutsSectionEntryViewModel>>().LogError(e, "Failed to import setup file {Path}", paths[0]);
             await MessageBoxOkViewModel.Show(serviceProvider, Language.LoadoutImport_FailedTitle, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Runs the import and returns null when the user cancelled it. A download that times out, or is cancelled on
+    /// the Downloads page, also ends in an <see cref="OperationCanceledException"/>; that one is a failure and is thrown.
+    /// </summary>
+    internal static async Task<T?> RunUnlessCancelledByUser<T>(Func<CancellationToken, Task<T>> import, CancellationToken userCancellation)
+        where T : class
+    {
+        try
+        {
+            return await import(userCancellation);
+        }
+        catch (OperationCanceledException) when (userCancellation.IsCancellationRequested)
+        {
+            return null;
         }
     }
 

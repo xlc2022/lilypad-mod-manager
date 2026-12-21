@@ -45,9 +45,10 @@ Nexus Mods collections in the loadout keep their link to Nexus Mods (see [Collec
     usual.
 
 ??? note "Names the other computer allows but Windows doesn't"
-    A setup exported from Linux can carry file names Windows refuses, such as a question mark. Windows would fail
-    to apply the loadout because it can't create those files. Lilypad replaces the characters Windows doesn't allow
-    with `_` when it imports such names, and lists every rename it made as a warning after the import.
+    A setup exported from Linux can carry file names Windows refuses: names with a question mark, names that end in
+    a dot or a space, or names Windows keeps for devices, such as `aux`. Windows would fail to apply the loadout
+    because it can't create those files. Lilypad changes such names with `_` when it imports them, adds a number if
+    another file already has the new name, and lists every rename it made as a warning after the import.
 
 ## Checking that two computers run the same setup
 After applying an imported loadout, click the check button on its card ("Check that this game folder matches a

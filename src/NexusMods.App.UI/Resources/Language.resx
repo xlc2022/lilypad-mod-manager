@@ -123,7 +123,10 @@
         <value>The game failed to start (exit code 0xC0000139): a program file it loads is missing something it needs. On a fresh install, start the game once from its store's launcher (Steam, GOG Galaxy or another), accept any license agreement it shows, then try again. If mods are applied, a mod's DLL file may not match this game version: update or disable mods that add DLL files, such as script extenders and plugin loaders. If neither helps, verify the game files in your store's launcher.</value>
     </data>
     <data name="LaunchButtonViewModel_LaunchGame_Failed_Description" xml:space="preserve">
-        <value>The game failed to start (exit code {0}). Check the app logs for more details.</value>
+        <value>The game closed with an error (exit code {0}). Check the app logs for more details.</value>
+    </data>
+    <data name="LaunchButtonViewModel_LaunchGame_ClosedWithError_Title" xml:space="preserve">
+        <value>Game closed with an error</value>
     </data>
     <data name="LaunchButtonViewModel_LaunchGame_Failed_Title" xml:space="preserve">
         <value>Game failed to start</value>
@@ -1385,6 +1388,9 @@ Keep the downloaded files in your library in case you want to retry the installa
     </data>
     <data name="LoadoutImport_FailedTitle" xml:space="preserve">
         <value>Import failed</value>
+    </data>
+    <data name="LoadoutImport_InterruptedDescription" xml:space="preserve">
+        <value>The import stopped because a download timed out or was cancelled. Import the setup file again to continue. Mods that finished downloading are kept.</value>
     </data>
     <data name="LoadoutImport_UnknownVersionTitle" xml:space="preserve">
         <value>Unknown game version</value>

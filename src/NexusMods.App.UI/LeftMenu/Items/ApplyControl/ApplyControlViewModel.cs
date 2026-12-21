@@ -46,9 +46,7 @@ public class ApplyControlViewModel : AViewModel<IApplyControlViewModel>, IApplyC
     [Reactive] public bool IsProcessing { get; private set; }
     [Reactive] public string ApplyButtonText { get; private set; } = Language.ApplyControlViewModel__APPLY;
 
-    // OneWayBind pushes this initial value over the XAML's static "Applying..." at activation,
-    // so keep it as the fallback text the bar shows before the first job status arrives.
-    [Reactive] public string ProcessingText { get; private set; } = "Applying...";
+    [Reactive] public string ProcessingText { get; private set; } = Language.ApplyingControlView__ApplyingText;
     [Reactive] public bool IsLaunchButtonEnabled { get; private set; } = true;
 
     public ILaunchButtonViewModel LaunchButtonViewModel { get; }
@@ -143,20 +141,33 @@ public class ApplyControlViewModel : AViewModel<IApplyControlViewModel>, IApplyC
                     .Subscribe(isApplying => IsApplying = isApplying)
                     .DisposeWith(disposables);
                 
-                _jobMonitor.ObserveActiveJobs<SynchronizeLoadoutJob>()
-                    .Prepend(ChangeSet<IJob, JobId>.Empty)
-                    .QueryWhenChanged(jobs =>
-                        {
-                            if (jobs.Items.FirstOrDefault()?.Definition is SynchronizeLoadoutJob sJob && sJob.LoadoutId == loadoutId)
-                                return sJob.StatusMessage.AsSystemObservable();
-                            return new BindableReactiveProperty<string>(value: "").AsSystemObservable();
-                        }
-                    ).Switch()
+                ObserveStatusText(_jobMonitor, loadoutId)
                     .OnUI()
                     .Subscribe(status => ProcessingText = status)
                     .DisposeWith(disposables);
             }
         );
+    }
+
+    /// <summary>
+    /// The text of the progress bar: the status of this loadout's running synchronize job, or "Applying..." when
+    /// there is no job or it has no status yet.
+    /// </summary>
+    internal static IObservable<string> ObserveStatusText(IJobMonitor jobMonitor, LoadoutId loadoutId)
+    {
+        return jobMonitor.ObserveActiveJobs<SynchronizeLoadoutJob>()
+            .Prepend(ChangeSet<IJob, JobId>.Empty)
+            .QueryWhenChanged(jobs =>
+                {
+                    var job = jobs.Items
+                        .Select(j => j.Definition)
+                        .OfType<SynchronizeLoadoutJob>()
+                        .FirstOrDefault(j => j.LoadoutId == loadoutId);
+                    return job is null ? Observable.Return("") : job.StatusMessage.AsSystemObservable();
+                }
+            )
+            .Switch()
+            .Select(status => string.IsNullOrEmpty(status) ? Language.ApplyingControlView__ApplyingText : status);
     }
 
     private async Task Apply()

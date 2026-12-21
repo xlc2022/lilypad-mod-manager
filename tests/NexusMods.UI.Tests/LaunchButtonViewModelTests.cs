@@ -25,7 +25,9 @@ public class LaunchButtonViewModelTests
     {
         var (title, description) = LaunchButtonViewModel.GetLaunchFailureMessage(1);
 
-        title.Should().Be(Language.LaunchButtonViewModel_LaunchGame_Failed_Title);
+        // A crash after hours of play ends here too, so the message must not say the game failed to start.
+        title.Should().Be(Language.LaunchButtonViewModel_LaunchGame_ClosedWithError_Title);
+        description.Should().NotContain("failed to start");
         description.Should().Contain("1");
     }
 }
