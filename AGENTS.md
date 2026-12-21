@@ -158,7 +158,8 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - Import planning is in Rust too (`native/lilypad_core/src/import.rs`, wrapped by `NativeSetupImport`): the format
   version check, matching attributes by name, translating record ids inside values, dropping parts of records that
   point at nothing on this machine, splitting out load orders, listing the file contents the loadout needs, and, on
-  Windows, renaming file paths with characters Windows refuses in a file name (a Linux setup can hold them). The
+  Windows, renaming file paths Windows doesn't accept (a Linux setup can hold them). The same path in several records
+  gets the same new path, since mods override each other by path; different paths never become the same one. The
   C# importer only downloads mods, restores stored files, and writes the planned values to MnemonicDB (ids of records
   created by the same import are filled in there, from `refs`). Value tags that hold a record id are hard-coded in
   `import.rs` (`Reference`, `Tuple3_Ref_UShort_Utf8I`); a new value tag that holds one must be added to that list.

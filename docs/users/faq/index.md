@@ -22,16 +22,18 @@ Export the loadout to a setup file and import it there. See [Setup Files](../fea
 These issues most often occur when your PC is not correctly handling Nexus Mods `nxm://` links. These links are used for communication between your web browser and the app. To reset the connection, see the [troubleshooting guide](./NexusModsDownloads.md).
 
 ## The game fails to start when I press Play
-Lilypad shows "Game failed to start" when the game closes with an error code before it runs. For code
-`0xC0000139`, a program file the game loads is missing something it needs. Two causes are common:
+Lilypad shows "Game failed to start" when the game closes with code `0xC0000139`: a program file the game loads is
+missing something it needs. Two causes are common:
 
 - **A fresh install that was never started from its store.** Start the game once from Steam, GOG Galaxy or your
   other launcher, accept any license agreement it shows, then press Play in Lilypad again.
 - **A mod's DLL file that doesn't match this game version**, often a script extender or plugin loader after a game
   patch. Update or disable mods that add DLL files, apply the loadout, and try again.
 
-If neither helps, verify the game files in your store's launcher. For any other code, check the
-[log files](./LogFiles.md).
+If neither helps, verify the game files in your store's launcher.
+
+For any other code, Lilypad shows "Game closed with an error". The game may have started and crashed later, even
+after hours of play. Check the [log files](./LogFiles.md).
 
 ## How do I find my log files?
 To find your log files, please see [this guide](./LogFiles.md). 

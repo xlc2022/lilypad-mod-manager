@@ -1828,11 +1828,20 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The game failed to start (exit code {0}). Check the app logs for more details..
+        ///   Looks up a localized string similar to The game closed with an error (exit code {0}). Check the app logs for more details..
         /// </summary>
         public static string LaunchButtonViewModel_LaunchGame_Failed_Description {
             get {
                 return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_Failed_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Game closed with an error.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_ClosedWithError_Title {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_ClosedWithError_Title", resourceCulture);
             }
         }
         
@@ -3962,6 +3971,15 @@ namespace NexusMods.App.UI.Resources {
         public static string LoadoutImport_FailedTitle {
             get {
                 return ResourceManager.GetString("LoadoutImport_FailedTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The import stopped because a download timed out or was cancelled. Import the setup file again to continue. Mods that finished downloading are kept..
+        /// </summary>
+        public static string LoadoutImport_InterruptedDescription {
+            get {
+                return ResourceManager.GetString("LoadoutImport_InterruptedDescription", resourceCulture);
             }
         }
         

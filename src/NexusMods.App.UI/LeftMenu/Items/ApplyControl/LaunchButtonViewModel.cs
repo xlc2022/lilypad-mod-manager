@@ -79,7 +79,7 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
         }
         catch (CommandExecutionException ex)
         {
-            _logger.LogError(ex, "Game failed to start with exit code {ExitCode}", ex.ExitCode);
+            _logger.LogError(ex, "Game closed with exit code {ExitCode}", ex.ExitCode);
             var (title, description) = GetLaunchFailureMessage(ex.ExitCode);
             await MessageBoxOkViewModel.Show(_serviceProvider, title, description);
         }
@@ -105,8 +105,9 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
             );
         }
 
+        // The exit code only arrives when the game closes, which can be hours after it started.
         return (
-            Language.LaunchButtonViewModel_LaunchGame_Failed_Title,
+            Language.LaunchButtonViewModel_LaunchGame_ClosedWithError_Title,
             string.Format(Language.LaunchButtonViewModel_LaunchGame_Failed_Description, exitCode)
         );
     }

@@ -14,13 +14,12 @@
 //!   editable local collection ([`PlannedRecord::make_editable`]).
 //! - Load orders are planned separately: the .NET side writes them through the game's load order manager after the
 //!   loadout exists.
-//! - On Windows, file paths with characters Windows refuses in a file name (a Linux setup can hold
-//!   `ArchiveXL.log?`) are renamed, each such character becoming `_`, with a warning per file. Applying the loadout
-//!   would otherwise fail when it creates those files.
+//! - On Windows, file paths Windows doesn't accept (a Linux setup can hold `ArchiveXL.log?`) are renamed, with a
+//!   warning per file ([`windows_renames`]). Applying the loadout would otherwise fail when it creates those files.
 //!
 //! Writing to the database, downloading mods and running the load order manager stay in .NET.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -289,6 +288,14 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         }
     }
 
+    let target_paths: Vec<&[u8]> = records
+        .iter()
+        .flat_map(|e| e.datoms.iter())
+        .filter(|d| Some(d.a) == target_path)
+        .map(|d| d.v.0.as_slice())
+        .collect();
+    let renames = windows_renames(&target_paths, &mut result.warnings)?;
+
     let external: HashMap<u64, u64> = request.external.iter().map(|e| (e.from, e.to)).collect();
     let set_on_import: HashSet<&str> = special.set_on_import.iter().map(String::as_str).collect();
     let context = Context {
@@ -297,6 +304,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         external: &external,
         sort_order_parent,
         target_path,
+        renames: &renames,
         collection_read_only: &special.collection_read_only,
         nexus_collection_namespace: &special.nexus_collection_namespace,
     };
@@ -306,12 +314,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     for entity in &records {
         let skip =
             |name: &str| entity.id == manifest.loadout_entity && set_on_import.contains(name);
-        let planned = context.plan_entity(
-            entity,
-            &|id| record_ids.contains(&id),
-            &skip,
-            &mut result.warnings,
-        )?;
+        let planned = context.plan_entity(entity, &|id| record_ids.contains(&id), &skip)?;
         result.records.push(planned);
     }
 
@@ -350,12 +353,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
 
         let mut planned_items = Vec::with_capacity(items.len());
         for item in &items {
-            planned_items.push(context.plan_entity(
-                item,
-                &resolvable,
-                &|_| false,
-                &mut result.warnings,
-            )?);
+            planned_items.push(context.plan_entity(item, &resolvable, &|_| false)?);
         }
         result.load_orders.push(PlannedLoadOrder {
             id: sort_order.id,
@@ -389,6 +387,8 @@ struct Context<'a> {
     sort_order_parent: Option<usize>,
     /// The manifest index of `TargetPath` when paths must be valid Windows file names, else `None`.
     target_path: Option<usize>,
+    /// New paths of the files Windows doesn't accept.
+    renames: &'a WindowsRenames,
     collection_read_only: &'a str,
     nexus_collection_namespace: &'a str,
 }
@@ -400,7 +400,6 @@ impl Context<'_> {
         entity: &ManifestEntity,
         in_import: &dyn Fn(u64) -> bool,
         skip: &dyn Fn(&str) -> bool,
-        warnings: &mut Vec<String>,
     ) -> Result<PlannedRecord, ScanError> {
         // Parts of the record that point at something that doesn't exist here are dropped.
         let mut dropped: HashSet<&str> = HashSet::new();
@@ -446,7 +445,11 @@ impl Context<'_> {
                 }
             }
             if Some(datom.a) == self.target_path {
-                value = windows_target_path(value, warnings)?;
+                let (location, path) = split_target_path(&value)?;
+                if let Some(renamed) = self.renames.get(&(location, path.to_lowercase())) {
+                    value.truncate(TARGET_PATH_PREFIX);
+                    value.extend_from_slice(renamed.as_bytes());
+                }
             }
 
             datoms.push(PlannedDatom {
@@ -520,28 +523,102 @@ fn refused_by_windows(c: char) -> bool {
     matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') || (c as u32) < 0x20
 }
 
-/// Renames a `TargetPath` value whose path holds characters Windows refuses in a file name: each becomes `_`, and
-/// a warning names the file. The record id and location before the path are kept.
-fn windows_target_path(value: Vec<u8>, warnings: &mut Vec<String>) -> Result<Vec<u8>, ScanError> {
+/// Whether Windows keeps this file name (without its extension) for a device.
+fn reserved_by_windows(stem: &str) -> bool {
+    let stem = stem.trim_end_matches(' ').to_ascii_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    ["COM", "LPT"].iter().any(|device| {
+        stem.strip_prefix(device)
+            .is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'9']))
+    })
+}
+
+/// A file or folder name Windows accepts: characters it refuses, and dots and spaces at the end (which it drops),
+/// become `_`; a device name such as `aux` gets a `_` behind it.
+fn windows_name(name: &str) -> String {
+    let kept = name.trim_end_matches(['.', ' ']).len();
+    let mut result: String = name
+        .char_indices()
+        .map(|(i, c)| {
+            if i >= kept || refused_by_windows(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let stem = result.find('.').unwrap_or(result.len());
+    if reserved_by_windows(&result[..stem]) {
+        result.insert(stem, '_');
+    }
+    result
+}
+
+/// Splits a `TargetPath` value into the location id and the path.
+fn split_target_path(value: &[u8]) -> Result<([u8; 2], &str), ScanError> {
     let damaged = || ScanError::Invalid("The setup file's manifest is damaged.".into());
     if value.len() < TARGET_PATH_PREFIX {
         return Err(damaged());
     }
     let path = std::str::from_utf8(&value[TARGET_PATH_PREFIX..]).map_err(|_| damaged())?;
-    if !path.chars().any(refused_by_windows) {
-        return Ok(value);
+    Ok(([value[8], value[9]], path))
+}
+
+/// The new paths of files whose name Windows doesn't accept, by location and lowercase original path.
+type WindowsRenames = HashMap<([u8; 2], String), String>;
+
+/// Decides the new path of every file whose path Windows doesn't accept, with a warning for each.
+///
+/// Paths are compared like Windows does, ignoring case. The same path in several records (one mod overriding
+/// another) gets the same new path. Different paths never end up the same: a new path that is taken gets a number.
+fn windows_renames(
+    values: &[&[u8]],
+    warnings: &mut Vec<String>,
+) -> Result<WindowsRenames, ScanError> {
+    let mut taken = HashSet::new();
+    // Sorted, so the same setup always gets the same names.
+    let mut refused: BTreeMap<([u8; 2], String), (&str, String)> = BTreeMap::new();
+    for value in values {
+        let (location, path) = split_target_path(value)?;
+        let accepted = path
+            .split('/')
+            .map(windows_name)
+            .collect::<Vec<_>>()
+            .join("/");
+        let key = (location, path.to_lowercase());
+        if accepted == path {
+            taken.insert(key);
+        } else {
+            refused.entry(key).or_insert((path, accepted));
+        }
     }
 
-    let renamed: String = path
-        .chars()
-        .map(|c| if refused_by_windows(c) { '_' } else { c })
-        .collect();
-    warnings.push(format!(
-        "Renamed `{path}` to `{renamed}`: the exporting machine allows this file name, Windows doesn't."
-    ));
-    let mut result = value[..TARGET_PATH_PREFIX].to_vec();
-    result.extend_from_slice(renamed.as_bytes());
-    Ok(result)
+    let mut renames = WindowsRenames::new();
+    for (key, (path, accepted)) in refused {
+        let mut renamed = accepted.clone();
+        let mut number = 2;
+        while !taken.insert((key.0, renamed.to_lowercase())) {
+            renamed = numbered(&accepted, number);
+            number += 1;
+        }
+        warnings.push(format!(
+            "Renamed `{path}` to `{renamed}`: the exporting machine allows this file name, Windows doesn't."
+        ));
+        renames.insert(key, renamed);
+    }
+    Ok(renames)
+}
+
+/// Puts `_<number>` behind the file name of `path`, before its extension.
+fn numbered(path: &str, number: u32) -> String {
+    let name = path.rfind('/').map_or(0, |slash| slash + 1);
+    let end = match path[name..].rfind('.') {
+        Some(dot) if dot > 0 => name + dot,
+        _ => path.len(),
+    };
+    format!("{}_{number}{}", &path[..end], &path[end..])
 }
 
 fn namespace_of(name: &str) -> &str {
@@ -906,6 +983,66 @@ mod tests {
                 .filter(|w| w.starts_with("Renamed"))
                 .count(),
             2
+        );
+    }
+
+    fn renamed_paths(paths: &[&str]) -> Vec<String> {
+        let entities: Vec<_> = paths.iter().map(|p| json!(target_path(2, p))).collect();
+        let mut r = request(with_paths(&entities), vec![(50, 5000)]);
+        r.windows_file_names = true;
+        let plan = plan(&r).unwrap();
+        (0..paths.len())
+            .map(|i| {
+                String::from_utf8(path_value(&plan, 20 + i as u64).v.0[10..].to_vec()).unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn different_files_never_get_the_same_windows_name() {
+        // `a_.txt` already has the name `a?.txt` and `A*.txt` would get. The same path in another mod (an override,
+        // in any case) must still be the same path afterwards.
+        assert_eq!(
+            renamed_paths(&[
+                "mod/a?.txt",
+                "mod/a_.txt",
+                "mod/A*.txt",
+                "MOD/A?.txt",
+                "mod/log?",
+                "mod/log_"
+            ]),
+            [
+                "mod/a__3.txt",
+                "mod/a_.txt",
+                "mod/A__2.txt",
+                "mod/a__3.txt",
+                "mod/log__2",
+                "mod/log_"
+            ]
+        );
+    }
+
+    #[test]
+    fn renames_reserved_names_and_trailing_dots_and_spaces() {
+        assert_eq!(
+            renamed_paths(&[
+                "mod./file.txt",
+                "mod/file. ",
+                "mod/AUX.lua",
+                "con/x.txt",
+                "mod/com1",
+                "mod/console.lua",
+                "mod/.hidden",
+            ]),
+            [
+                "mod_/file.txt",
+                "mod/file__",
+                "mod/AUX_.lua",
+                "con_/x.txt",
+                "mod/com1_",
+                "mod/console.lua",
+                "mod/.hidden",
+            ]
         );
     }
 

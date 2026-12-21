@@ -194,6 +194,9 @@ public class LoadoutImporter
         if (!_gameRegistry.TryGetMetadata(installation, out var metadata))
             throw new InvalidOperationException($"{installation.Game.DisplayName} isn't managed by the app yet. Add the game first, then import the setup.");
 
+        // The loadout's game version is looked up in this database at the end; open it before downloading anything.
+        await _fileHashesService.GetFileHashesDb();
+
         // Start the game's load order manager now, so it sees the new loadout as soon as it exists.
         _ = installation.GetGame().SortOrderManager;
 
