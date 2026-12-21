@@ -1,4 +1,16 @@
 <Project>
+    <!-- A Directory.Build.targets stops the search for others, so import the repository's one (Avalonia build statistics off). -->
+    <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+    <!--
+        Microsoft.Testing.Platform's telemetry extension (Microsoft.Testing.Extensions.Telemetry, which the test
+        framework adapters bring in) sends test-run data to Microsoft. Lilypad has no telemetry of any kind, so its
+        hook is taken out and the extension never starts.
+    -->
+    <ItemGroup>
+        <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
+    </ItemGroup>
+
     <!-- Set here, after the project file, so that the project's own UseTUnit / IsTestHelperLibrary are seen. -->
     <!-- Microsoft.Testing.Platform test apps are executables. -->
     <PropertyGroup Condition="'$(UseTUnit)' != 'true' AND '$(IsTestHelperLibrary)' != 'true'">
