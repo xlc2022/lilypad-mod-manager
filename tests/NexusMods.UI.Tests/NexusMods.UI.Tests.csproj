@@ -12,6 +12,8 @@
         <PackageReference Include="Avalonia.Headless" />
         <PackageReference Include="Verify.Xunit" />
         <PackageReference Include="Verify.ImageMagick"/>
+        <!-- Newer than the Magick.NET that Verify.ImageMagick asks for, which has known vulnerabilities (see Directory.Packages.props). -->
+        <PackageReference Include="Magick.NET-Q16-AnyCPU" />
     </ItemGroup>
 
     <ItemGroup>

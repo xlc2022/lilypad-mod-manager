@@ -99,6 +99,13 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   update the Dependabot file in the same PR. Verify a bump builds and tests on .NET 11 before merging it.
 - Avalonia's build package (`Avalonia.BuildServices`) sends build statistics to avaloniaui.net from every build.
   `Directory.Build.targets` replaces its `AvaloniaStats` target with an empty one; keep it (no telemetry of any kind).
+  `tests/Directory.Build.targets` imports it (a nearer `Directory.Build.targets` hides the root one, so a new one
+  must import its parent too), and also removes the hook of Microsoft.Testing.Platform's telemetry extension
+  (`Microsoft.Testing.Extensions.Telemetry`, which the test adapters bring in), so test runs send nothing either.
+- `NexusMods.UI.Tests` references `Magick.NET-Q16-AnyCPU` directly: the Magick.NET that `Verify.ImageMagick` 3.7.3
+  asks for has known vulnerabilities, and newer `Verify.ImageMagick` releases need Verify 31.27 or later, which
+  `Verify.Xunit` (xUnit v2, last release 31.12.5) fails with at run time (`MethodAccessException`). Keep Magick.NET
+  on a fixed 14.x until the xUnit tests move to `Verify.XunitV3`, then drop the direct reference.
 - **Rust** is needed too: `src/NexusMods.Native` runs `cargo build --release` for the library in `native/` on every
   build, so `cargo` must be on the PATH (rustup installs the version pinned in `native/rust-toolchain.toml`). The
   library is copied next to the app like any content file. `-p:LilypadSkipNativeBuild=true` skips Cargo and uses
