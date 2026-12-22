@@ -140,6 +140,12 @@
     <data name="LaunchButtonViewModel_LaunchGame_ToolTip" xml:space="preserve">
         <value>Click to launch the game</value>
     </data>
+    <data name="LaunchButtonViewModel_LaunchGame_StopWaiting" xml:space="preserve">
+        <value>Stop waiting</value>
+    </data>
+    <data name="LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip" xml:space="preserve">
+        <value>Use this if the game isn't going to start, for example because you cancelled it in Steam</value>
+    </data>
     <data name="StringFormatters__SecondsRemaining_secs" xml:space="preserve">
         <value>{0} secs</value>
     </data>

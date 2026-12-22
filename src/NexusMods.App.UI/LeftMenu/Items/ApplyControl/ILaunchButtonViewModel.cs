@@ -26,6 +26,16 @@ public interface ILaunchButtonViewModel : IViewModelInterface
     public IObservable<bool> IsRunningObservable { get; }
 
     /// <summary>
+    /// Whether the app is waiting for the store's launcher to start the game.
+    /// </summary>
+    public bool IsWaitingForGameToStart { get; }
+
+    /// <summary>
+    /// Stops waiting for the store's launcher to start the game.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> StopWaitingCommand { get; }
+
+    /// <summary>
     /// Text to display on the button.
     /// </summary>
     public string Label { get; }

@@ -14,8 +14,12 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.UI.Sdk;
+using R3;
 using ReactiveUI;
 using ReactiveUI.Fody.Helpers;
+using Observable = System.Reactive.Linq.Observable;
+using ReactiveCommand = ReactiveUI.ReactiveCommand;
+using Unit = System.Reactive.Unit;
 
 namespace NexusMods.App.UI.LeftMenu.Items;
 
@@ -23,13 +27,17 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
 {
     [Reactive] public LoadoutId LoadoutId { get; set; } = Initializers.LoadoutId;
 
-    [Reactive] public ReactiveCommand<Unit, Unit> Command { get; set; }
+    [Reactive] public ReactiveUI.ReactiveCommand<Unit, Unit> Command { get; set; }
 
     public IObservable<bool> IsRunningObservable => _gameRunningTracker.GetWithCurrentStateAsStarting();
 
     [Reactive] public string Label { get; set; } = Language.LaunchButtonViewModel_LaunchGame_LAUNCH;
 
     [Reactive] public Percent? Progress { get; set; }
+
+    [Reactive] public bool IsWaitingForGameToStart { get; private set; }
+
+    public ReactiveUI.ReactiveCommand<Unit, Unit> StopWaitingCommand { get; }
 
     private readonly ILogger<ILaunchButtonViewModel> _logger;
     private readonly IToolManager _toolManager;
@@ -56,10 +64,19 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
                 else
                     SetLabelToLaunch();
             }).DisposeWith(cd);
+
+            GetRunGameTool().IsWaitingForGameToStart.AsSystemObservable()
+                .OnUI()
+                .Subscribe(isWaiting => IsWaitingForGameToStart = isWaiting)
+                .DisposeWith(cd);
         });
+
+        StopWaitingCommand = ReactiveCommand.Create(() => GetRunGameTool().StopWaitingForGameToStart());
 
         Command = ReactiveCommand.CreateFromObservable(() => Observable.StartAsync(LaunchGame, RxApp.TaskpoolScheduler));
     }
+
+    private IRunGameTool GetRunGameTool() => _toolManager.GetTools(Sdk.Loadouts.Loadout.Load(_conn.Db, LoadoutId)).OfType<IRunGameTool>().First();
 
     private async Task LaunchGame(CancellationToken token)
     {
@@ -67,7 +84,7 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
         SetLabelToRunning();
         try
         {
-            var tool = _toolManager.GetTools(marker).OfType<IRunGameTool>().First();
+            var tool = GetRunGameTool();
             await Task.Run(async () =>
             {
                 await _toolManager.RunTool(tool, marker, _monitor, token: token);
@@ -76,6 +93,11 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
         catch (ExecutableInUseException)
         {
             await MessageBoxOkViewModel.ShowGameAlreadyRunningError(_serviceProvider, marker.Installation.Name);
+        }
+        catch (CannotStartProgramException ex)
+        {
+            _logger.LogError(ex, "The app can't start the game");
+            await MessageBoxOkViewModel.Show(_serviceProvider, Language.LaunchButtonViewModel_LaunchGame_Failed_Title, ex.Message);
         }
         catch (CommandExecutionException ex)
         {

@@ -1882,6 +1882,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Stop waiting.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_StopWaiting {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_StopWaiting", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Use this if the game isn't going to start, for example because you cancelled it in Steam.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Installed.
         /// </summary>
         public static string LeftMenu_Label_Installed_Mods {
