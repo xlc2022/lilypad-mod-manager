@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using DynamicData.Kernel;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Logging;
 using NexusMods.Sdk;
 using StrawberryShake;
 
@@ -60,7 +61,7 @@ public class GraphQlResult<TData> : IGraphQlResult<TData>
     public TData AssertHasData()
     {
         Debug.Assert(HasData, "Result should have data when this method is called, use TryGetData instead if you can't guarantee it");
-        if (!HasData) throw new InvalidOperationException($"Expected the result to contain data but it has {Errors.Length} errors instead");
+        if (!HasData) throw new InvalidOperationException($"Expected the result to contain data but it has {Errors.Length} errors instead: {string.Join("; ", Errors.Select(static kv => $"{kv.Key}: {kv.Value.Message}"))}");
         return _data.Value;
     }
 
@@ -88,8 +89,8 @@ public class GraphQlResult<TData> : IGraphQlResult<TData>
             return false;
         }
 
-        if (tmp is not TError errorInstance)
-            throw new NotSupportedException($"Error with code `{TError.Code}` is of type `{tmp.GetType()}` but expected `{typeof(TError)}`");
+        if (tmp.Value is not TError errorInstance)
+            throw new NotSupportedException($"Error with code `{TError.Code}` is of type `{tmp.Value.GetType()}` but expected `{typeof(TError)}`");
 
         error = errorInstance;
         return true;
@@ -280,6 +281,32 @@ public class GraphQlResult<TData, TError1, TError2, TError3> : GraphQlResult<TDa
 [PublicAPI]
 public static class GraphQlResult
 {
+    /// <summary>
+    /// Turns the result of a lookup into the one item that was asked for, or <see cref="NotFound"/> if there is none:
+    /// lookups return an empty list for mods and files that were removed.
+    /// </summary>
+    internal static GraphQlResult<T, NotFound> ExpectOne<T>(this GraphQlResult<T[], NotFound> result, ILogger logger, string description)
+        where T : notnull
+    {
+        if (result.HasErrors) return result.Errors;
+
+        var items = result.AssertHasData();
+        if (items.Length == 0) return new GraphQlResult<T, NotFound>(new NotFound { Message = $"{description} doesn't exist" });
+        if (items.Length > 1) logger.LogWarning("API returned {Count} items of type `{Type}`, expected a single item", items.Length, typeof(T));
+        return items[0];
+    }
+
+    /// <summary>
+    /// Throws if there was no answer at all because the request itself failed, for example without a network connection.
+    /// </summary>
+    internal static void ThrowIfRequestFailed<TData>(this GraphQlResult<TData> result) where TData : notnull
+    {
+        foreach (var (_, error) in result.Errors)
+        {
+            if (error is UnknownError { ClientError.Exception: { } exception }) throw new HttpRequestException(error.Message, exception);
+        }
+    }
+
     /// <summary>
     /// Tries to extract all errors.
     /// </summary>

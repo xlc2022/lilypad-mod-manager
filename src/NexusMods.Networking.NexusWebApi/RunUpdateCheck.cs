@@ -6,6 +6,7 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Networking.ModUpdates;
 using NexusMods.Networking.ModUpdates.Mixins;
 using NexusMods.Networking.ModUpdates.Traits;
+using NexusMods.Networking.NexusWebApi.Errors;
 using NexusMods.Networking.NexusWebApi.Extensions;
 using NexusMods.Sdk.NexusModsApi;
 
@@ -19,7 +20,7 @@ public static class RunUpdateCheck
     /// <summary>
     /// Identifies all mod pages whose information needs refreshed.
     /// </summary>
-    public static async Task<PerFeedCacheUpdaterResult<PageMetadataMixin>> CheckForModPagesWhichNeedUpdating(IDb db, INexusApiClient apiClient, IGameDomainToGameIdMappingCache mappingCache)
+    public static async Task<PerFeedCacheUpdaterResult<PageMetadataMixin>> CheckForModPagesWhichNeedUpdating(IDb db, INexusApiClient apiClient, IGameDomainToGameIdMappingCache mappingCache, ILogger logger, CancellationToken cancellationToken = default)
     {
         // Extract all GameDomain(s)
         var modPages = PageMetadataMixin.EnumerateDatabaseEntries(db).ToArray();
@@ -29,22 +30,38 @@ public static class RunUpdateCheck
         //  - We use 28 days because February is the shortest month at 28.
         //  - Serverside caches for 5 minutes, so we subtract that. 
         var v1Timespan = TimeSpan.FromDays(28).Subtract(TimeSpan.FromMinutes(5));
-        var updater = new MultiFeedCacheUpdater<PageMetadataMixin>(modPages, v1Timespan);
+        var updateResults = new List<ModFeedItemUpdateMixin>();
+        var failedGameIds = new HashSet<NexusModsGameId>();
 
         foreach (var gameId in gameIds)
         {
-            // Note (sewer): We need to update to V2 stat.
-            var gameDomain = mappingCache[gameId].Value;
-            var modUpdates = await apiClient.ModUpdatesAsync(gameDomain, PastTime.Month);
-            var updateResults = ModFeedItemUpdateMixin.FromUpdateResults(modUpdates.Data, gameId);
-            updater.Update(updateResults);
+            try
+            {
+                // Note (sewer): We need to update to V2 stat.
+                var gameDomain = mappingCache[gameId].Value;
+                var modUpdates = await apiClient.ModUpdatesAsync(gameDomain, PastTime.Month, cancellationToken);
+                updateResults.AddRange(ModFeedItemUpdateMixin.FromUpdateResults(modUpdates.Data, gameId));
+            }
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(e, "Couldn't get the list of updated mods for game {GameId}", gameId);
+                failedGameIds.Add(gameId);
+            }
         }
-        
-        return updater.BuildFlattened(v1Timespan);
+
+        // Without the list of its game, a page can't be called up to date
+        var updater = new MultiFeedCacheUpdater<PageMetadataMixin>(modPages.Where(page => !failedGameIds.Contains(page.GetModPageId().GameId)).ToArray(), v1Timespan);
+        updater.Update(updateResults);
+
+        var result = updater.BuildFlattened(v1Timespan);
+        result.FailedItems.AddRange(modPages.Where(page => failedGameIds.Contains(page.GetModPageId().GameId)));
+        return result;
     }
 
     /// <summary>
     /// Updates the metadata for mod pages returned from the <see cref="CheckForModPagesWhichNeedUpdating"/> API call.
+    /// Pages that couldn't be updated are added to <see cref="PerFeedCacheUpdaterResult{TUpdateableItem}.FailedItems"/>;
+    /// the others are updated regardless.
     /// </summary>
     public static async Task UpdateModFilesForOutdatedPages(
         IDb db,
@@ -54,11 +71,6 @@ public static class RunUpdateCheck
         PerFeedCacheUpdaterResult<PageMetadataMixin> result,
         CancellationToken cancellationToken)
     {
-        // Note(sewer): Undetermined items may be removed items from the site; or
-        // caused by programmer error, so we should log these whenever possible,
-        // but they should not cause a critical error; in case it's simply the result
-        // of mod removal such as DMCA takedown.
-        
         // Note(sewer): The semaphore below limits the maximum number of requests to the Nexus API
         // (UpdateModPage) that can be in transit at any time. i.e., We will process max
         // 'semaphoreCount' requests at a time. The number specified in the constructor
@@ -72,37 +84,35 @@ public static class RunUpdateCheck
         // which will kick in this rate limiter. Otherwise, outside of that, concurrent
         // requests here are very unlikely.
         using var semaphore = new SemaphoreSlim(16);
-        var tasks = new List<Task>();
+        var tasks = new List<Task<bool>>();
 
         // Helper function to process a single mixin with error handling
-        async Task ProcessMixin(SemaphoreSlim sema, PageMetadataMixin mixin, bool isUndetermined)
+        async Task<bool> ProcessMixin(SemaphoreSlim sema, PageMetadataMixin mixin)
         {
             var isTaken = false;
+            var id = mixin.GetModPageId();
             try
             {
                 isTaken = await sema.WaitAsync(Timeout.Infinite, cancellationToken);
-                await UpdateModPage(db, tx,
+                var error = await UpdateModPage(db, tx,
                     graphQlClient,
                     mixin,
                     cancellationToken
                 );
+                if (error is null) return true;
+
+                logger.LogWarning("Failed to update metadata for Mod (GameID: {Page}, ModId: {ModId}): {Error}", id.GameId, id.ModId, error);
+                return false;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // Ignored.
+                // Not a failure: what was fetched so far is still saved
+                return true;
             }
             catch (Exception e)
             {
-                if (isUndetermined)
-                {
-                    var id = mixin.GetModPageId();
-                    logger.LogError(e, "Failed to update metadata for Mod (GameID: {Page}, ModId: {ModId})", id.GameId, id.ModId);
-                }
-                else
-                {
-                    // Rethrow for non-undetermined items as these should be truly exceptional
-                    throw;
-                }
+                logger.LogWarning(e, "Failed to update metadata for Mod (GameID: {Page}, ModId: {ModId})", id.GameId, id.ModId);
+                return false;
             }
             finally
             {
@@ -111,23 +121,21 @@ public static class RunUpdateCheck
             }
         }
 
-        // Process undetermined items
-        foreach (var mixin in result.UndeterminedItems)
+        PageMetadataMixin[] mixins = [..result.UndeterminedItems, ..result.OutOfDateItems];
+        foreach (var mixin in mixins)
         {
-            tasks.Add(ProcessMixin(semaphore, mixin, true));
-        }
-
-        // Process out of date items
-        foreach (var mixin in result.OutOfDateItems)
-        {
-            tasks.Add(ProcessMixin(semaphore, mixin, false));
+            tasks.Add(ProcessMixin(semaphore, mixin));
         }
 
         // Wait for all tasks to complete
-        await Task.WhenAll(tasks);
+        var succeeded = await Task.WhenAll(tasks);
+        result.FailedItems.AddRange(mixins.Where((_, i) => !succeeded[i]));
     }
 
-    private static async Task UpdateModPage(
+    /// <summary>
+    /// Returns why the page couldn't be updated, or null if it was.
+    /// </summary>
+    private static async Task<string?> UpdateModPage(
         IDb db,
         ITransaction tx,
         IGraphQlClient graphQlClient,
@@ -135,23 +143,29 @@ public static class RunUpdateCheck
         CancellationToken cancellationToken = default)
     {
         var uid = mixin.GetModPageId();
-
-        var modResult = await graphQlClient.QueryMod(uid.ModId, uid.GameId, cancellationToken);
-        // TODO: handle errors
-        var mod = modResult.AssertHasData();
-
-        mod.Resolve(db, tx, setFilesTimestamp: true);
-
-        // Update Mod Files
         var pageEntityId = mixin.GetModPageEntityId();
 
-        var modFilesResult = await graphQlClient.QueryModFiles(uid.ModId, uid.GameId, cancellationToken: cancellationToken);
-        // TODO: handle errors
-        var modFiles = modFilesResult.AssertHasData();
+        var modResult = await graphQlClient.QueryMod(uid.ModId, uid.GameId, cancellationToken);
+        if (!modResult.TryGetData(out var mod)) return HandleErrors(modResult);
 
+        // Update Mod Files
+        var modFilesResult = await graphQlClient.QueryModFiles(uid.ModId, uid.GameId, cancellationToken: cancellationToken);
+        if (!modFilesResult.TryGetData(out var modFiles)) return HandleErrors(modFilesResult);
+
+        // Only once everything is there: this also marks the page as up to date
+        mod.Resolve(db, tx, setFilesTimestamp: true);
         foreach (var modFile in modFiles)
         {
             modFile.Resolve(db, tx, pageEntityId);
+        }
+
+        return null;
+
+        string HandleErrors<TData>(GraphQlResult<TData, NotFound> failedResult) where TData : notnull
+        {
+            // The page is gone, so there is no point in asking for it again on every check
+            if (failedResult.TryGetError(out _)) tx.Add(pageEntityId, NexusModsModPageMetadata.DataUpdatedAt, DateTimeOffset.UtcNow);
+            return string.Join("; ", failedResult.Errors.Select(static kv => kv.Value.Message));
         }
     }
 

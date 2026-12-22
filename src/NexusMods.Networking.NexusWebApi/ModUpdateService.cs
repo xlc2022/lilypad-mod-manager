@@ -7,6 +7,7 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Networking.ModUpdates;
 using NexusMods.Networking.ModUpdates.Mixins;
 using NexusMods.Networking.NexusWebApi.UpdateFilters;
+using NexusMods.Sdk.NexusModsApi;
 using System.Reactive.Linq;
 using R3;
 
@@ -158,7 +159,9 @@ public class ModUpdateService : IModUpdateService, IDisposable
         var updateCheckResult = await RunUpdateCheck.CheckForModPagesWhichNeedUpdating(
             _connection.Db, 
             _nexusApiClient, 
-            _gameIdMappingCache);
+            _gameIdMappingCache,
+            _logger,
+            token);
         
         // Fetch the data from the Nexus servers if at least a single item needs updating.
         if (updateCheckResult.AnyItemNeedsUpdate())
@@ -311,7 +314,7 @@ public class ModUpdateService : IModUpdateService, IDisposable
     }
 
     /// <inheritdoc />
-    public IObservable<bool> HasAnyUpdatesObservable(Func<ModUpdatesOnModPage, ModUpdatesOnModPage?>? select = null)
+    public IObservable<bool> HasAnyUpdatesObservable(Optional<NexusModsGameId> gameId, Func<ModUpdatesOnModPage, ModUpdatesOnModPage?>? select = null)
     {
         var observable = _newestModOnAnyPageCache.Connect()
             .Transform(kv => kv.Value);
@@ -328,7 +331,7 @@ public class ModUpdateService : IModUpdateService, IDisposable
         return observable
             .Select(changeSet => _newestModOnAnyPageCache.Items.Select(kv => kv.Value))
             .Merge(triggerObservable)
-            .Select(updates => updates.Any(update => select(update) != null))
+            .Select(updates => updates.Any(update => update.FileMappings[0].File.Uid.GameId == gameId && select(update) != null))
             .DistinctUntilChanged();
     }
 

@@ -294,6 +294,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Unavailable.
+        /// </summary>
+        public static string CollectionComponents_UnavailableDownload_Text {
+            get {
+                return ResourceManager.GetString("CollectionComponents_UnavailableDownload_Text", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file is no longer available on Nexus Mods, so it can&apos;t be downloaded..
+        /// </summary>
+        public static string CollectionComponents_UnavailableDownload_ToolTip {
+            get {
+                return ResourceManager.GetString("CollectionComponents_UnavailableDownload_ToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Are you sure you want to delete &apos;{0}&apos;?.
         /// </summary>
         public static string CollectionDeleteConfirmation_Message {
@@ -381,6 +399,15 @@ namespace NexusMods.App.UI.Resources {
         public static string CollectionDownloadViewModel_Num_required_mods_downloaded {
             get {
                 return ResourceManager.GetString("CollectionDownloadViewModel_Num_required_mods_downloaded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} of {1} required mods downloaded. {2} can&apos;t be downloaded because Nexus Mods no longer has the file, so this collection can&apos;t be installed..
+        /// </summary>
+        public static string CollectionDownloadViewModel_Num_required_mods_unavailable {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_Num_required_mods_unavailable", resourceCulture);
             }
         }
         
@@ -3422,6 +3449,33 @@ namespace NexusMods.App.UI.Resources {
         public static string ToastNotification_Collection_installed {
             get {
                 return ResourceManager.GetString("ToastNotification_Collection_installed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for mod updates.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for updates of: {0}.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed_for__0_ {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed_for__0_", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for updates of: {0} and {1} more.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed_for__0__and__1__more {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed_for__0__and__1__more", resourceCulture);
             }
         }
         

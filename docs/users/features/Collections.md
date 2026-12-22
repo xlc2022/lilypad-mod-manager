@@ -6,6 +6,8 @@ top of it.
 
 - To get started, see [Downloading a Collection](../gettingstarted/DownloadACollection.md).
 - With Nexus Mods Premium, one click downloads every required mod.
+- A mod file that Nexus Mods no longer has is shown as **Unavailable**. You can still add the collection and download
+  its other mods, but it can't be installed while a required file is missing.
 - An installed collection appears in the left menu of its loadout, where you can view it and switch it on or off.
 - A collection keeps its Nexus Mods link when you move the loadout to another computer with a
   [setup file](./SetupFiles.md). If Lilypad can't match it there, it imports it as an editable local collection

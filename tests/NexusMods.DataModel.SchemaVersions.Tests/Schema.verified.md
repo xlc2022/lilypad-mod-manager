@@ -3,8 +3,8 @@ This schema is written to a markdown file for both documentation and validation 
 models in the app, then validate the tests to update this file. 
 
 ## Statistics
-   - Fingerprint: 0xFAFA2189BEAD1071
-   - Total attributes: 232
+   - Fingerprint: 0x3C9DBF50C951A817
+   - Total attributes: 233
    - Total namespaces: 72
    
 ## Attributes
@@ -171,6 +171,7 @@ models in the app, then validate the tests to update this file.
 | NexusMods.NexusModsLibrary.CollectionDownloadNexusMods/FileMetadata                | Reference               | False   | False | False     | 
 | NexusMods.NexusModsLibrary.CollectionDownloadNexusMods/FileUid                     | UInt64                  | True    | False | False     | 
 | NexusMods.NexusModsLibrary.CollectionDownloadNexusMods/ModUid                      | UInt64                  | True    | False | False     | 
+| NexusMods.NexusModsLibrary.CollectionDownloadNexusMods/Unavailable                 | Null                    | False   | False | False     | 
 | NexusMods.NexusModsLibrary.CollectionDownloadRules/ArrayIndex                      | Int32                   | True    | False | False     | 
 | NexusMods.NexusModsLibrary.CollectionDownloadRules/Other                           | Reference               | False   | False | False     | 
 | NexusMods.NexusModsLibrary.CollectionDownloadRules/RuleType                        | Int32                   | False   | False | False     | 

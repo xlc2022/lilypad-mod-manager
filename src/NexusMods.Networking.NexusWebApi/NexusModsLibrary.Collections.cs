@@ -1,7 +1,6 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DynamicData.Kernel;
@@ -24,6 +23,7 @@ namespace NexusMods.Networking.NexusWebApi;
 
 using GameIdCache = Dictionary<GameDomain, NexusModsGameId>;
 using ResolvedEntitiesLookup = Dictionary<FileUid, ValueTuple<NexusModsModPageMetadataId, NexusModsFileMetadataId>>;
+using MissingFilesLookup = Dictionary<FileUid, Optional<IModFile>>;
 using ModAndDownload = (Mod Mod, CollectionDownload.ReadOnly Download);
 
 public partial class NexusModsLibrary
@@ -35,10 +35,7 @@ public partial class NexusModsLibrary
         CancellationToken cancellationToken)
     {
         await using var stream = await streamFactory.GetStreamAsync();
-        using HttpContent httpContent = new StreamContent(stream);
-        httpContent.Headers.ContentType = MediaTypeHeaderValue.Parse(mediaType);
-
-        var response = await _httpClient.PutAsync(presignedUploadUrl, httpContent, cancellationToken: cancellationToken);
+        using var response = await UploadContent.PutAsync(_httpClient, presignedUploadUrl, stream, mediaType, UploadContent.DefaultStallTimeout, cancellationToken);
         if (response.IsSuccessStatusCode) return;
 
         var responseMessage = await response.Content.ReadAsStringAsync(cancellationToken: cancellationToken);
@@ -71,10 +68,7 @@ public partial class NexusModsLibrary
         var presignedUploadUrl = result.AssertHasData();
 
         await using var stream = await archiveStreamFactory.GetStreamAsync();
-        using HttpContent httpContent = new StreamContent(stream);
-        httpContent.Headers.ContentType = MediaTypeHeaderValue.Parse("application/octet-stream");
-
-        var response = await _httpClient.PutAsync(presignedUploadUrl, httpContent, cancellationToken: cancellationToken);
+        using var response = await UploadContent.PutAsync(_httpClient, presignedUploadUrl, stream, "application/octet-stream", UploadContent.DefaultStallTimeout, cancellationToken);
         if (response.IsSuccessStatusCode) return presignedUploadUrl;
 
         var responseMessage = await response.Content.ReadAsStringAsync(cancellationToken: cancellationToken);
@@ -231,7 +225,7 @@ public partial class NexusModsLibrary
         return _graphQlClient.ChangeCollectionStatus(collectionId, newStatus, cancellationToken);
     }
 
-    private static CollectionPayload ManifestToPayload(CollectionRoot manifest)
+    internal static CollectionPayload ManifestToPayload(CollectionRoot manifest)
     {
         return new CollectionPayload
         {
@@ -263,7 +257,8 @@ public partial class NexusModsLibrary
                         FileExpression = x.Source.FileExpression.ToString(),
                         FileId = (int)x.Source.FileId.Value,
                         ModId = (int)x.Source.ModId.Value,
-                        FileSize = (int)x.Source.FileSize.Value,
+                        // The API wants kilobytes
+                        FileSize = checked((int)Math.Ceiling(x.Source.FileSize.Value / 1024d)),
                         LogicalFilename = x.Source.LogicalFilename,
                         Md5 = x.Source.Md5.ToString(),
                         Type = ConvertSourceType(x.Source.Type),
@@ -327,13 +322,14 @@ public partial class NexusModsLibrary
         return revisionMetadata;
     }
 
-    private async ValueTask<CollectionRevisionMetadata.ReadOnly> AddCollectionToDatabase(
+    internal async ValueTask<CollectionRevisionMetadata.ReadOnly> AddCollectionToDatabase(
         CollectionRoot collectionManifest,
         ICollection collectionFragment,
         ICollectionRevision collectionRevisionFragment,
         CancellationToken cancellationToken)
     {
         var gameIds = CacheGameIds(collectionManifest, cancellationToken);
+        var filesMissingFromRevision = await QueryFilesMissingFromRevision(collectionManifest, gameIds, collectionRevisionFragment, cancellationToken);
 
         using var tx = _connection.BeginTransaction();
         var db = _connection.Db;
@@ -346,8 +342,8 @@ public partial class NexusModsLibrary
 
         var collectionRevisionEntityId = UpdateRevisionInfo(db, tx, collectionEntityId, collectionRevisionFragment);
 
-        var resolvedEntitiesLookup = ResolveModFiles(db, tx, collectionManifest, gameIds, collectionRevisionFragment);
-        UpdateFiles(db, tx, collectionRevisionEntityId, collectionRevisionFragment, collectionManifest, gameIds, resolvedEntitiesLookup);
+        var resolvedEntitiesLookup = ResolveModFiles(db, tx, collectionManifest, gameIds, collectionRevisionFragment, filesMissingFromRevision);
+        UpdateFiles(db, tx, collectionRevisionEntityId, collectionRevisionFragment, collectionManifest, gameIds, resolvedEntitiesLookup, filesMissingFromRevision);
 
         var results = await tx.Commit();
         var revisionMetadata = CollectionRevisionMetadata.Load(results.Db, results[collectionRevisionEntityId]);
@@ -472,12 +468,53 @@ public partial class NexusModsLibrary
         return list;
     }
 
+    /// <summary>
+    /// The revision Nexus Mods returns can lack files that the collection lists, for example removed ones.
+    /// Asks for each of them, and returns no value for those that Nexus Mods doesn't return at all.
+    /// </summary>
+    private async ValueTask<MissingFilesLookup> QueryFilesMissingFromRevision(
+        CollectionRoot collectionRoot,
+        GameIdCache gameIds,
+        ICollectionRevision collectionRevision,
+        CancellationToken cancellationToken)
+    {
+        var filesInRevision = collectionRevision.ModFiles
+            .Where(static modFile => modFile.File is not null)
+            .Select(static modFile => new FileUid(FileId.From((uint)modFile.FileId), NexusModsGameId.From((uint)modFile.GameId)))
+            .ToHashSet();
+
+        var res = new MissingFilesLookup();
+        foreach (var collectionMod in collectionRoot.Mods)
+        {
+            if (collectionMod.Source.Type != ModSourceType.NexusMods) continue;
+
+            var fileUid = new FileUid(fileId: collectionMod.Source.FileId, nexusModsGameId: gameIds[collectionMod.DomainName]);
+            if (filesInRevision.Contains(fileUid) || res.ContainsKey(fileUid)) continue;
+
+            var result = await _graphQlClient.QueryModFile(fileUid.FileId, fileUid.GameId, cancellationToken);
+            result.ThrowIfRequestFailed();
+
+            if (result.TryGetData(out var file))
+            {
+                res[fileUid] = Optional<IModFile>.Create(file);
+                continue;
+            }
+
+            _logger.LogWarning("`{Name}` (mod {ModId}, file {FileId}) is in the collection but not available on Nexus Mods: {Errors}",
+                collectionMod.Name, collectionMod.Source.ModId, collectionMod.Source.FileId, string.Join("; ", result.Errors.Select(static kv => kv.Value.Message)));
+            res[fileUid] = Optional<IModFile>.None;
+        }
+
+        return res;
+    }
+
     private static ResolvedEntitiesLookup ResolveModFiles(
         IDb db,
         ITransaction tx,
         CollectionRoot collectionRoot,
         GameIdCache gameIds,
-        ICollectionRevision collectionRevision)
+        ICollectionRevision collectionRevision,
+        MissingFilesLookup filesMissingFromRevision)
     {
         var res = new ResolvedEntitiesLookup();
         var modPageIds = new Dictionary<ModUid, EntityId>();
@@ -487,6 +524,32 @@ public partial class NexusModsLibrary
             var file = modFile.File;
             if (file is null) continue;
 
+            var id = new FileUid(
+                fileId: FileId.From((uint)modFile.FileId),
+                nexusModsGameId: NexusModsGameId.From((uint)modFile.GameId)
+            );
+
+            AddFile(id, file);
+        }
+
+        foreach (var (fileUid, file) in filesMissingFromRevision)
+        {
+            if (file.HasValue) AddFile(fileUid, file.Value);
+        }
+
+        foreach (var collectionMod in collectionRoot.Mods)
+        {
+            if (collectionMod.Source.Type != ModSourceType.NexusMods) continue;
+            var fileUid = new FileUid(fileId: collectionMod.Source.FileId, nexusModsGameId: gameIds[collectionMod.DomainName]);
+            if (res.ContainsKey(fileUid)) continue;
+
+            AddUnavailableFile(fileUid, collectionMod);
+        }
+
+        return res;
+
+        void AddFile(FileUid id, IModFile file)
+        {
             // NOTE(erri120): Need to re-use the entity ids we get back from the `Resolve`
             // method. Otherwise, if a collection contains two files from the same mod page
             // and the mod page isn't in the DB, we'll end up creating two mod pages, one for
@@ -499,26 +562,50 @@ public partial class NexusModsLibrary
             }
 
             var fileEntityId = file.Resolve(db, tx, modEntityId);
-
-            var id = new FileUid(
-                fileId: FileId.From((uint)modFile.FileId),
-                nexusModsGameId: NexusModsGameId.From((uint)modFile.GameId)
-            );
-
             res[id] = (modEntityId, fileEntityId);
         }
 
-        foreach (var collectionMod in collectionRoot.Mods)
+        // All that is known about a file Nexus Mods doesn't return is what the collection says about it
+        void AddUnavailableFile(FileUid fileUid, Mod collectionMod)
         {
-            if (collectionMod.Source.Type != ModSourceType.NexusMods) continue;
-            var fileId = new FileUid(fileId: collectionMod.Source.FileId, nexusModsGameId: gameIds[collectionMod.DomainName]);
-            if (res.ContainsKey(fileId)) continue;
+            var uidForMod = new ModUid(collectionMod.Source.ModId, fileUid.GameId);
+            if (!modPageIds.TryGetValue(uidForMod, out var modEntityId))
+            {
+                if (NexusModsModPageMetadata.FindByUid(db, uidForMod).TryGetFirst(out var existingPage))
+                {
+                    modEntityId = existingPage.Id;
+                }
+                else
+                {
+                    // No `DataUpdatedAt`: the next update check asks for the page
+                    modEntityId = tx.TempId();
+                    tx.Add(modEntityId, NexusModsModPageMetadata.Uid, uidForMod);
+                    tx.Add(modEntityId, NexusModsModPageMetadata.Name, collectionMod.Name);
+                    tx.Add(modEntityId, NexusModsModPageMetadata.GameDomain, collectionMod.DomainName);
+                    tx.Add(modEntityId, NexusModsModPageMetadata.UpdatedAt, DateTimeOffset.UnixEpoch);
+                }
 
-            // TODO: use normal API to query information about this file
-            throw new NotImplementedException();
+                modPageIds[uidForMod] = modEntityId;
+            }
+
+            EntityId fileEntityId;
+            if (NexusModsFileMetadata.FindByUid(db, fileUid).TryGetFirst(out var existingFile))
+            {
+                fileEntityId = existingFile.Id;
+            }
+            else
+            {
+                fileEntityId = tx.TempId();
+                tx.Add(fileEntityId, NexusModsFileMetadata.Uid, fileUid);
+                tx.Add(fileEntityId, NexusModsFileMetadata.ModPage, modEntityId);
+                tx.Add(fileEntityId, NexusModsFileMetadata.Name, collectionMod.Name);
+                tx.Add(fileEntityId, NexusModsFileMetadata.Version, collectionMod.Version);
+                tx.Add(fileEntityId, NexusModsFileMetadata.UploadedAt, DateTimeOffset.UnixEpoch);
+                tx.Add(fileEntityId, NexusModsFileMetadata.Size, collectionMod.Source.FileSize);
+            }
+
+            res[fileUid] = (modEntityId, fileEntityId);
         }
-
-        return res;
     }
 
     private GameIdCache CacheGameIds(
@@ -546,7 +633,8 @@ public partial class NexusModsLibrary
         ICollectionRevision revisionInfo,
         CollectionRoot collectionRoot,
         GameIdCache gameIds,
-        ResolvedEntitiesLookup resolvedEntitiesLookup)
+        ResolvedEntitiesLookup resolvedEntitiesLookup,
+        MissingFilesLookup filesMissingFromRevision)
     {
         for (var i = 0; i < collectionRoot.Mods.Length; i++)
         {
@@ -567,7 +655,7 @@ public partial class NexusModsLibrary
             switch (source.Type)
             {
                 case ModSourceType.NexusMods:
-                    HandleNexusModsDownload(db, tx, downloadEntity, collectionMod, gameIds, resolvedEntitiesLookup);
+                    HandleNexusModsDownload(db, tx, downloadEntity, collectionMod, gameIds, resolvedEntitiesLookup, filesMissingFromRevision);
                     break;
                 case ModSourceType.Direct or ModSourceType.Browse:
                     HandleExternalDownload(tx, downloadEntity, collectionMod);
@@ -587,7 +675,8 @@ public partial class NexusModsLibrary
         CollectionDownload.New downloadEntity,
         Mod collectionMod,
         GameIdCache gameIds,
-        ResolvedEntitiesLookup resolvedEntitiesLookup)
+        ResolvedEntitiesLookup resolvedEntitiesLookup,
+        MissingFilesLookup filesMissingFromRevision)
     {
         var modId = new ModUid(collectionMod.Source.ModId, gameIds[collectionMod.DomainName]);
 
@@ -602,6 +691,7 @@ public partial class NexusModsLibrary
             FileUid = fileId,
             ModUid = modId,
             FileMetadataId = fileMetadataId,
+            IsUnavailable = filesMissingFromRevision.TryGetValue(fileId, out var file) && !file.HasValue,
         };
     }
 
@@ -658,7 +748,7 @@ public partial class NexusModsLibrary
         else
             resolver.Add(CollectionRevisionMetadata.TotalSize, Size.Zero);
 
-        if (float.TryParse(revisionInfo.OverallRating ?? "0.0", out var overallRating))
+        if (float.TryParse(revisionInfo.OverallRating ?? "0.0", CultureInfo.InvariantCulture, out var overallRating))
             resolver.Add(CollectionRevisionMetadata.OverallRating, overallRating / 100);
         if (revisionInfo.OverallRatingCount is not null)
             resolver.Add(CollectionRevisionMetadata.TotalRatings, (ulong)revisionInfo.OverallRatingCount.Value);

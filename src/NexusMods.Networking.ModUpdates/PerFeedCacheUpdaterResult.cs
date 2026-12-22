@@ -31,6 +31,11 @@ public class PerFeedCacheUpdaterResult<TUpdateableItem> where TUpdateableItem : 
     public List<TUpdateableItem> UndeterminedItems { get; init; } = new();
 
     /// <summary>
+    /// These are the items that couldn't be checked, for example because a request failed or the page was removed.
+    /// </summary>
+    public List<TUpdateableItem> FailedItems { get; init; } = new();
+
+    /// <summary>
     /// Status of the operation to obtain newer mod pages.
     /// </summary>
     public CacheUpdaterResultStatus ResultStatus { get; init; } = CacheUpdaterResultStatus.Ok;
@@ -44,6 +49,7 @@ public class PerFeedCacheUpdaterResult<TUpdateableItem> where TUpdateableItem : 
         OutOfDateItems.AddRange(other.OutOfDateItems);
         UpToDateItems.AddRange(other.UpToDateItems);
         UndeterminedItems.AddRange(other.UndeterminedItems);
+        FailedItems.AddRange(other.FailedItems);
     }
     
     /// <summary>
@@ -55,7 +61,7 @@ public class PerFeedCacheUpdaterResult<TUpdateableItem> where TUpdateableItem : 
     /// Determines if the result is empty.
     /// An empty result indicates that the call to obtain this info was either throttled.
     /// </summary>
-    public bool IsEmpty() => OutOfDateItems.Count == 0 && UpToDateItems.Count == 0 && UndeterminedItems.Count == 0;
+    public bool IsEmpty() => OutOfDateItems.Count == 0 && UpToDateItems.Count == 0 && UndeterminedItems.Count == 0 && FailedItems.Count == 0;
     
     /// <summary>
     /// Creates a new object with a pre-set status. This is useful if you want to

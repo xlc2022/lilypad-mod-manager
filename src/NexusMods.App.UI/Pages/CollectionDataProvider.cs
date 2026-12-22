@@ -109,12 +109,19 @@ public class CollectionDataProvider
         var statusObservable = _collectionDownloader.GetStatusObservable(download.AsCollectionDownload(), groupObservable).ToObservable();
         var downloadJobStatusObservable = GetJobStatusObservable<NexusModsDownloadJob>(job => job.FileMetadata.Id == download.FileMetadata);
 
-        AddDownloadAction(
-            itemModel: itemModel,
-            downloadEntity: download.AsCollectionDownload(),
-            statusObservable: statusObservable,
-            groupObservable: groupObservable.ToObservable(),
+        // The user can still have a file in the library that isn't on Nexus Mods any more
+        var isUnavailableObservable = statusObservable.Select(download.IsUnavailable, static (status, isUnavailable) => isUnavailable && !status.IsDownloaded());
+
+        itemModel.AddObservable(
+            key: CollectionColumns.Actions.UnavailableDownloadComponentKey,
+            shouldAddObservable: isUnavailableObservable,
+            componentFactory: static () => new CollectionComponents.UnavailableDownload()
+        );
+
+        itemModel.AddObservable(
             key: CollectionColumns.Actions.NexusModsDownloadComponentKey,
+            shouldAddObservable: ShouldAddObservable(download.AsCollectionDownload(), statusObservable, groupObservable.ToObservable())
+                .CombineLatest(isUnavailableObservable, static (shouldAddInstall, isUnavailable) => !shouldAddInstall && !isUnavailable),
             componentFactory: () => new CollectionComponents.NexusModsDownloadAction(
                 downloadEntity: download,
                 downloadJobStatusObservable: downloadJobStatusObservable,
@@ -227,22 +234,6 @@ public class CollectionDataProvider
                 downloadEntity: downloadEntity,
                 isInstalledObservable: statusObservable.Select(status => status.IsInstalled(out _))
             )
-        );
-    }
-
-    private static void AddDownloadAction<TComponent>(
-        CompositeItemModel<EntityId> itemModel,
-        CollectionDownloadEntity.ReadOnly downloadEntity,
-        Observable<CollectionDownloadStatus> statusObservable,
-        Observable<Optional<CollectionGroup.ReadOnly>> groupObservable,
-        ComponentKey key,
-        Func<TComponent> componentFactory)
-        where TComponent : class, IItemModelComponent<TComponent>, IComparable<TComponent>
-    {
-        itemModel.AddObservable(
-            key: key,
-            shouldAddObservable: ShouldAddObservable(downloadEntity, statusObservable, groupObservable).Select(static b => !b),
-            componentFactory: componentFactory
         );
     }
 

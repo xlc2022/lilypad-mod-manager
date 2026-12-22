@@ -839,6 +839,9 @@ To apply changes or launch the game again, please close the game first.</value>
     <data name="CollectionDownloadViewModel_Num_required_mods_downloaded" xml:space="preserve">
         <value>{0} of {1} required mods downloaded. Complete downloads to install.</value>
     </data>
+    <data name="CollectionDownloadViewModel_Num_required_mods_unavailable" xml:space="preserve">
+        <value>{0} of {1} required mods downloaded. {2} can't be downloaded because Nexus Mods no longer has the file, so this collection can't be installed.</value>
+    </data>
     <data name="FileOriginPage_UpdateAll" xml:space="preserve">
         <value>Update All</value>
     </data>
@@ -1049,6 +1052,12 @@ To apply changes or launch the game again, please close the game first.</value>
     <data name="CollectionComponents_ExternalDownloadAction_ButtonText_ThirdPartyDownload" xml:space="preserve">
         <value>Third-party download</value>
     </data>
+    <data name="CollectionComponents_UnavailableDownload_Text" xml:space="preserve">
+        <value>Unavailable</value>
+    </data>
+    <data name="CollectionComponents_UnavailableDownload_ToolTip" xml:space="preserve">
+        <value>This file is no longer available on Nexus Mods, so it can't be downloaded.</value>
+    </data>
     <data name="CollectionComponents_ManualDownloadAction_ButtonText_ManualDownload" xml:space="preserve">
         <value>Manual download</value>
     </data>
@@ -1213,6 +1222,15 @@ Keep the downloaded files in your library in case you want to retry the installa
     </data>
     <data name="ToastNotification_Applied__0__successfully" xml:space="preserve">
         <value>Loadout applied successfully</value>
+    </data>
+    <data name="ToastNotification_Update_check_failed" xml:space="preserve">
+        <value>Couldn't check for mod updates</value>
+    </data>
+    <data name="ToastNotification_Update_check_failed_for__0_" xml:space="preserve">
+        <value>Couldn't check for updates of: {0}</value>
+    </data>
+    <data name="ToastNotification_Update_check_failed_for__0__and__1__more" xml:space="preserve">
+        <value>Couldn't check for updates of: {0} and {1} more</value>
     </data>
     <data name="ToastNotification_Collection_removed" xml:space="preserve">
         <value>Collection removed</value>
