@@ -1,96 +1,77 @@
-using System.Diagnostics;
-using System.Reactive.Disposables;
-using System.Reactive.Linq;
-using Avalonia.ReactiveUI;
+using Avalonia.Threading;
 using JetBrains.Annotations;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.GuidedInstallers;
-using NexusMods.App.UI;
 using NexusMods.Sdk.Jobs;
-using ReactiveUI;
 
 namespace NexusMods.Games.FOMOD.UI;
 
+/// <summary>
+/// Shows the options window of one installation.
+/// </summary>
 [UsedImplicitly]
 public sealed class GuidedInstallerUi : IGuidedInstaller
 {
     private readonly IServiceProvider _serviceProvider;
-    private readonly CompositeDisposable _compositeDisposable;
 
+    // Only used on the UI thread
     private IServiceScope? _currentScope;
-    private ReactiveWindow<IGuidedInstallerWindowViewModel>? _window;
+    private GuidedInstallerWindow? _window;
+    private TaskCompletionSource<UserChoice>? _currentChoice;
+    private bool _wasClosed;
 
-    private readonly EventWaitHandle _waitHandle = new ManualResetEvent(initialState: false);
+    internal GuidedInstallerWindow? Window => _window;
 
     public GuidedInstallerUi(IServiceProvider serviceProvider)
     {
         _serviceProvider = serviceProvider;
-        _compositeDisposable = new CompositeDisposable();
     }
 
-    public void SetupInstaller(string windowName)
+    public Task SetupInstaller(string windowName, CancellationToken cancellationToken)
     {
-        Debug.Assert(_window is null);
-        Debug.Assert(_currentScope is null);
+        // NOTE(erri120): We need to wait for the window to be created.
+        // Otherwise, the _window field isn't set when we want to request the
+        // first user choice.
+        return Dispatcher.UIThread.InvokeAsync(() => SetupWindow(windowName)).GetTask().WaitAsync(cancellationToken);
+    }
+
+    private void SetupWindow(string windowName)
+    {
         _currentScope = _serviceProvider.CreateScope();
+        _wasClosed = false;
 
         var windowViewModel = _currentScope.ServiceProvider.GetRequiredService<IGuidedInstallerWindowViewModel>();
         windowViewModel.WindowName = windowName;
 
-        OnUi((windowViewModel, this), tuple =>
+        _window = new GuidedInstallerWindow
         {
-            var (innerViewModel, state) = tuple;
-            SetupWindow(innerViewModel, state);
-            state._waitHandle.Set();
-        });
-
-        // NOTE(erri120): We need to wait for the window to be created.
-        // Otherwise, the _window field isn't set when we want to request the
-        // first user choice.
-        _waitHandle.WaitOne(timeout: TimeSpan.FromSeconds(1));
-        _waitHandle.Reset();
-    }
-
-    private static void SetupWindow(
-        IGuidedInstallerWindowViewModel windowViewModel,
-        GuidedInstallerUi state)
-    {
-        state._window = new GuidedInstallerWindow
-        {
-            ViewModel = windowViewModel
+            ViewModel = windowViewModel,
         };
 
-        state._window.Show();
+        _window.Closed += (_, _) =>
+        {
+            // The window can be closed while the next step is prepared, when nobody waits for a choice
+            _wasClosed = true;
+            _currentChoice?.TrySetResult(new UserChoice(new UserChoice.CancelInstallation()));
+        };
 
-        Observable
-            .FromEventPattern(
-                addHandler => state._window.Closed += addHandler,
-                removeHandler => state._window.Closed -= removeHandler
-            )
-            .SubscribeWithErrorLogging(eventPattern =>
-            {
-                if (eventPattern.Sender is not GuidedInstallerWindow window) return;
-                var tcs = window.ViewModel?.ActiveStepViewModel?.TaskCompletionSource;
-                if (tcs is null) return;
-                tcs.TrySetResult(new UserChoice(new UserChoice.CancelInstallation()));
-            })
-            .DisposeWith(state._compositeDisposable);
+        _window.Show();
     }
 
     public void CleanupInstaller()
     {
-        if (_window is not null)
+        Dispatcher.UIThread.Post(() =>
         {
-            OnUi(_window, window =>
+            if (_window is not null)
             {
-                if (window.ViewModel is not null) window.ViewModel.ActiveStepViewModel = null;
-                window.Close();
-            });
-            _window = null;
-        }
+                if (_window.ViewModel is not null) _window.ViewModel.ActiveStepViewModel = null;
+                _window.Close();
+                _window = null;
+            }
 
-        _currentScope?.Dispose();
-        _currentScope = null;
+            _currentScope?.Dispose();
+            _currentScope = null;
+        });
     }
 
     public async Task<UserChoice> RequestUserChoice(
@@ -98,23 +79,27 @@ public sealed class GuidedInstallerUi : IGuidedInstaller
         Percent progress,
         CancellationToken cancellationToken)
     {
-        Debug.Assert(_currentScope is not null);
-        Debug.Assert(_window is not null);
+        // The rest of the installation must not run on the UI thread
+        var tcs = new TaskCompletionSource<UserChoice>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var tcs = new TaskCompletionSource<UserChoice>();
-
-        OnUi((_currentScope, _window, tcs, installationStep, progress), tuple =>
+        await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            SetupStep(tuple._currentScope, tuple._window, tuple.tcs, tuple.installationStep, tuple.progress);
-        });
+            if (_wasClosed)
+            {
+                tcs.TrySetResult(new UserChoice(new UserChoice.CancelInstallation()));
+                return;
+            }
 
-        await tcs.Task;
-        return tcs.Task.Result;
+            _currentChoice = tcs;
+            SetupStep(_currentScope!, _window!, tcs, installationStep, progress);
+        }).GetTask().WaitAsync(cancellationToken);
+
+        return await tcs.Task.WaitAsync(cancellationToken);
     }
 
     private static void SetupStep(
         IServiceScope currentScope,
-        IViewFor<IGuidedInstallerWindowViewModel> window,
+        GuidedInstallerWindow window,
         TaskCompletionSource<UserChoice> tcs,
         GuidedInstallationStep installationStep,
         Percent progress)
@@ -129,24 +114,5 @@ public sealed class GuidedInstallerUi : IGuidedInstaller
         activeStepViewModel.Progress = progress;
     }
 
-    private static void OnUi<TState>(TState state, Action<TState> action)
-    {
-        // NOTE: AvaloniaScheduler has to be used to do work on the UI thread
-        AvaloniaScheduler.Instance.Schedule(
-            (action, state),
-            AvaloniaScheduler.Instance.Now,
-            (_, tuple) =>
-            {
-                var (innerAction, innerState) = tuple;
-                innerAction(innerState);
-                return Disposable.Empty;
-            });
-    }
-
-    public void Dispose()
-    {
-        CleanupInstaller();
-        _waitHandle.Dispose();
-        _compositeDisposable.Dispose();
-    }
+    public void Dispose() => CleanupInstaller();
 }

@@ -9,6 +9,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="NexusMods.UI.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <Compile Update="Step\GuidedInstallerStepView.axaml.cs">
             <DependentUpon>GuidedInstallerStepView.axaml</DependentUpon>
             <SubType>Code</SubType>

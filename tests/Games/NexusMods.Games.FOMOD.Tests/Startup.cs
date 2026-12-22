@@ -1,7 +1,7 @@
-﻿using FomodInstaller.Interface;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games;
+using NexusMods.Abstractions.GuidedInstallers;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Backend;
 using NexusMods.Games.RedEngine;
@@ -23,7 +23,7 @@ public class Startup
             .AddDefaultServicesForTesting()
             .AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.6.659.0"))
             .AddFomod()
-            .AddSingleton<ICoreDelegates, MockDelegates>()
+            .AddSingleton<IGuidedInstaller, TestGuidedInstaller>()
             .AddLogging(builder => builder.AddXunitOutput().SetMinimumLevel(LogLevel.Debug))
             .AddGames()
             .AddGameServices()
