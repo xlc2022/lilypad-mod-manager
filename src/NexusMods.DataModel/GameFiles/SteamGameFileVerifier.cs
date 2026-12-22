@@ -127,10 +127,14 @@ internal class SteamGameFileVerifier : IStoreGameFileVerifier
             toRead.Add((path, disk, storeFile.Hash));
         }
 
+        // Steam can spell a path with other casing than the disk
+        var fullPaths = DiskCasing.Resolve(toRead.Select(item => (installation.Locations[item.Path.LocationId].Path, item.Path.Path)).ToArray())
+            .Zip(toRead, (fullPath, item) => (item.Path, fullPath))
+            .ToDictionary();
+
         await Parallel.ForEachAsync(toRead, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (item, token) =>
         {
-            var fullPath = installation.Locations.ToAbsolutePath(item.Path);
-            await using var stream = fullPath.Read();
+            await using var stream = fullPaths[item.Path].Read();
             var sha1 = await Sha1Hasher.HashAsync(stream, cancellationToken: token);
             if (sha1 == item.Sha1)
                 matching[item.Path] = (item.Disk.Hash, item.Disk.Size, sha1);

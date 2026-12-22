@@ -30,6 +30,8 @@ using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.Collections;
 using NexusMods.UI.Sdk.Icons;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Networking.ModUpdates;
+using NexusMods.Networking.ModUpdates.Mixins;
 using NexusMods.Networking.NexusWebApi;
 using NexusMods.Networking.NexusWebApi.UpdateFilters;
 using NexusMods.Paths;
@@ -87,6 +89,7 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
     private readonly ILibraryItemInstaller _advancedInstaller;
     private readonly IGameDomainToGameIdMappingCache _gameIdMappingCache;
     private readonly Loadout.ReadOnly _loadout;
+    private readonly ILogger _logger;
     private readonly IModUpdateService _modUpdateService;
     private readonly ILoginManager _loginManager;
     private readonly NexusModsLibrary _nexusModsLibrary;
@@ -117,6 +120,7 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
         _modUpdateService = serviceProvider.GetRequiredService<IModUpdateService>();
         _loginManager = serviceProvider.GetRequiredService<ILoginManager>();
         _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();
+        _logger = serviceProvider.GetRequiredService<ILogger<LibraryViewModel>>();
         _notificationService = serviceProvider.GetRequiredService<IWindowNotificationService>();
         _loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
 
@@ -306,7 +310,7 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
                 .AddTo(disposables);
 
             // Subscribe to mod update service to automatically track "has any updates" state
-            _modUpdateService.HasAnyUpdatesObservable()
+            _modUpdateService.HasAnyUpdatesObservable(_loadout.InstallationInstance.Game.NexusModsGameId)
                 .OnUI()
                 .Subscribe(hasUpdates => HasAnyUpdatesAvailable = hasUpdates)
                 .AddTo(disposables);
@@ -815,7 +819,26 @@ After asking design, we're choosing to simply open the mod page for now.
     // Note(sewer): ValueTask because of R3 constraints with ReactiveCommand API
     private async ValueTask RefreshUpdates(CancellationToken token) 
     {
-        await _modUpdateService.CheckAndUpdateModPages(token, notify: true);
+        PerFeedCacheUpdaterResult<PageMetadataMixin> result;
+        try
+        {
+            result = await _modUpdateService.CheckAndUpdateModPages(token, notify: true);
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            _logger.LogWarning(e, "The update check failed");
+            _notificationService.ShowToast(Language.ToastNotification_Update_check_failed, ToastNotificationVariant.Failure);
+            return;
+        }
+
+        if (result.FailedItems.Count == 0) return;
+
+        const int maxNames = 3;
+        var names = string.Join(", ", result.FailedItems.Take(maxNames).Select(static page => ((NexusModsModPageMetadata.ReadOnly)page).Name));
+        var message = result.FailedItems.Count <= maxNames
+            ? string.Format(Language.ToastNotification_Update_check_failed_for__0_, names)
+            : string.Format(Language.ToastNotification_Update_check_failed_for__0__and__1__more, names, result.FailedItems.Count - maxNames);
+        _notificationService.ShowToast(message, ToastNotificationVariant.Failure);
     }
 
     private async ValueTask InstallItems(LibraryItemId[] ids, LoadoutItemGroupId targetLoadoutGroup, bool useAdvancedInstaller, CancellationToken cancellationToken)

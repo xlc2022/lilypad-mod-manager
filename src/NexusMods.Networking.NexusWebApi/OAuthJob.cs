@@ -14,6 +14,8 @@ namespace NexusMods.Networking.NexusWebApi;
 
 internal sealed class OAuthJob : IOAuthJob, IJobDefinitionWithStart<OAuthJob, Optional<JwtTokenReply>>
 {
+    private static readonly TimeSpan LoginTimeout = TimeSpan.FromMinutes(3);
+
     private readonly IIDGenerator _idGenerator;
     private readonly IOSInterop _os;
     private readonly HttpClient _httpClient;
@@ -57,7 +59,7 @@ internal sealed class OAuthJob : IOAuthJob, IJobDefinitionWithStart<OAuthJob, Op
         var uri = OAuth.GenerateAuthorizeUrl(codeChallenge, state);
         LoginUriSubject.OnNext(uri);
 
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
 
         // Start listening first, otherwise we might miss the message
         var codeTask = _nxmUrlMessages
@@ -69,11 +71,25 @@ internal sealed class OAuthJob : IOAuthJob, IJobDefinitionWithStart<OAuthJob, Op
         // see https://www.rfc-editor.org/rfc/rfc7636#section-4.3
         _os.OpenUri(uri);
 
-        cts.CancelAfter(TimeSpan.FromMinutes(3));
-        var code = await codeTask;
+        cts.CancelAfter(LoginTimeout);
+        string code;
+        try
+        {
+            code = await codeTask;
+        }
+        catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The login wasn't finished in the browser within {LoginTimeout.TotalMinutes} minutes");
+        }
 
-        var token = await OAuth.AuthorizeToken(codeVerifier, code, _httpClient, context.CancellationToken);
-        return token;
+        try
+        {
+            return await OAuth.AuthorizeToken(codeVerifier, code, _httpClient, context.CancellationToken);
+        }
+        catch (OperationCanceledException e) when (!context.CancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Nexus Mods didn't answer in time", e);
+        }
     }
 
     public void Dispose()

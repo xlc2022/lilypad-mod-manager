@@ -33,18 +33,23 @@ public class NexusLoginOverlayService : IHostedService
             .ObserveOn(AvaloniaScheduler.Instance)
             .SubscribeWithErrorLogging(changeSet =>
             {
-                if (changeSet.Removes > 0) _overlayViewModel?.Close();
+                if (changeSet.Any(x => x.Reason == ChangeReason.Remove && x.Current.Id == _overlayViewModel?.JobId))
+                {
+                    _overlayViewModel?.Close();
+                    _overlayViewModel = null;
+                }
 
                 if (changeSet.Adds > 0)
                 {
                     if (_overlayViewModel is not null)
                     {
+                        // Only one login at a time
+                        _jobMonitor.Cancel(_overlayViewModel.JobId);
                         _overlayViewModel.Close();
-                        _overlayViewModel = null;
                     }
 
                     var job = changeSet.First(x => x.Reason == ChangeReason.Add).Current;
-                    _overlayViewModel = new NexusLoginOverlayViewModel(job);
+                    _overlayViewModel = new NexusLoginOverlayViewModel(job, _jobMonitor);
 
                     _overlayController.Enqueue(_overlayViewModel);
                 }

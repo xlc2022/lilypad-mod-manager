@@ -22,7 +22,7 @@ public class BaseHttpMessageFactory : IHttpMessageFactory
     }
 
     /// <inheritdoc/>
-    public virtual AuthenticationHeaderValue? GetAuthenticationHeaderValue() => null;
+    public virtual ValueTask<AuthenticationHeaderValue?> GetAuthenticationHeaderValue(CancellationToken cancellationToken) => ValueTask.FromResult<AuthenticationHeaderValue?>(null);
 
     /// <inheritdoc/>
     public virtual ValueTask<bool> IsAuthenticated() => ValueTask.FromResult(false);

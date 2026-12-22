@@ -53,6 +53,12 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
     public required AbsolutePath Destination { get; init; }
     
     /// <summary>
+    /// How long the server may send nothing before the connection counts as dead and the download is continued on a
+    /// new one.
+    /// </summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Only exists for extension by derived classes.
     /// </summary>
     public virtual ValueTask AddMetadata(ITransaction transaction, LibraryFile.New libraryFile)
@@ -94,10 +100,18 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
     public async ValueTask<AbsolutePath> StartAsync(IJobContext<HttpDownloadJob> context)
     {
         var result = await ResiliencePipeline.ExecuteAsync(
-            callback: static (tuple, _) =>
+            callback: static async (tuple, cancellationToken) =>
             {
                 var (self, context) = tuple;
-                return self.StartAsyncImpl(context);
+                try
+                {
+                    return await self.StartAsyncImpl(context);
+                }
+                catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Neither cancelled nor paused by the user: the client or the server took too long
+                    throw new TimeoutException($"Timed out while downloading from `{self.DownloadPageUri}`", e);
+                }
             },
             state: (this, context),
             cancellationToken: context.CancellationToken
@@ -201,9 +215,9 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
 
         try
         {
-            await response.Content.CopyToAsync(outputStream, context.CancellationToken);
+            await CopyWithStallTimeout(response.Content, outputStream, context.CancellationToken);
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             throw;
         }
@@ -226,6 +240,23 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
         return Destination;
     }
     
+    private async ValueTask CopyWithStallTimeout(HttpContent content, Stream destination, CancellationToken cancellationToken)
+    {
+        using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        await using var source = await content.ReadAsStreamAsync(cancellationToken);
+
+        var buffer = new byte[81920];
+        while (true)
+        {
+            stallCts.CancelAfter(StallTimeout);
+            var read = await source.ReadAsync(buffer, stallCts.Token);
+            stallCts.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (read == 0) return;
+
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+    }
+
     private HttpRequestMessage PrepareRequest(out bool isRangeRequest)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, Uri);
@@ -302,6 +333,7 @@ public record HttpDownloadJob : IJobDefinitionWithStart<HttpDownloadJob, Absolut
             typeof(HttpIOException),
             typeof(HttpRequestException),
             typeof(SocketException),
+            typeof(TimeoutException),
         ];
 
         var pipeline = new ResiliencePipelineBuilder<AbsolutePath>()

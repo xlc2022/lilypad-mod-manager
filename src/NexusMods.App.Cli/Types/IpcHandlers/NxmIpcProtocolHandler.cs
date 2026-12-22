@@ -68,7 +68,6 @@ public class NxmIpcProtocolHandler : IIpcProtocolHandler
         if (parsed is not NXMOAuthUrl && parsed is not NXMGogAuthUrl) _logger.LogDebug("Received NXM URL: {Url}", parsed.ToString());
         else _logger.LogDebug("Received URL of type {Type}", parsed.GetType());
 
-        var isUserLogged = await _loginManager.GetIsUserLoggedInAsync(cancel);
         switch (parsed)
         {
             case NXMOAuthUrl oauthUrl:

@@ -7,8 +7,10 @@ namespace NexusMods.App.UI.Overlays.Login;
 
 public class NexusLoginOverlayViewModel : AOverlayViewModel<INexusLoginOverlayViewModel>, INexusLoginOverlayViewModel
 {
-    public NexusLoginOverlayViewModel(IJob job)
+    public NexusLoginOverlayViewModel(IJob job, IJobMonitor jobMonitor)
     {
+        JobId = job.Id;
+
         if (job.Definition is IOAuthJob oAuthJob)
         {
             oAuthJob.LoginUriSubject
@@ -18,10 +20,15 @@ public class NexusLoginOverlayViewModel : AOverlayViewModel<INexusLoginOverlayVi
 
         Cancel = new ReactiveCommand(execute: _ =>
         {
-            // TODO: cancel job
+            jobMonitor.Cancel(job.Id);
             Close();
         });
     }
+
+    /// <summary>
+    /// The login that this popup belongs to.
+    /// </summary>
+    public JobId JobId { get; }
 
     public ReactiveCommand Cancel { get; }
     [Reactive] public Uri? Uri { get; private set; }

@@ -43,6 +43,19 @@
                     </controls:ComponentTemplate.DataTemplate>
                 </controls:ComponentTemplate>
 
+                <!-- Not on Nexus Mods any more -->
+                <controls:ComponentTemplate x:TypeArguments="local:CollectionComponents+UnavailableDownload"
+                                            ComponentKey="{x:Static local:CollectionColumns+Actions.UnavailableDownloadComponentKey}">
+                    <controls:ComponentTemplate.DataTemplate>
+                        <DataTemplate DataType="{x:Type local:CollectionComponents+UnavailableDownload}">
+                            <TextBlock HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Text="{x:Static resources:Language.CollectionComponents_UnavailableDownload_Text}"
+                                       ToolTip.Tip="{x:Static resources:Language.CollectionComponents_UnavailableDownload_ToolTip}"/>
+                        </DataTemplate>
+                    </controls:ComponentTemplate.DataTemplate>
+                </controls:ComponentTemplate>
+
                 <!-- External download -->
                 <controls:ComponentTemplate x:TypeArguments="local:CollectionComponents+ExternalDownloadAction"
                                             ComponentKey="{x:Static local:CollectionColumns+Actions.ExternalDownloadComponentKey}">

@@ -2,6 +2,7 @@ using DynamicData.Kernel;
 using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.Networking.ModUpdates;
 using NexusMods.Networking.ModUpdates.Mixins;
+using NexusMods.Sdk.NexusModsApi;
 namespace NexusMods.Networking.NexusWebApi;
 
 /// <summary>
@@ -72,16 +73,18 @@ public interface IModUpdateService
     Optional<ModUpdatesOnModPage> HasModPageUpdatesAvailable(NexusModsModPageMetadata.ReadOnly current, Func<ModUpdatesOnModPage, ModUpdatesOnModPage?>? select = null);
 
     /// <summary>
-    /// Returns an observable that emits true when there are any mod updates available in the library, false when there are none.
+    /// Returns an observable that emits true when there are any updates available for mods of the given game in the library,
+    /// false when there are none.
     /// This observable monitors the internal update caches and notifies whenever the overall update state changes.
     /// </summary>
+    /// <param name="gameId">The game to look for updates of.</param>
     /// <param name="select">
     ///     A selector that can be used to transform or discard mod page updates. Return null to discard updates.
     ///     If null is passed, default filters will be applied automatically.
     ///     To get unfiltered data, pass an empty filter function that returns the input unchanged.
     /// </param>
     /// <returns>An observable that emits the overall update state for the library.</returns>
-    IObservable<bool> HasAnyUpdatesObservable(Func<ModUpdatesOnModPage, ModUpdatesOnModPage?>? select = null);
+    IObservable<bool> HasAnyUpdatesObservable(Optional<NexusModsGameId> gameId, Func<ModUpdatesOnModPage, ModUpdatesOnModPage?>? select = null);
 
     /// <summary>
     /// Gets all mod pages that have updates available in the library.

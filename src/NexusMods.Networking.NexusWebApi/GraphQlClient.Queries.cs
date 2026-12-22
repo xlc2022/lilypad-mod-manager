@@ -92,7 +92,9 @@ internal partial class GraphQlClient : IGraphQlClient
             cancellationToken: cancellationToken
         );
 
-        return operationResult.Transform(out GraphQlResult<IMod, NotFound> _, static result => result, result => ExpectOne(result.LegacyMods.Nodes));
+        return operationResult
+            .Transform(out GraphQlResult<IMod[], NotFound> _, static result => result.LegacyMods, static mods => mods.Nodes.ToArray<IMod>())
+            .ExpectOne(_logger, $"Mod {modId} of game {nexusModsGameId}");
     }
 
     public async ValueTask<GraphQlResult<IModFile, NotFound>> QueryModFile(FileId fileId, NexusModsGameId nexusModsGameId, CancellationToken cancellationToken)
@@ -104,7 +106,9 @@ internal partial class GraphQlClient : IGraphQlClient
             cancellationToken: cancellationToken
         );
 
-        return operationResult.Transform(out GraphQlResult<IModFile, NotFound> _, static result => result.ModFilesByUid, result => ExpectOne(result.Nodes));
+        return operationResult
+            .Transform(out GraphQlResult<IModFile[], NotFound> _, static result => result.ModFilesByUid, static files => files.Nodes.ToArray<IModFile>())
+            .ExpectOne(_logger, $"File {fileId} of game {nexusModsGameId}");
     }
 
     public async ValueTask<GraphQlResult<IModFile[], NotFound>> QueryModFiles(ModId modId, NexusModsGameId nexusModsGameId, CancellationToken cancellationToken)
@@ -176,17 +180,6 @@ internal partial class GraphQlClient : IGraphQlClient
         );
 
         return operationResult.Transform(out GraphQlResult<string, NotFound> _, static result => result.CollectionRevision, static revision => revision.DownloadLink);
-    }
-
-    private T ExpectOne<T>(IReadOnlyList<T> list)
-    {
-        Debug.Assert(list.Count != 0, "expect result to contain at least one item");
-
-        if (list.Count == 1) return list[0];
-        if (list.Count == 0) throw new InvalidOperationException("Expected result to contain at least one item");
-
-        _logger.LogWarning("API returned {Count} items of type `{Type}`, expected a single item", list.Count, typeof(T));
-        return list[0];
     }
 
     private Optional<RevisionStatus> ToStatus(ICollectionRevisionStatus revisionFragment)
