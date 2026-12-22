@@ -89,7 +89,7 @@ public sealed class PersistedDbResourceLoader<TResourceIdentifier> : IResourceLo
         return new Resource<byte[]>
         {
             Data = bytes.ToArray(),
-            ExpiresAt = persistedResource.ExpiresAt.DateTime,
+            ExpiresAt = persistedResource.ExpiresAt,
         };
     }
 
