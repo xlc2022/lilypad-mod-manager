@@ -49,9 +49,13 @@ public partial class FileConflictsView : R3UserControl<IFileConflictsViewModel>
                         view.ArrowDownIcon.IsVisible = isAscending;
                     })
                 .AddTo(disposables);
-            
-            
-            
+
+            // Help (shown and hidden by the button next to the tree data grid, and hidden by its own button)
+            if (ViewModel is not { } viewModel) return;
+
+            FileConflictsAlert.AlertSettings = viewModel.AlertSettingsWrapper;
+            InfoAlertButton.Command = viewModel.ToggleAlertCommand;
+            AlertDismissButton.Command = viewModel.ToggleAlertCommand;
         });
     }
 }

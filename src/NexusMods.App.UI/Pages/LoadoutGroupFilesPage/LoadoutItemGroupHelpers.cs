@@ -16,45 +16,13 @@ namespace NexusMods.App.UI.Pages.LoadoutGroupFilesPage;
 public static class LoadoutItemGroupHelpers
 {
     /// <summary>
-    /// Removes files from a loadout item group matching the specified game path.
-    /// The file path can represent either a file or a folder; for folders, all
-    /// files starting with the path are removed.
-    /// </summary>
-    /// <param name="connection">The connection used to MnemonicDB.</param>
-    /// <param name="groupIds">The <see cref="LoadoutItemGroup"/> IDs (usually mod) to remove files from</param>
-    /// <param name="gamePath">The game path to match. Every file starting with this path is removed.</param>
-    /// <param name="requireAllGroups">If true, throws InvalidOperationException when any group is missing. If false, continues with available groups.</param>
-    /// <returns>A task that completes with the operation status when the files are removed.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when requireAllGroups is true and any group is missing</exception>
-    public static async Task<GroupOperationStatus> RemoveFileOrFolder(IConnection connection, LoadoutItemGroupId[] groupIds, GamePath gamePath, bool requireAllGroups = true)
-    {
-        var (validGroups, missingGroups) = LoadAllGroups(connection, groupIds, requireAllGroups);
-        
-        if (validGroups.Length == 0)
-            return GroupOperationStatus.NoItemsDeleted;
-            
-        var loadoutItemsToDelete = validGroups
-            .SelectMany(group => group
-                .Children
-                .OfTypeLoadoutItemWithTargetPath()
-                .Where(item => PathMatches(item, gamePath)))
-            .ToArray();
-
-        if (loadoutItemsToDelete.Length == 0)
-            return GroupOperationStatus.NoItemsDeleted;
-
-        await DeleteFiles(connection, loadoutItemsToDelete);
-        return missingGroups.Length > 0 ? GroupOperationStatus.MissingGroups : GroupOperationStatus.Success;
-    }
-
-    /// <summary>
     /// Removes files from a loadout item group matching the specified game paths.
     /// Every file path can represent either a file or a folder; for folders, all
-    /// files starting with the path are removed.
+    /// files inside it are removed.
     /// </summary>
     /// <param name="connection">The connection used to MnemonicDB.</param>
     /// <param name="groupIds">The <see cref="LoadoutItemGroup"/> IDs (usually mod) to remove files from</param>
-    /// <param name="gamePaths">The game path to match. All files starting with any of these paths are removed.</param>
+    /// <param name="gamePaths">The game paths to remove.</param>
     /// <param name="requireAllGroups">If true, throws InvalidOperationException when any group is missing. If false, continues with available groups.</param>
     /// <returns>A task that completes with the operation status when the files are removed.</returns>
     /// <exception cref="InvalidOperationException">Thrown when requireAllGroups is true and any group is missing</exception>
@@ -109,7 +77,8 @@ public static class LoadoutItemGroupHelpers
 
     private static bool PathMatches(LoadoutItemWithTargetPath.ReadOnly item, GamePath path)
     {
-        return item.TargetPath.Item2.Equals(path.LocationId) && item.TargetPath.Item3.StartsWith(path.Path);
+        GamePath itemPath = item.TargetPath;
+        return itemPath == path || itemPath.InFolder(path);
     }
 
     private static bool PathMatchesAny(LoadoutItemWithTargetPath.ReadOnly item, GamePath[] paths)

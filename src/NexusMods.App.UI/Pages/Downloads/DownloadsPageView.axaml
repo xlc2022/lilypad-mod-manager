@@ -62,7 +62,7 @@
                                              Fill="None"
                                              ShowIcon="Left"
                                              LeftIcon="{x:Static icons:IconValues.Pause}"
-                                             IsVisible="{Binding SelectionHasRunningItems^}" />
+                                             IsVisible="False" />
 
                     <controls:StandardButton x:Name="ResumeSelectedButton"
                                              Text=""
@@ -71,7 +71,7 @@
                                              Fill="None"
                                              ShowIcon="Left"
                                              LeftIcon="{x:Static icons:IconValues.PlayArrow}"
-                                             IsVisible="{Binding SelectionHasPausedItems^}" />
+                                             IsVisible="False" />
 
                     <controls:StandardButton x:Name="CancelSelectedButton"
                                              Text=""
@@ -80,7 +80,7 @@
                                              Fill="None"
                                              ShowIcon="Left"
                                              LeftIcon="{x:Static icons:IconValues.Close}"
-                                             IsVisible="{Binding SelectionHasActiveItems^}" />
+                                             IsVisible="False" />
                 </ItemsControl>
             </controls:Toolbar>
 
