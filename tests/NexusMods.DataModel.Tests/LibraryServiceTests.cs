@@ -86,6 +86,19 @@ public class LibraryServiceTests : ACyberpunkIsolatedGameTest<LibraryServiceTest
     
     
     [Fact]
+    public async Task AddingAnArchiveLeavesNoTemporaryFiles()
+    {
+        await using var folder = TemporaryFileManager.CreateFolder();
+        var temporaryFiles = folder.Path.Parent;
+        var before = temporaryFiles.EnumerateFiles().ToArray();
+
+        var archivePath = FileSystem.GetKnownPath(KnownPath.CurrentDirectory).Combine("Resources").Combine("nested_archive.zip");
+        await _libraryService.AddLocalFile(archivePath);
+
+        temporaryFiles.EnumerateFiles().Should().BeEquivalentTo(before);
+    }
+
+    [Fact]
     public async Task UnknownNestedArchiveIsNotExtracted()
     {
         // Archives with unknown extensions (likely to be valid mod files) should not be extracted and analyzed
