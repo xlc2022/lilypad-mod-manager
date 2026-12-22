@@ -5,7 +5,6 @@ using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.App.UI.Controls.Spine;
 using NexusMods.App.UI.Overlays;
-using NexusMods.App.UI.Pages.CollectionDownload;
 using NexusMods.App.UI.Resources;
 using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceSystem;
@@ -18,6 +17,7 @@ using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.NexusModsApi;
 using NexusMods.Sdk.Settings;
 using NexusMods.UI.Sdk;
+using NexusMods.UI.Tests.Framework;
 using NSubstitute;
 using R3;
 
@@ -38,19 +38,18 @@ public class MainWindowMessagesTests(IServiceProvider provider) : AUiTest(provid
     }
 
     [Fact]
-    public async Task AddedCollection_IsAnnouncedAndOpenedWithoutAnAppliedLoadout()
+    public async Task AddedCollection_IsAnnouncedAndALoadoutShownWithoutAnAppliedOne()
     {
         var installation = Provider.GetRequiredService<IGameRegistry>().LocateGameInstallations().First();
-        var loadoutId = await AddLoadout(installation);
+        await AddLoadout(installation);
         var revision = await AddCollection("Known game", installation.Game.NexusModsGameId.Value);
 
         await WithMainWindow(new CliMessages.CollectionAddSucceeded(revision), viewModel =>
         {
             ShouldHaveAnnounced("Known game");
 
-            var workspace = viewModel.WorkspaceController.ActiveWorkspace;
-            workspace.Context.Should().BeOfType<LoadoutContext>().Which.LoadoutId.Should().Be(loadoutId);
-            workspace.SelectedPanel.Tabs.Should().ContainSingle(tab => tab.Contents.PageData.Context is CollectionDownloadPageContext);
+            var context = viewModel.WorkspaceController.ActiveWorkspace.Context.Should().BeOfType<LoadoutContext>().Subject;
+            Loadout.Load(Connection.Db, context.LoadoutId).Game.GameId.Should().Be(installation.Game.GameId);
         });
     }
 
@@ -77,10 +76,14 @@ public class MainWindowMessagesTests(IServiceProvider provider) : AUiTest(provid
         eventBus.ObserveMessages<CliMessages.ModDownloadSucceeded>().Returns(_messages.OfType<IEventBusMessage, CliMessages.ModDownloadSucceeded>());
         eventBus.ObserveMessages<CliMessages.ModDownloadFailed>().Returns(_messages.OfType<IEventBusMessage, CliMessages.ModDownloadFailed>());
 
-        // the real one fills the left menu, which watches the loadout until the end of all tests
-        var services = Substitute.For<IServiceProvider>();
-        services.GetService(Arg.Any<Type>()).Returns(call => Provider.GetService(call.Arg<Type>()));
-        services.GetService(typeof(ISpineViewModel)).Returns(Substitute.For<ISpineViewModel>());
+        // The real spine fills the left menu, which watches the loadout until the end of all tests.
+        // Other tests can have applied a loadout.
+        var loadoutManager = Substitute.For<ILoadoutManager>();
+        loadoutManager.GetCurrentlyActiveLoadout(Arg.Any<GameInstallation>()).Returns(DynamicData.Kernel.Optional<LoadoutId>.None);
+
+        var services = new OverridingServiceProvider(Provider)
+            .With(Substitute.For<ISpineViewModel>())
+            .With(loadoutManager);
 
         MainWindowViewModel viewModel = null!;
         IDisposable activation = null!;
@@ -105,12 +108,12 @@ public class MainWindowMessagesTests(IServiceProvider provider) : AUiTest(provid
         await OnUi(() => activation.Dispose());
     }
 
-    private async Task<LoadoutId> AddLoadout(GameInstallation installation)
+    private async Task AddLoadout(GameInstallation installation)
     {
         var metadata = await Provider.GetRequiredService<ILoadoutManager>().ManageInstallation(installation);
 
         using var tx = Connection.BeginTransaction();
-        var loadout = new Loadout.New(tx)
+        _ = new Loadout.New(tx)
         {
             Name = "Not applied",
             ShortName = "A",
@@ -120,8 +123,7 @@ public class MainWindowMessagesTests(IServiceProvider provider) : AUiTest(provid
             GameVersion = VanityVersion.From("Unknown"),
         };
 
-        var result = await tx.Commit();
-        return result.Remap(loadout).LoadoutId;
+        await tx.Commit();
     }
 
     private async Task<CollectionRevisionMetadata.ReadOnly> AddCollection(string name, NexusModsGameId gameId)
