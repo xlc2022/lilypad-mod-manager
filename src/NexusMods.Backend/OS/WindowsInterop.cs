@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using CliWrap;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,31 +31,35 @@ internal partial class WindowsInterop : IOSInterop
         return _fileSystem.FromUnsanitizedFullPath(rawPath);
     }
 
-    private static Command CreateStartCommand(string target)
+    /// <summary>
+    /// Opens a file or link with the application Windows has for it. No shell gets to see <paramref name="target"/>, so
+    /// nothing in it can be taken for a command.
+    /// </summary>
+    private static ProcessStartInfo CreateOpenRequest(string target) => new(target) { UseShellExecute = true };
+
+    private void Open(string target)
     {
-        // NOTE(erri120): `cmd.exe start` will open the associated application directly using shell associations.
-        // `UseShellExecute` should be used instead but CliWrap doesn't support setting that.
-        // The process spawned when calling `cmd.exe start` will exit immediately and doesn't track the lifetime
-        // of the opened application handling the target.
-        // https://ss64.com/nt/cmd.html
-        // https://ss64.com/nt/start.html
-        return Cli.Wrap("cmd.exe").WithArguments($@"/c start """" ""{target}""");
+        try
+        {
+            // There is no process if an application that is already running opens it
+            using var process = System.Diagnostics.Process.Start(CreateOpenRequest(target));
+        }
+        catch (Win32Exception e)
+        {
+            _logger.LogError(e, "Windows couldn't open `{Target}`", target);
+        }
     }
 
     public void OpenUri(Uri uri)
     {
         Debug.Assert(!uri.IsFile, $"use {nameof(OpenFile)} for opening file `{uri}`");
-        var command = CreateStartCommand(uri.ToString());
-        _processRunner.Run(command, logOutput: false);
+        Open(uri.AbsoluteUri);
     }
 
     public void OpenFile(AbsolutePath filePath)
     {
         if (!Helper.AssertIsFile(filePath, _logger)) return;
-
-        var nativePath = filePath.ToNativeSeparators(_fileSystem.OS);
-        var command = CreateStartCommand(nativePath);
-        _processRunner.Run(command, logOutput: false);
+        Open(filePath.ToNativeSeparators(_fileSystem.OS));
     }
 
     public void OpenDirectory(AbsolutePath directoryPath)

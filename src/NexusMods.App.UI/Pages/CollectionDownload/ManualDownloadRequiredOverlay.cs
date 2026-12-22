@@ -77,7 +77,7 @@ public class ManualDownloadRequiredOverlayViewModel : AOverlayViewModel<IManualD
         var revisionBugsUri = NexusModsUrlBuilder.GetCollectionBugsUri(gameDomain, revision.Collection.Slug, revision.RevisionNumber);
 
         CommandCancel = new ReactiveCommand(_ => { base.Close(); });
-        CommandOpenBrowser = new ReactiveCommand(execute: _ => osInterop.OpenUri(downloadEntity.Uri));
+        CommandOpenBrowser = new ReactiveCommand(execute: _ => osInterop.OpenWebPage(downloadEntity.Uri, logger));
 
         CommandAddFile = new ReactiveCommand(
             executeAsync: async (_, _) =>

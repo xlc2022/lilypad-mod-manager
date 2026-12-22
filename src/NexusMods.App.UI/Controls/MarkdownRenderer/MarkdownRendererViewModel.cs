@@ -64,7 +64,7 @@ public class MarkdownRendererViewModel : AViewModel<IMarkdownRendererViewModel>,
         OpenLinkCommand = ReactiveCommand.Create<string>(url =>
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
-            osInterop.OpenUri(uri);
+            osInterop.OpenWebPage(uri, logger);
         });
 
         var fetchMarkdownCommand = ReactiveCommand.CreateFromTask<Uri, string>(FetchMarkdown);
