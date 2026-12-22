@@ -94,7 +94,8 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   own migration); `Avalonia.ReactiveUI` and `Avalonia.Controls.DataGrid` are versioned apart from Avalonia and stop at
   older 11.3.x releases. `Avalonia.Controls.TreeDataGrid` stays on 11.1.1, the last MIT release: from
   11.2 it needs a paid Avalonia Accelerate licence (`AvaloniaUI.Licensing` build check), so Dependabot ignores newer
-  versions. Cargo 0.x minor bumps are breaking, so they arrive as separate
+  versions. Dependabot's Avalonia PRs can also add `PackageReference`s for Avalonia to
+  `tests/NexusMods.DataModel.Tests`, which doesn't use them (#117, #120): take only the version changes. Cargo 0.x minor bumps are breaking, so they arrive as separate
   PRs; `zip` and `zstd` are grouped because `zip` pins `zstd`'s version. When a change makes a rule here wrong,
   update the Dependabot file in the same PR. Verify a bump builds and tests on .NET 11 before merging it.
 - Avalonia's build package (`Avalonia.BuildServices`) sends build statistics to avaloniaui.net from every build.
