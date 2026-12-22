@@ -28,6 +28,8 @@ public class SettingComboBoxViewModel : AViewModel<ISettingComboBoxViewModel>, I
         this.WhenActivated(disposables =>
         {
             this.WhenAnyValue(x => x.SelectedItemIndex)
+                // nothing is selected when the current value isn't one of the choices
+                .Where(index => index >= 0)
                 .Select(GetValue)
                 .BindToVM(this, vm => vm.SingleValueMultipleChoiceContainer.CurrentValue)
                 .DisposeWith(disposables);
@@ -42,7 +44,6 @@ public class SettingComboBoxViewModel : AViewModel<ISettingComboBoxViewModel>, I
     private object GetValue(int index)
     {
         var values = SingleValueMultipleChoiceContainer.Values;
-        if (index == -1) return values.First().Key;
         if (index >= values.Length) return values.Last().Key;
         return values[index].Key;
     }

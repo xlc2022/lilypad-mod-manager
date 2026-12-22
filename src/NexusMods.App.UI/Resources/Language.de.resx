@@ -53,7 +53,7 @@ Diese Informationen werden anonym gesendet und werden niemals an Dritte weiterge
         <value>Aktualisierung ansehen</value>
     </data>
     <data name="Updater_UpdateAvailable" xml:space="preserve">
-        <value>Aktualisierung verfügbar</value>
+        <value>Aktualisierung verfügbar {0}</value>
     </data>
     <data name="Updater_MainMessage" xml:space="preserve">
         <value>Wichtig: Damit du diese Version installieren kannst, musst du zuerst die alte Version deinstallieren. Das wird alle deine Mods löschen.</value>
@@ -686,7 +686,7 @@ Diese Informationen werden anonym gesendet und werden niemals an Dritte weiterge
         <value>Loadout löschen</value>
     </data>
     <data name="LoadoutView_Title_Installed_Mods" xml:space="preserve">
-        <value>Installierte Mods</value>
+        <value>Alle ({0})</value>
     </data>
     <data name="ErrorGameAlreadyRunning_Title" xml:space="preserve">
         <value>Spiel läuft derzeit</value>

@@ -14,7 +14,6 @@ namespace NexusMods.App.UI.Pages.MyGames;
 public class MyGamesDesignViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewModel
 {
     public ReactiveCommand<Unit, Unit> GiveFeedbackCommand => Initializers.DisabledReactiveCommand;
-    public ReactiveCommand<Unit, Unit> OpenRoadmapCommand => Initializers.DisabledReactiveCommand;
     public ReactiveCommand<Unit, Unit> AddGameFromFolderCommand => Initializers.DisabledReactiveCommand;
     public ReadOnlyObservableCollection<IGameWidgetViewModel> InstalledGames { get; }
     public ReadOnlyObservableCollection<IViewModelInterface> SupportedGames { get; }

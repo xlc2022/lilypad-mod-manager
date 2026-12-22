@@ -511,7 +511,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Collections downloaded from Nexus Mods are currently not editable. However, the ability to create local, editable copies will be available soon..
+        ///   Looks up a localized string similar to Collections downloaded from Nexus Mods can't be changed. To change this one, open the menu next to this label and choose “Make an editable local copy”..
         /// </summary>
         public static string CollectionLoadoutView_ReadOnly_ToolTip {
             get {
@@ -2293,7 +2293,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to &quot;{0}&quot; has been published as listed. It will appear in search results and may be featured.&quot;.
+        ///   Looks up a localized string similar to &quot;{0}&quot; has been published as listed. It will appear in search results and may be featured..
         /// </summary>
         public static string Loadout_Dialog_CollectionPublished_FirstPublish_Listed {
             get {
@@ -3085,24 +3085,6 @@ namespace NexusMods.App.UI.Resources {
         public static string NexusLoginOverlayView_Please_copy_url {
             get {
                 return ResourceManager.GetString("NexusLoginOverlayView_Please_copy_url", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Discord.
-        /// </summary>
-        public static string OpenDiscordMenuItem_Header {
-            get {
-                return ResourceManager.GetString("OpenDiscordMenuItem.Header", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Nexus Mods forums.
-        /// </summary>
-        public static string OpenForumsMenuItem_Header {
-            get {
-                return ResourceManager.GetString("OpenForumsMenuItem.Header", resourceCulture);
             }
         }
         

@@ -663,14 +663,8 @@
   <data name="ShowWelcomeMessageMenuItem.Header" xml:space="preserve">
     <value>О программе</value>
   </data>
-  <data name="OpenDiscordMenuItem.Header" xml:space="preserve">
-    <value>Discord</value>
-  </data>
   <data name="OpenGitHubMenuItem.Header" xml:space="preserve">
     <value>GitHub</value>
-  </data>
-  <data name="OpenForumsMenuItem.Header" xml:space="preserve">
-    <value>Форумы Nexus Mods</value>
   </data>
   <data name="OpenStatusPageMenuItem.Header" xml:space="preserve">
     <value>Страница статуса</value>

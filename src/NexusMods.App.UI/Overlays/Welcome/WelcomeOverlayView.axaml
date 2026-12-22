@@ -51,24 +51,6 @@
                            Text="Join the discussion on:" />
 
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource Spacing-4}" HorizontalAlignment="Center">
-                    <controls:StandardButton x:Name="ButtonOpenDiscord"
-                                             Text="Discord"
-                                             Type="Secondary"
-                                             Fill="None"
-                                             Size="Small"
-                                             ShowIcon="Left"
-                                             LeftIcon="{x:Static icons:IconValues.Discord}"
-                                             ToolTip.Tip="Open Discord" />
-
-                    <controls:StandardButton x:Name="ButtonOpenForum"
-                                             Text="Nexus Mods Forums"
-                                             Type="Secondary"
-                                             Fill="None"
-                                             Size="Small"
-                                             ShowIcon="Left"
-                                             LeftIcon="{x:Static icons:IconValues.Forum}"
-                                             ToolTip.Tip="Open Forums at Nexus Mods" />
-
                     <controls:StandardButton x:Name="ButtonOpenGitHub"
                                              Text="GitHub"
                                              Type="Secondary"

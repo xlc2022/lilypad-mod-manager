@@ -57,8 +57,6 @@ namespace NexusMods.App.UI.Pages.MyGames;
 [UsedImplicitly]
 public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewModel
 {
-    private const string TrelloPublicRoadmapUrl = "https://trello.com/b/gPzMuIr3/nexus-mods-app-roadmap";
-
     private readonly ILibraryService _libraryService;
     private readonly CollectionDownloader _collectionDownloader;
     private readonly IWindowManager _windowManager;
@@ -80,7 +78,6 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
     private ReadOnlyObservableCollection<IViewModelInterface> _supportedGames = new([]);
     private ReadOnlyObservableCollection<IGameWidgetViewModel> _installedGames = new([]);
 
-    public ReactiveCommand<Unit, Unit> OpenRoadmapCommand { get; }
     public ReactiveCommand<Unit, Unit> AddGameFromFolderCommand { get; }
     public ReadOnlyObservableCollection<IGameWidgetViewModel> InstalledGames => _installedGames;
     public ReadOnlyObservableCollection<IViewModelInterface> SupportedGames => _supportedGames;
@@ -91,7 +88,6 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         IConnection conn,
         ILogger<MyGamesViewModel> logger,
         IOverlayController overlayController,
-        IOSInterop osInterop,
         ISynchronizerService syncService,
         IGameRegistry gameRegistry) : base(windowManager)
     {
@@ -118,12 +114,6 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         _serviceProvider = serviceProvider;
         _syncService = syncService;
         _windowManager = windowManager;
-
-        OpenRoadmapCommand = ReactiveCommand.Create(() =>
-        {
-            var uri = new Uri(TrelloPublicRoadmapUrl);
-            osInterop.OpenUri(uri);
-        });
 
         AddGameFromFolderCommand = ReactiveCommand.CreateFromTask(AddGameFromFolder);
 
