@@ -6,7 +6,6 @@ using NexusMods.Games.TestFramework;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Sdk;
-using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using Loadout = NexusMods.Sdk.Loadouts.Loadout;
 
@@ -64,30 +63,5 @@ public class LoadoutObservableTests(IServiceProvider provider) : AGameTest<Cyber
         await Connection.FlushQueries();
         lastId.Should().Be(loadout.Id);
         lastTimestamp.Should().BeAfter(originalTimestamp);
-    }
-
-    [Fact]
-    public async Task OnlyChangesThatConcernTheLoadoutShouldUpdateIt()
-    {
-        var loadout = await CreateLoadout();
-        var other = await CreateLoadout();
-
-        var updates = 0;
-        using var loadouts = LoadoutQueries2.RevisionsWithChildUpdates(Connection, loadout).Subscribe(_ => updates++);
-        await Connection.FlushQueries();
-        updates.Should().Be(1);
-
-        using var tx = Connection.BeginTransaction();
-        _ = new LoadoutItem.New(tx) { LoadoutId = other, Name = "Mod in the other loadout" };
-        await tx.Commit();
-        await Connection.FlushQueries();
-        updates.Should().Be(1);
-
-        // Scanning or synchronizing the game folder changes the installation, not the loadout
-        using var tx2 = Connection.BeginTransaction();
-        tx2.Add(loadout.InstallationId, GameInstallMetadata.LastScannedDiskStateTransaction, EntityId.From(Connection.Db.BasisTxId.Value));
-        await tx2.Commit();
-        await Connection.FlushQueries();
-        updates.Should().Be(2);
     }
 }

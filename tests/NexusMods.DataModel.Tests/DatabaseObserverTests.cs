@@ -12,7 +12,11 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.Query;
 using NexusMods.MnemonicDB.Storage;
 using NexusMods.Paths;
+using NexusMods.Sdk;
+using NexusMods.Sdk.Games;
+using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.Resources;
+using Xunit.DependencyInjection;
 
 namespace NexusMods.DataModel.Tests;
 
@@ -24,18 +28,19 @@ public sealed class DatabaseObserverTests : IAsyncDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
-    private readonly IServiceProvider _provider;
+    private readonly ServiceProvider _provider;
     private readonly QueryEngine _queryEngine;
     private readonly DatomStore _store;
     private readonly IConnection _connection;
 
-    public DatabaseObserverTests(IServiceProvider provider)
+    public DatabaseObserverTests(ITestOutputHelperAccessor output)
     {
-        // A database of its own, because other tests change the shared one at the same time
-        _provider = provider;
-        _queryEngine = new QueryEngine(provider);
+        // Services and a database of its own: other tests change the shared database at the same time, and the query
+        // functions among the services can only be registered with one query engine at a time
+        _provider = Startup.AddServices(new ServiceCollection().AddSingleton(output)).BuildServiceProvider();
+        _queryEngine = new QueryEngine(_provider);
         _store = new DatomStore(NullLogger<DatomStore>.Instance, DatomStoreSettings.InMemory);
-        _connection = new Connection(NullLogger<Connection>.Instance, _store, provider, [], _queryEngine);
+        _connection = new Connection(NullLogger<Connection>.Instance, _store, _provider, [], _queryEngine);
     }
 
     public async ValueTask DisposeAsync()
@@ -43,6 +48,7 @@ public sealed class DatabaseObserverTests : IAsyncDisposable
         _connection.Dispose();
         _store.Dispose();
         await _queryEngine.DisposeAsync();
+        await _provider.DisposeAsync();
     }
 
     [Fact]
@@ -274,14 +280,60 @@ public sealed class DatabaseObserverTests : IAsyncDisposable
             .Should().ContainSingle("the history holds the data too");
     }
 
+    [Fact]
+    public async Task OnlyChangesThatConcernALoadoutUpdateIt()
+    {
+        using var tx = _connection.BeginTransaction();
+        var installation = tx.TempId();
+        tx.Add(installation, GameInstallMetadata.Path, "/game");
+        var loadout = AddLoadout("First");
+        var other = AddLoadout("Second");
+        var result = await tx.Commit();
+        (installation, loadout, other) = (result[installation], result[loadout], result[other]);
+
+        var updates = 0;
+        using var subscription = LoadoutQueries2.RevisionsWithChildUpdates(_connection, loadout).Subscribe(_ => updates++);
+        await _connection.FlushQueries().WaitAsync(Timeout);
+        updates.Should().Be(1);
+
+        await AddItem("Mod in the other loadout", other);
+        await _connection.FlushQueries().WaitAsync(Timeout);
+        updates.Should().Be(1);
+
+        await AddItem("Mod in this loadout", loadout);
+        await _connection.FlushQueries().WaitAsync(Timeout);
+        updates.Should().Be(2);
+
+        // Scanning or synchronizing the game folder changes the installation, not the loadout
+        using var scanTx = _connection.BeginTransaction();
+        scanTx.Add(installation, GameInstallMetadata.LastScannedDiskStateTransaction, EntityId.From(_connection.Db.BasisTxId.Value));
+        await scanTx.Commit();
+        await _connection.FlushQueries().WaitAsync(Timeout);
+        updates.Should().Be(3);
+
+        EntityId AddLoadout(string name)
+        {
+            return new Loadout.New(tx)
+            {
+                Name = name,
+                ShortName = name,
+                InstallationId = installation,
+                Revision = 0,
+                LoadoutKind = LoadoutKind.Default,
+                LocatorIds = [],
+                GameVersion = VanityVersion.From("1.0"),
+            }.Id;
+        }
+    }
+
     private IObservable<IChangeSet<(EntityId Id, string Name), EntityId>> ObserveNames() =>
         _connection.Query<(EntityId Id, string Name)>($"SELECT Id, Name FROM mdb_LoadoutItem(Db=>{_connection})").Observe(row => row.Id);
 
-    private async Task<EntityId> AddItem(string name)
+    private async Task<EntityId> AddItem(string name, EntityId? loadout = null)
     {
         using var tx = _connection.BeginTransaction();
         var id = tx.TempId();
-        _ = new LoadoutItem.New(tx, id) { LoadoutId = EntityId.From(1), Name = name };
+        _ = new LoadoutItem.New(tx, id) { LoadoutId = loadout ?? EntityId.From(1), Name = name };
         return (await tx.Commit())[id];
     }
 
