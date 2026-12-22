@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using DynamicData;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
+using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.DTOs.OAuth;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.Networking.NexusWebApi.Auth;
@@ -132,31 +134,23 @@ public class OAuthTests
         #endregion
     }
 
-    // TODO: requires jobs to be cancellable
-    // [Fact]
-    // public async Task AuthorizationCanBeCanceled()
-    // {
-    //     #region Setup
-    //     var stateId = "00000000-0000-0000-0000-000000000000";
-    //
-    //     var messageHandler = Substitute.ForPartsOf<MockHttpMessageHandler>();
-    //     var httpClient = new HttpClient(messageHandler);
-    //
-    //     var idGen = Substitute.For<IIDGenerator>();
-    //     idGen.UUIDv4().Returns(stateId);
-    //
-    //     var os = Substitute.For<IOSInterop>();
-    //     var cts = new CancellationTokenSource();
-    //     #endregion
-    //
-    //     #region Execution
-    //     var oauth = new OAuth(_jobMonitor, _logger, httpClient, idGen, os);
-    //     Func<Task> call = () => oauth.AuthorizeRequest(cts.Token);
-    //     var task = call.Should().ThrowAsync<OperationCanceledException>();
-    //     cts.Cancel();
-    //     await task;
-    //     #endregion
-    // }
+    [Fact]
+    public async Task AuthorizationCanBeCanceled()
+    {
+        var idGen = Substitute.For<IIDGenerator>();
+        idGen.UUIDv4().Returns("00000000-0000-0000-0000-000000000000");
+        var httpClient = new HttpClient(Substitute.ForPartsOf<MockHttpMessageHandler>());
+        var oauth = new OAuth(_jobMonitor, _logger, httpClient, idGen, Substitute.For<IOSInterop>());
+        using var cancelOnStart = _jobMonitor.ObserveActiveJobs<IOAuthJob>()
+            .Subscribe(changes =>
+            {
+                foreach (var change in changes.Where(change => change.Reason == ChangeReason.Add)) _jobMonitor.Cancel(change.Key);
+            });
+
+        var act = () => oauth.AuthorizeRequest(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
 
     private static readonly JwtTokenReply ReplyToken =
         new()

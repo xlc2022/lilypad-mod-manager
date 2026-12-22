@@ -9,9 +9,9 @@ namespace NexusMods.Abstractions.NexusWebApi;
 public interface IHttpMessageFactory
 {
     /// <summary>
-    /// Gets the authentication header value.
+    /// Gets the authentication header value, renewing an expired token first. Null if the user isn't signed in.
     /// </summary>
-    AuthenticationHeaderValue? GetAuthenticationHeaderValue();
+    ValueTask<AuthenticationHeaderValue?> GetAuthenticationHeaderValue(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates a new <see cref="HttpRequestMessage"/> for the given <paramref name="method"/> and <paramref name="uri"/>
