@@ -36,11 +36,10 @@ public record ExternalDownloadJob : HttpDownloadJob
     /// Create a new download job for the given URL, the job will fail if the downloaded file does not
     /// match the expected MD5 hash.
     /// </summary>
-    public static IJobTask<ExternalDownloadJob, AbsolutePath> Create(IServiceProvider provider, Uri uri,
+    public static IJobTask<ExternalDownloadJob, AbsolutePath> Create(IServiceProvider provider, AbsolutePath destination, Uri uri,
         Md5Value expectedMd5, string logicalFileName, Optional<RelativePath> fileName = default)
     {
         var monitor = provider.GetRequiredService<IJobMonitor>();
-        var tempFileManager = provider.GetRequiredService<TemporaryFileManager>();
 
         var job = new ExternalDownloadJob
         {
@@ -49,7 +48,7 @@ public record ExternalDownloadJob : HttpDownloadJob
             LogicalFileName = logicalFileName,
             FileName = fileName,
             DownloadPageUri = uri,
-            Destination = tempFileManager.CreateFile(),
+            Destination = destination,
             Uri = uri,
             Client = provider.GetRequiredService<HttpClient>(),
         };

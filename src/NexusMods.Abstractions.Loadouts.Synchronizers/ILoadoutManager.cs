@@ -126,7 +126,8 @@ public interface ILoadoutManager
     /// <summary>
     /// Applies the collection download rules for an installed collection.
     /// </summary>
-    ValueTask ApplyCollectionDownloadRules(NexusCollectionLoadoutGroupId collectionId);
+    /// <returns>The rules that contradict other rules of the collection. They were left out.</returns>
+    ValueTask<IReadOnlyList<CollectionOrderConflict>> ApplyCollectionDownloadRules(NexusCollectionLoadoutGroupId collectionId);
 
     /// <summary>
     /// Removes all groups and installs the new library item.
@@ -148,3 +149,10 @@ public interface ILoadoutManager
     /// </summary>
     ValueTask WinAllFileConflicts(LoadoutItemGroupPriorityId[] winnerIds);
 }
+
+/// <summary>
+/// An order rule of a collection that contradicts the collection's other rules.
+/// </summary>
+/// <param name="Before">Name of the mod that the rule puts first.</param>
+/// <param name="After">Name of the mod that the rule puts after it.</param>
+public record CollectionOrderConflict(string Before, string After);

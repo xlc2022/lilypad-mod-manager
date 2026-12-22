@@ -14,6 +14,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\..\src\NexusMods.Collections\NexusMods.Collections.csproj" />
+      <ProjectReference Include="..\..\src\NexusMods.Games.StardewValley\NexusMods.Games.StardewValley.csproj" />
       <ProjectReference Include="..\Games\NexusMods.Games.TestFramework\NexusMods.Games.TestFramework.csproj" />
     </ItemGroup>
 

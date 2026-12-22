@@ -9,6 +9,7 @@
     
     <ItemGroup>
         <InternalsVisibleTo Include="NexusMods.Networking.NexusWebApi.Tests" />
+        <InternalsVisibleTo Include="NexusMods.Collections.Tests" />
     </ItemGroup>
 
     <ItemGroup>

@@ -4,7 +4,9 @@ using Avalonia.Media.Imaging;
 using DynamicData;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Loadouts;
+using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.Types;
@@ -13,6 +15,7 @@ using NexusMods.App.UI.Controls.MarkdownRenderer;
 using NexusMods.App.UI.Controls.Navigation;
 using NexusMods.App.UI.Dialog.Enums;
 using NexusMods.App.UI.Extensions;
+using NexusMods.App.UI.Helpers;
 using NexusMods.App.UI.Overlays;
 using NexusMods.App.UI.Pages.LibraryPage;
 using NexusMods.App.UI.Pages.LoadoutPage;
@@ -145,13 +148,16 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
         CommandInstallOptionalItems = IsInstalling.CombineLatest(_canInstallOptionalItems, static (isInstalling, canInstall) => !isInstalling && canInstall).ToReactiveCommand<Unit>(
             executeAsync: async (_, _) =>
             {
-                await InstallCollectionJob.Create(
+                var job = InstallCollectionJob.Create(
                     serviceProvider,
                     targetLoadout,
                     source: libraryFile,
                     revisionMetadata,
                     items: CollectionDownloader.GetItems(revisionMetadata, CollectionDownloader.ItemType.Optional)
                 );
+                await job;
+
+                await ShowOrderConflicts(job.JobDefinition.OrderConflicts);
             },
             awaitOperation: AwaitOperation.Drop,
             configureAwait: false
@@ -161,24 +167,30 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
             executeAsync: async (_, _) =>
             {
                 var items = CollectionDownloader.GetItems(revisionMetadata, CollectionDownloader.ItemType.Required);
-                var group = await InstallCollectionJob.Create(
+                var job = InstallCollectionJob.Create(
                     serviceProvider,
                     targetLoadout,
                     source: libraryFile,
                     revisionMetadata,
                     items: items
                 );
+                var group = await job;
 
                 if (CollectionDownloader.IsFullyInstalled(items, group.AsCollectionGroup(), connection.Db))
                     _notificationService.ShowToast(Language.ToastNotification_Collection_installed, ToastNotificationVariant.Success);
+
+                await ShowOrderConflicts(job.JobDefinition.OrderConflicts);
             },
             awaitOperation: AwaitOperation.Drop,
             configureAwait: false
         );
 
-        CommandDeleteCollectionRevision = new ReactiveCommand(
+        var canDeleteRevision = CollectionDeleteHelpers.ObserveCanDeleteRevision(revisionMetadata, jobMonitor).OnUI().ToObservable();
+        CommandDeleteCollectionRevision = canDeleteRevision.ToReactiveCommand<Unit>(
             executeAsync: async (_, _) =>
             {
+                if (!await CollectionDeleteHelpers.ShowDeleteRevisionConfirmationDialogAsync(revisionMetadata, connection, windowManager)) return;
+
                 var pageData = new PageData
                 {
                     FactoryId = LibraryPageFactory.StaticId,
@@ -194,9 +206,8 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
                     checkOtherPanels: false
                 );
 
-                await collectionDownloader.DeleteCollectionLoadoutGroup(_revision, cancellationToken: CancellationToken.None);
-                await collectionDownloader.DeleteRevision(_revision);
-                
+                await CollectionDeleteHelpers.DeleteRevisionAsync(revisionMetadata, collectionDownloader, workspaceController, connection);
+
                 _notificationService.ShowToast(Language.ToastNotification_Collection_deleted);
             },
             awaitOperation: AwaitOperation.Drop,
@@ -395,7 +406,7 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
                         return message.Match(
                             f0: installMessage => InstallItem(installMessage.DownloadEntity, cancellationToken),
                             f1: downloadNexusMods => collectionDownloader.Download(downloadNexusMods.DownloadEntity, cancellationToken),
-                            f2: downloadExternal => collectionDownloader.Download(downloadExternal.DownloadEntity, cancellationToken),
+                            f2: downloadExternal => DownloadExternal(collectionDownloader, downloadExternal.DownloadEntity, cancellationToken),
                             f3: manualDownloadOpenModal => OpenManualDownloadModal(manualDownloadOpenModal.DownloadEntity)
                         );
                     },
@@ -460,6 +471,25 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
                     ).AddTo(disposables);
             }
         );
+    }
+
+    private async ValueTask ShowOrderConflicts(IReadOnlyList<CollectionOrderConflict> conflicts)
+    {
+        if (conflicts.Count == 0) return;
+        await WindowManager.ShowDialog(CollectionDialogs.OrderConflictsDialog(conflicts), DialogWindowType.Modal);
+    }
+
+    private async ValueTask DownloadExternal(CollectionDownloader collectionDownloader, CollectionDownloadExternal.ReadOnly download, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await collectionDownloader.Download(download, cancellationToken);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            _serviceProvider.GetRequiredService<ILogger<CollectionDownloadViewModel>>().LogError(e, "Failed to download `{Uri}`", download.Uri);
+            _notificationService.ShowToast(Language.ToastNotification_Download_failed__An_unknown_error_occurred, ToastNotificationVariant.Failure);
+        }
     }
 
     private ValueTask OpenManualDownloadModal(CollectionDownloadExternal.ReadOnly downloadEntity)

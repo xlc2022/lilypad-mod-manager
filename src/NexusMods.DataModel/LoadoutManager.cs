@@ -758,19 +758,32 @@ internal partial class LoadoutManager : ILoadoutManager
         await tx.Commit();
     }
 
-    public async ValueTask ApplyCollectionDownloadRules(NexusCollectionLoadoutGroupId collectionId)
+    public async ValueTask<IReadOnlyList<CollectionOrderConflict>> ApplyCollectionDownloadRules(NexusCollectionLoadoutGroupId collectionId)
     {
         var items = _connection.Query<EntityId>($"SELECT Id FROM MDB_NexusCollectionItemLoadoutGroup(Db => {_connection}) WHERE Parent = {collectionId.Value}").ToList();
 
         var rulesQuery = _connection.Query<(EntityId SourceId, EntityId OtherId, int RuleType)>(
             $"""
               SELECT Source, Other, RuleType FROM loadouts.CollectionRulesOnItems({_connection})
-              WHERE Parent = {collectionId.Value};
+              WHERE Parent = {collectionId.Value}
+              ORDER BY ArrayIndex;
               """
         );
 
-        var rules = rulesQuery
-            .GroupBy(tuple => tuple.SourceId, tuple => (tuple.OtherId, tuple.RuleType))
+        var allRules = rulesQuery
+            .Select(tuple => (CollectionDownloadRuleType)tuple.RuleType switch
+            {
+                CollectionDownloadRuleType.Before => (Before: tuple.SourceId, After: tuple.OtherId),
+                CollectionDownloadRuleType.After => (Before: tuple.OtherId, After: tuple.SourceId),
+                _ => throw new UnreachableException(),
+            })
+            // A mod can't come before or after itself
+            .Where(rule => rule.Before != rule.After);
+
+        // Rules can contradict each other. The rest of the order still applies.
+        var (usableRules, contradictingRules) = OrderRules.WithoutLoops(allRules);
+        var rules = usableRules
+            .GroupBy(rule => rule.Before, rule => rule.After)
             .ToFrozenDictionary(group => group.Key, group => group.ToArray());
 
         var sortedItems = new Sorter().Sort(
@@ -779,12 +792,7 @@ internal partial class LoadoutManager : ILoadoutManager
             ruleFn: id =>
             {
                 if (!rules.TryGetValue(id, out var itemRules)) return [];
-                return itemRules.Select(ISortRule<EntityId, EntityId> (rule) => (CollectionDownloadRuleType)rule.RuleType switch
-                {
-                    CollectionDownloadRuleType.Before => new Before<EntityId, EntityId>() { Other = rule.OtherId },
-                    CollectionDownloadRuleType.After => new After<EntityId, EntityId>() { Other = rule.OtherId },
-                    _ => throw new UnreachableException(),
-                }).ToArray();
+                return itemRules.Select(ISortRule<EntityId, EntityId> (other) => new Before<EntityId, EntityId> { Other = other }).ToArray();
             }
         ).ToImmutableArray();
 
@@ -793,6 +801,11 @@ internal partial class LoadoutManager : ILoadoutManager
         var loadoutId = LoadoutItem.Load(_connection.Db, collectionId).LoadoutId;
         tx.Add(new ApplyCollectionRulesTxFunc(loadoutId, sortedItems));
         await tx.Commit();
+
+        var db = _connection.Db;
+        return contradictingRules
+            .Select(rule => new CollectionOrderConflict(LoadoutItem.Load(db, rule.Before).Name, LoadoutItem.Load(db, rule.After).Name))
+            .ToArray();
     }
 
     public async ValueTask LoseAllFileConflicts(LoadoutItemGroupPriorityId[] loserIds)

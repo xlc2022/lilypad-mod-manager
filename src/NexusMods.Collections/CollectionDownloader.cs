@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Reactive.Linq;
 using DynamicData;
 using DynamicData.Kernel;
@@ -101,42 +102,45 @@ public class CollectionDownloader
     {
         _logger.LogDebug("Testing if `{Uri}` can be downloaded directly", download.Uri);
 
-        try
+        using var request = new HttpRequestMessage(HttpMethod.Head, download.Uri);
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken: cancellationToken);
+
+        // A server that is down or busy says nothing about the download itself, so this isn't an answer to store
+        if (response.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError)
+            response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Head, download.Uri);
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken: cancellationToken);
-            if (!response.IsSuccessStatusCode) return DirectDownloadResult.Unable;
-
-            var contentType = response.Content.Headers.ContentType?.MediaType;
-            if (contentType is null || !contentType.StartsWith("application/"))
-            {
-                _logger.LogInformation("Download at `{Uri}` can't be downloaded automatically because Content-Type `{ContentType}` doesn't indicate a binary download", download.Uri, contentType);
-                return DirectDownloadResult.Unable;
-            }
-
-            if (!response.Content.Headers.ContentLength.HasValue)
-            {
-                _logger.LogInformation("Download at `{Uri}` can't be downloaded automatically because the response doesn't have a Content-Length", download.Uri);
-                return DirectDownloadResult.Unable;
-            }
-
-            var size = Size.FromLong(response.Content.Headers.ContentLength.Value);
-            if (size != download.Size)
-            {
-                _logger.LogWarning("Download at `{Uri}` can't be downloaded automatically because the Content-Length `{ContentLength}` doesn't match the expected size `{ExpectedSize}`", download.Uri, size, download.Size);
-                return DirectDownloadResult.Unable;
-            }
-
-            var contentDispositionFileName = response.Content.Headers.ContentDisposition?.FileName;
-            var fileName = contentDispositionFileName is null ? Optional<RelativePath>.None : RelativePath.FromUnsanitizedInput(contentDispositionFileName);
-
-            return new DirectDownloadResult(CanDownload: true, FileName: fileName);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, "Exception while checking if `{Uri}` can be downloaded directly", download.Uri);
+            _logger.LogInformation("Download at `{Uri}` can't be downloaded automatically because the server answered with {StatusCode}", download.Uri, response.StatusCode);
             return DirectDownloadResult.Unable;
         }
+
+        var contentType = response.Content.Headers.ContentType?.MediaType;
+        if (contentType is null || !contentType.StartsWith("application/"))
+        {
+            _logger.LogInformation("Download at `{Uri}` can't be downloaded automatically because Content-Type `{ContentType}` doesn't indicate a binary download", download.Uri, contentType);
+            return DirectDownloadResult.Unable;
+        }
+
+        if (!response.Content.Headers.ContentLength.HasValue)
+        {
+            _logger.LogInformation("Download at `{Uri}` can't be downloaded automatically because the response doesn't have a Content-Length", download.Uri);
+            return DirectDownloadResult.Unable;
+        }
+
+        var size = Size.FromLong(response.Content.Headers.ContentLength.Value);
+        if (size != download.Size)
+        {
+            _logger.LogWarning("Download at `{Uri}` can't be downloaded automatically because the Content-Length `{ContentLength}` doesn't match the expected size `{ExpectedSize}`", download.Uri, size, download.Size);
+            return DirectDownloadResult.Unable;
+        }
+
+        // .NET keeps the quotes around `FileName`
+        var contentDisposition = response.Content.Headers.ContentDisposition;
+        var contentDispositionFileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"');
+        var fileName = string.IsNullOrWhiteSpace(contentDispositionFileName) ? Optional<RelativePath>.None : RelativePath.FromUnsanitizedInput(contentDispositionFileName);
+
+        return new DirectDownloadResult(CanDownload: true, FileName: fileName);
     }
 
     /// <summary>
@@ -156,8 +160,10 @@ public class CollectionDownloader
                 await tx.Commit();
             }
 
+            await using var destination = _temporaryFileManager.CreateFile();
             var job = ExternalDownloadJob.Create(
                 _serviceProvider,
+                destination,
                 download.Uri,
                 download.Md5,
                 logicalFileName: download.AsCollectionDownload().Name,
@@ -545,20 +551,17 @@ public class CollectionDownloader
     }
 
     /// <summary>
-    /// Deletes all associated collection loadout groups.
+    /// Returns the loadouts that have the revision installed.
     /// </summary>
-    public async ValueTask DeleteCollectionLoadoutGroup(CollectionRevisionMetadata.ReadOnly revision, CancellationToken cancellationToken)
+    public static Loadout.ReadOnly[] GetLoadoutsWithRevision(CollectionRevisionMetadataId revisionId, IDb db)
     {
-        var db = _connection.Db;
-        using var tx = _connection.BeginTransaction();
-
-        var groupDatoms = db.Datoms(NexusCollectionLoadoutGroup.Revision, revision);
-        foreach (var datom in groupDatoms)
-        {
-            tx.Delete(datom.E, recursive: true);
-        }
-
-        await tx.Commit();
+        return db.Datoms(NexusCollectionLoadoutGroup.Revision, revisionId)
+            .Select(datom => LoadoutItem.Load(db, datom.E).LoadoutId)
+            .Distinct()
+            .Select(loadoutId => Loadout.Load(db, loadoutId))
+            .Where(static loadout => loadout.IsValid())
+            .OrderBy(static loadout => loadout.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     /// <summary>
@@ -640,12 +643,18 @@ public class CollectionDownloader
     }
 
     /// <summary>
-    /// Deletes a revision and all downloaded entities.
+    /// Deletes a revision and all downloaded entities, and removes the collection from every loadout that has the
+    /// revision installed (see <see cref="GetLoadoutsWithRevision"/>): it can't work without them.
     /// </summary>
     public async ValueTask DeleteRevision(CollectionRevisionMetadataId revisionId)
     {
         var db = _connection.Db;
         using var tx = _connection.BeginTransaction();
+
+        foreach (var group in db.Datoms(NexusCollectionLoadoutGroup.Revision, revisionId))
+        {
+            tx.Delete(group.E, recursive: true);
+        }
 
         var downloadIds = db.Datoms(CollectionDownload.CollectionRevision, revisionId);
         foreach (var downloadId in downloadIds)

@@ -1265,6 +1265,9 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="ToastNotification_Collection_status_changed_to__0__" xml:space="preserve">
         <value>Collection status changed to {0} </value>
     </data>
+    <data name="ToastNotification_Collection_status_change_failed__0_" xml:space="preserve">
+        <value>Couldn't change the collection status: {0}</value>
+    </data>
     <data name="CollectionStatus_Listed" xml:space="preserve">
         <value>Listed</value>
     </data>
@@ -1354,6 +1357,27 @@ Keep the downloaded files in your library in case you want to retry the installa
     </data>
     <data name="CollectionDownloadView_Menu_DeleteCollectionRevision" xml:space="preserve">
         <value>Delete collection revision</value>
+    </data>
+    <data name="CollectionDownloadView_DeleteRevision_Message" xml:space="preserve">
+        <value>Are you sure you want to delete revision {1} of '{0}'? The mods it downloaded stay in your library.</value>
+    </data>
+    <data name="CollectionDownloadView_DeleteRevision_AffectedLoadouts" xml:space="preserve">
+        <value>
+
+It is installed in the loadouts below. It will be removed from them, with every change you made to it there:
+
+{0}</value>
+    </data>
+    <data name="CollectionDownloadView_OrderConflicts_Rule" xml:space="preserve">
+        <value>- {0} before {1}</value>
+    </data>
+    <data name="CollectionDownloadView_OrderConflicts_Title" xml:space="preserve">
+        <value>Some order rules contradict each other</value>
+    </data>
+    <data name="CollectionDownloadView_OrderConflicts_Message" xml:space="preserve">
+        <value>Some load order rules of this collection contradict each other. Lilypad left out the rules below and applied the rest. If these mods change the same files, check which one should win:
+
+{0}</value>
     </data>
 
     <data name="LoadoutCard_ExportLoadoutToolTip" xml:space="preserve">
