@@ -212,6 +212,11 @@ public class SynchronizerService : ISynchronizerService
             // This observable may perform heavy diffing operation, so it needs to be shared between all subscribers
             if (_statusObservables.TryGetValue(loadoutId, out var observable)) return observable.AsSystemObservable();
 
+            // Nothing can be applied to a game that can't be found. Not kept, because the game can come back.
+            var loadout = Loadout.Load(_conn.Db, loadoutId);
+            if (loadout.IsValid() && !_gameRegistry.TryGetGameInstallation(loadout, out _))
+                return System.Reactive.Linq.Observable.Return(LoadoutSynchronizerState.OtherLoadoutSynced);
+
             observable = CreateStatusObservable(loadoutId);
             _statusObservables[loadoutId] = observable;
             return observable.AsSystemObservable();

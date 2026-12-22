@@ -46,6 +46,11 @@ its saved load orders, including those from an imported setup. Other loadouts an
 
 The currently active loadout cannot be removed. To completely remove a game from the app, including all loadouts, please see [Removing a Game](../gettingstarted/AddGames.md#removing-a-game).
 
+## Loadouts of a game that can't be found
+If a game was uninstalled, or the drive it is on isn't connected, its loadouts stay listed and are marked with "game not
+found". You can rename them, but not open, copy, export or remove them. Install the game again or connect the drive, then
+restart the app.
+
 ## Moving a Loadout to another computer
 Export a loadout to a setup file and import it on another computer to get the same setup there. See
 [Setup Files](./SetupFiles.md).
