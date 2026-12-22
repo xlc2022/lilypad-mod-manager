@@ -9,9 +9,12 @@
 //!   placeholders ([`RefSlot`]) for the .NET side, which only knows the new ids once it opens the transaction. Ids of
 //!   records that already exist here (library items, the game installation, a re-linked Nexus Mods collection) are
 //!   written directly.
+//! - Records outside the loadout that its records point to ([`Manifest::related_records`], such as a mod's page on
+//!   Nexus Mods) are written too, unless this machine has its own, which the .NET side passes as an existing record.
 //! - A part of a record (an attribute namespace) that points at something that does not exist here is dropped, e.g.
 //!   the link from a collection to its Nexus Mods page. A Nexus Mods collection that loses that link becomes an
-//!   editable local collection ([`PlannedRecord::make_editable`]).
+//!   editable local collection ([`PlannedRecord::make_editable`]). Losing the link of a mod or of a collection shared
+//!   from the app, which files before format version 4 don't carry, gives a warning.
 //! - Load orders are planned separately: the .NET side writes them through the game's load order manager after the
 //!   loadout exists.
 //! - On Windows, file paths Windows doesn't accept (a Linux setup can hold `ArchiveXL.log?`) are renamed, with a
@@ -79,6 +82,11 @@ pub struct ManifestLibraryItem {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct ManifestRelatedRecord {
+    pub entity: ManifestEntity,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub format_version: i32,
@@ -87,6 +95,9 @@ pub struct Manifest {
     pub entities: Vec<ManifestEntity>,
     #[serde(default)]
     pub library_items: Vec<ManifestLibraryItem>,
+    /// Since format version 4.
+    #[serde(default)]
+    pub related_records: Vec<ManifestRelatedRecord>,
 }
 
 // ---- Request ----
@@ -127,6 +138,14 @@ pub struct SpecialAttributes {
     pub set_on_import: Vec<String>,
     /// `LoadoutItemWithTargetPath.TargetPath`: where a file goes in the game folder.
     pub target_path: String,
+    /// The namespace of `NexusModsLibraryItem`: a library item's link to its file on Nexus Mods.
+    pub nexus_library_item_namespace: String,
+    /// `LibraryItem.Name`.
+    pub library_item_name: String,
+    /// The namespace of `ManagedCollectionLoadoutGroup`: the link of a collection shared from the app.
+    pub shared_collection_namespace: String,
+    /// `LoadoutItem.Name`.
+    pub loadout_item_name: String,
 }
 
 /// What to plan.
@@ -221,7 +240,7 @@ pub struct VersionRequest {
     pub format_version: i32,
 }
 
-/// Checks the manifest's format version. The messages are shown to the user.
+/// Checks that this build can read the manifest's format version. The messages are shown to the user.
 pub fn check_version(manifest_json: &str, expected: i32) -> Result<(), ScanError> {
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -233,13 +252,16 @@ pub fn check_version(manifest_json: &str, expected: i32) -> Result<(), ScanError
     version_error(header.format_version, expected)
 }
 
+/// The oldest format version this build converts. Setups from this version on must stay readable.
+const OLDEST_FORMAT_VERSION: i32 = 3;
+
 fn version_error(found: i32, expected: i32) -> Result<(), ScanError> {
     if found > expected {
         return Err(ScanError::Invalid(format!(
             "This setup file was made by a newer version of Lilypad Mod Manager (format {found}). Update the app to import it."
         )));
     }
-    if found < expected {
+    if found < OLDEST_FORMAT_VERSION {
         return Err(ScanError::Invalid(format!(
             "This setup file was made by an early test version of Lilypad Mod Manager (format {found}). Export it again with this version."
         )));
@@ -281,12 +303,14 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         }
     }
 
+    let external: HashMap<u64, u64> = request.external.iter().map(|e| (e.from, e.to)).collect();
     let embedded: HashSet<u64> = request.embedded_library_items.iter().copied().collect();
     for item in &manifest.library_items {
         if embedded.contains(&item.id) {
             records.extend(item.entities.iter().flatten());
         }
     }
+    add_related_records(&manifest, &external, &mut records);
 
     let target_paths: Vec<&[u8]> = records
         .iter()
@@ -296,7 +320,6 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         .collect();
     let renames = windows_renames(&target_paths, &mut result.warnings)?;
 
-    let external: HashMap<u64, u64> = request.external.iter().map(|e| (e.from, e.to)).collect();
     let set_on_import: HashSet<&str> = special.set_on_import.iter().map(String::as_str).collect();
     let context = Context {
         manifest: &manifest,
@@ -317,6 +340,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         let planned = context.plan_entity(entity, &|id| record_ids.contains(&id), &skip)?;
         result.records.push(planned);
     }
+    context.warn_about_lost_links(&records, &record_ids, special, &mut result.warnings);
 
     // Step 2: load orders.
     for sort_order in &sort_orders {
@@ -379,6 +403,35 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     Ok(result)
 }
 
+/// Adds the related records that the records to write point to, and the ones those point to in turn. Ones that exist
+/// here already are not written.
+fn add_related_records<'a>(
+    manifest: &'a Manifest,
+    external: &HashMap<u64, u64>,
+    records: &mut Vec<&'a ManifestEntity>,
+) {
+    let mut related: HashMap<u64, &ManifestEntity> = manifest
+        .related_records
+        .iter()
+        .map(|r| (r.entity.id, &r.entity))
+        .filter(|(id, _)| !external.contains_key(id))
+        .collect();
+
+    let mut next = 0;
+    while next < records.len() {
+        for datom in &records[next].datoms {
+            let is_reference = manifest
+                .attributes
+                .get(datom.a)
+                .is_some_and(|a| a.tag == TAG_REFERENCE);
+            if is_reference && datom.v.0.len() >= 8 {
+                records.extend(related.remove(&read_u64(&datom.v.0, 0)));
+            }
+        }
+        next += 1;
+    }
+}
+
 struct Context<'a> {
     manifest: &'a Manifest,
     /// This machine's attribute for each manifest attribute, if it can be written.
@@ -401,25 +454,7 @@ impl Context<'_> {
         in_import: &dyn Fn(u64) -> bool,
         skip: &dyn Fn(&str) -> bool,
     ) -> Result<PlannedRecord, ScanError> {
-        // Parts of the record that point at something that doesn't exist here are dropped.
-        let mut dropped: HashSet<&str> = HashSet::new();
-        for datom in &entity.datoms {
-            if self.local(datom.a).is_none() {
-                continue;
-            }
-            let attribute = &self.manifest.attributes[datom.a];
-            let unresolved = self
-                .ref_positions(datom.a, &datom.v.0)
-                .into_iter()
-                .any(|offset| {
-                    let id = read_u64(&datom.v.0, offset);
-                    !in_import(id) && !self.external.contains_key(&id)
-                });
-            if unresolved {
-                dropped.insert(namespace_of(&attribute.name));
-            }
-        }
-
+        let dropped = self.dropped_parts(entity, in_import);
         let was_nexus_collection = dropped.contains(self.nexus_collection_namespace);
         let mut datoms = Vec::with_capacity(entity.datoms.len());
         for datom in &entity.datoms {
@@ -465,6 +500,75 @@ impl Context<'_> {
             datoms,
             make_editable: was_nexus_collection,
         })
+    }
+
+    /// The parts of a record (attribute namespaces) that point at something that doesn't exist here.
+    fn dropped_parts(
+        &self,
+        entity: &ManifestEntity,
+        in_import: &dyn Fn(u64) -> bool,
+    ) -> HashSet<&str> {
+        let mut dropped = HashSet::new();
+        for datom in &entity.datoms {
+            if self.local(datom.a).is_none() {
+                continue;
+            }
+            let unresolved = self
+                .ref_positions(datom.a, &datom.v.0)
+                .into_iter()
+                .any(|offset| {
+                    let id = read_u64(&datom.v.0, offset);
+                    !in_import(id) && !self.external.contains_key(&id)
+                });
+            if unresolved {
+                dropped.insert(namespace_of(&self.manifest.attributes[datom.a].name));
+            }
+        }
+        dropped
+    }
+
+    /// Tells the user which mods and shared collections lose their link to Nexus Mods.
+    fn warn_about_lost_links(
+        &self,
+        records: &[&ManifestEntity],
+        record_ids: &HashSet<u64>,
+        special: &SpecialAttributes,
+        warnings: &mut Vec<String>,
+    ) {
+        let name_of = |entity: &ManifestEntity, attribute: &str| {
+            entity
+                .datoms
+                .iter()
+                .find(|d| {
+                    self.manifest
+                        .attributes
+                        .get(d.a)
+                        .is_some_and(|a| a.name == attribute)
+                })
+                .map(|d| String::from_utf8_lossy(&d.v.0).into_owned())
+                .unwrap_or_default()
+        };
+
+        let mut mods = Vec::new();
+        for entity in records {
+            let dropped = self.dropped_parts(entity, &|id| record_ids.contains(&id));
+            if dropped.contains(special.nexus_library_item_namespace.as_str()) {
+                mods.push(name_of(entity, &special.library_item_name));
+            }
+            if dropped.contains(special.shared_collection_namespace.as_str()) {
+                warnings.push(format!(
+                    "The collection `{}` lost the link to its page on Nexus Mods, because this setup file doesn't hold it. Sharing it from here creates a new page.",
+                    name_of(entity, &special.loadout_item_name)
+                ));
+            }
+        }
+
+        if !mods.is_empty() {
+            warnings.push(format!(
+                "These mods lost their link to Nexus Mods, because this setup file doesn't hold it, so Lilypad can't check them for updates: {}. Export the setup again with this version to keep the links.",
+                mods.join(", ")
+            ));
+        }
     }
 
     fn local(&self, index: usize) -> Option<&LocalAttribute> {
@@ -651,6 +755,10 @@ mod tests {
     const SOI_KEY: &str = "NexusMods.RedModSortOrderItem/Mod";
     const UNKNOWN: &str = "Some.Future/Thing";
     const TARGET_PATH: &str = "NexusMods.Loadouts.LoadoutItemWithTargetPath/TargetPath";
+    const LIBRARY_ITEM_NAME: &str = "NexusMods.Library.LibraryItem/Name";
+    const NEXUS_FILE: &str = "NexusMods.NexusModsLibrary.NexusModsLibraryItem/FileMetadata";
+    const NEXUS_MOD_PAGE: &str = "NexusMods.NexusModsLibrary.NexusModsFileMetadata/ModPage";
+    const SHARED_COLLECTION: &str = "NexusMods.ManagedCollectionLoadoutGroup/Collection";
 
     fn attributes() -> Vec<(&'static str, u8)> {
         vec![
@@ -669,6 +777,10 @@ mod tests {
             (SOI_KEY, 17),
             (UNKNOWN, 4),
             (TARGET_PATH, 64),
+            (LIBRARY_ITEM_NAME, 13),
+            (NEXUS_FILE, 17),
+            (NEXUS_MOD_PAGE, 17),
+            (SHARED_COLLECTION, 17),
         ]
     }
 
@@ -690,7 +802,7 @@ mod tests {
 
     fn request(entities: serde_json::Value, external: Vec<(u64, u64)>) -> PlanRequest {
         let manifest = json!({
-            "formatVersion": 3,
+            "formatVersion": 4,
             "loadoutEntity": 1,
             "attributes": attributes().iter().map(|(n, t)| json!({ "name": n, "tag": t })).collect::<Vec<_>>(),
             "entities": entities,
@@ -701,7 +813,7 @@ mod tests {
         });
         PlanRequest {
             manifest: manifest.to_string(),
-            format_version: 3,
+            format_version: 4,
             // UNKNOWN is not known here; READ_ONLY has another type id only to show it is passed through.
             attributes: attributes()
                 .iter()
@@ -728,6 +840,11 @@ mod tests {
                     .into(),
                 set_on_import: vec![LOADOUT_NAME.into()],
                 target_path: TARGET_PATH.into(),
+                nexus_library_item_namespace: "NexusMods.NexusModsLibrary.NexusModsLibraryItem"
+                    .into(),
+                library_item_name: LIBRARY_ITEM_NAME.into(),
+                shared_collection_namespace: "NexusMods.ManagedCollectionLoadoutGroup".into(),
+                loadout_item_name: NAME.into(),
             },
             windows_file_names: false,
         }
@@ -849,7 +966,9 @@ mod tests {
     #[test]
     fn rejects_other_format_versions() {
         let mut r = request(sample(), vec![]);
-        r.format_version = 4;
+        r.manifest = r
+            .manifest
+            .replace("\"formatVersion\":4", "\"formatVersion\":2");
         let error = plan(&r).unwrap_err().to_string();
         assert!(error.contains("early test version"), "{error}");
 
@@ -859,6 +978,68 @@ mod tests {
             .contains("newer version"));
         assert!(check_version("not json", 4).is_err());
         assert!(check_version(r#"{"formatVersion":4}"#, 4).is_ok());
+        assert!(check_version(r#"{"formatVersion":3}"#, 4).is_ok());
+        assert!(check_version(r#"{"formatVersion":2}"#, 4).is_err());
+    }
+
+    /// Two mods stored in the setup and a shared collection, with the Nexus Mods records they point to.
+    fn with_related_records(related: serde_json::Value) -> PlanRequest {
+        let mut entities = sample();
+        entities.as_array_mut().unwrap().push(json!(
+            { "id": 6, "datoms": [ datom(NAME, b64(b"Shared")), datom(SHARED_COLLECTION, id(70)) ] }
+        ));
+        let mut r = request(entities, vec![(50, 5000)]);
+        let mut manifest: serde_json::Value = serde_json::from_str(&r.manifest).unwrap();
+        manifest["libraryItems"] = json!([
+            { "id": 900, "entities": [ { "id": 900, "datoms": [ datom(LIBRARY_ITEM_NAME, b64(b"Mod A")), datom(NEXUS_FILE, id(80)) ] } ] },
+            { "id": 910, "entities": [ { "id": 910, "datoms": [ datom(LIBRARY_ITEM_NAME, b64(b"Mod B")), datom(NEXUS_FILE, id(81)) ] } ] },
+        ]);
+        manifest["relatedRecords"] = related;
+        r.manifest = manifest.to_string();
+        r.embedded_library_items = vec![900, 910];
+        r
+    }
+
+    #[test]
+    fn writes_related_records_unless_they_exist_here() {
+        let mut r = with_related_records(json!([
+            { "entity": { "id": 70, "datoms": [ datom(NAME, b64(b"page")) ] } },
+            { "entity": { "id": 80, "datoms": [ datom(NAME, b64(b"file")), datom(NEXUS_MOD_PAGE, id(90)) ] } },
+            { "entity": { "id": 81, "datoms": [ datom(NAME, b64(b"file")), datom(NEXUS_MOD_PAGE, id(90)) ] } },
+            { "entity": { "id": 90, "datoms": [ datom(NAME, b64(b"mod page")) ] } },
+            { "entity": { "id": 99, "datoms": [ datom(NAME, b64(b"nothing points here")) ] } },
+        ]));
+        r.external.push(ExternalId { from: 81, to: 8100 });
+        let plan = plan(&r).unwrap();
+
+        let link = |id: u64| {
+            record(&plan, id)
+                .datoms
+                .iter()
+                .find(|d| d.a == 100 + index(NEXUS_FILE) as u16)
+                .unwrap()
+        };
+        assert_eq!(link(900).refs, vec![RefSlot { offset: 0, id: 80 }]);
+        assert_eq!(link(910).v.0, 8100u64.to_le_bytes());
+        assert_eq!(record(&plan, 6).datoms.len(), 2);
+
+        let written = |id: u64| plan.records.iter().filter(|r| r.id == id).count();
+        assert_eq!([70, 80, 81, 90, 99].map(written), [1, 1, 0, 1, 0]);
+        assert!(plan.warnings.iter().all(|w| !w.contains("lost")));
+    }
+
+    #[test]
+    fn warns_about_lost_nexus_links_in_older_setups() {
+        let mut r = with_related_records(json!([]));
+        r.manifest = r
+            .manifest
+            .replace("\"formatVersion\":4", "\"formatVersion\":3");
+        let plan = plan(&r).unwrap();
+
+        assert_eq!(record(&plan, 900).datoms.len(), 1);
+        assert_eq!(record(&plan, 6).datoms.len(), 1);
+        assert!(plan.warnings.iter().any(|w| w.contains("Mod A, Mod B")));
+        assert!(plan.warnings.iter().any(|w| w.contains("`Shared` lost")));
     }
 
     #[test]
