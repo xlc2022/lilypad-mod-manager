@@ -14,7 +14,6 @@ namespace NexusMods.DataModel.SchemaVersions.Migrations;
 /// 2077 mods are installed into folders named after it. It's rebuilt as <c>name-mod id-version-upload time</c>, how
 /// Nexus Mods named files for years. Newer names end in a code that wasn't stored, but the mod's name is read the same
 /// from both. The archive's extension wasn't stored either, so the old one stays.</item>
-/// <item>Files downloaded from other sites could have quotation marks around their name.</item>
 /// <item>Archives made from the bundled mods of a collection had two sizes, 0 and the right one.</item>
 /// </list>
 /// </summary>
@@ -23,7 +22,6 @@ public partial class _0002_RepairLibraryFiles : ITransactionalMigration
     public static (MigrationId Id, string Name) IdAndName { get; } = MigrationId.ParseNameAndId(nameof(_0002_RepairLibraryFiles));
 
     private readonly List<(EntityId Id, RelativePath FileName)> _fileNames = [];
-    private readonly List<(EntityId Id, string Name)> _itemNames = [];
     private readonly List<EntityId> _withTwoSizes = [];
 
     [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?<extension>\\.[^.]*)?$", RegexOptions.IgnoreCase)]
@@ -60,13 +58,6 @@ public partial class _0002_RepairLibraryFiles : ITransactionalMigration
             _fileNames.Add((item.Id, RelativePath.FromUnsanitizedInput(fileName + match.Groups["extension"].Value)));
         }
 
-        foreach (var download in DirectDownloadLibraryFile.All(db))
-        {
-            var file = download.AsLocalFile().AsLibraryFile();
-            if (Unquote(file.FileName.ToString()) is { } fileName) _fileNames.Add((file.Id, RelativePath.FromUnsanitizedInput(fileName)));
-            if (Unquote(file.AsLibraryItem().Name) is { } name) _itemNames.Add((file.Id, name));
-        }
-
         var sizeAttribute = db.AttributeCache.GetAttributeId(LibraryFile.Size.Id);
         foreach (var archive in ManuallyCreatedArchive.All(db))
         {
@@ -76,19 +67,11 @@ public partial class _0002_RepairLibraryFiles : ITransactionalMigration
         return Task.CompletedTask;
     }
 
-    private static string? Unquote(string name)
-    {
-        return name.Length > 2 && name[0] == '"' && name[^1] == '"' ? name[1..^1] : null;
-    }
-
     /// <inheritdoc />
     public void Migrate(ITransaction tx, IDb db)
     {
         foreach (var (id, fileName) in _fileNames)
             tx.Add(id, LibraryFile.FileName, fileName);
-
-        foreach (var (id, name) in _itemNames)
-            tx.Add(id, LibraryItem.Name, name);
 
         foreach (var id in _withTwoSizes)
             tx.Retract(id, LibraryFile.Size, Size.Zero);

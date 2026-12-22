@@ -18,7 +18,7 @@ namespace NexusMods.DataModel.Synchronizer.Tests;
 
 /// <summary>
 /// Migration 2 repairs what older versions stored about library files: random names of downloads from Nexus Mods,
-/// quotation marks around names from other sites, and two sizes for archives made from bundled mods.
+/// and two sizes for archives made from bundled mods.
 /// </summary>
 public class RepairLibraryFilesMigrationTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<RepairLibraryFilesMigrationTests>(helper)
 {
@@ -85,25 +85,6 @@ public class RepairLibraryFilesMigrationTests(ITestOutputHelper helper) : ACyber
         var migrated = LibraryFile.Load(Connection.Db, id);
         migrated.FileName.ToString().Should().Be(expected);
         migrated.AsLibraryItem().Name.Should().Be(name);
-    }
-
-    [Fact]
-    public async Task QuotesAroundNamesFromOtherSitesAreRemoved()
-    {
-        EntityId id;
-        using (var tx = Connection.BeginTransaction())
-        {
-            id = AddFile(tx, "\"Some Mod.zip\"", "\"Some Mod.zip\"");
-            tx.Add(id, LocalFile.OriginalPath, "\"Some Mod.zip\"");
-            tx.Add(id, DirectDownloadLibraryFile.LogicalFileName, "Some mod");
-            id = (await tx.Commit())[id];
-        }
-
-        await RunMigration();
-
-        var migrated = LibraryFile.Load(Connection.Db, id);
-        migrated.FileName.ToString().Should().Be("Some Mod.zip");
-        migrated.AsLibraryItem().Name.Should().Be("Some Mod.zip");
     }
 
     [Fact]

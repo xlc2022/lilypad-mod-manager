@@ -135,9 +135,8 @@ public class CollectionDownloader
             return DirectDownloadResult.Unable;
         }
 
-        // .NET keeps the quotes around `FileName`
         var contentDisposition = response.Content.Headers.ContentDisposition;
-        var contentDispositionFileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"');
+        var contentDispositionFileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName;
         var fileName = string.IsNullOrWhiteSpace(contentDispositionFileName) ? Optional<RelativePath>.None : RelativePath.FromUnsanitizedInput(contentDispositionFileName);
 
         return new DirectDownloadResult(CanDownload: true, FileName: fileName);

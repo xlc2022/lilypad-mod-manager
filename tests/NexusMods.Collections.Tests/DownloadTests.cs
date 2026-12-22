@@ -117,7 +117,7 @@ public class DownloadTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTes
     [InlineData("attachment; filename=\"Some Mod.zip\"", "Some Mod.zip")]
     [InlineData("attachment; filename=SomeMod.zip", "SomeMod.zip")]
     [InlineData("attachment; filename=\"plain.zip\"; filename*=UTF-8''na%C3%AFve.zip", "naïve.zip")]
-    public async Task ADownloadFromAnotherSiteHasNoQuotesInItsName(string header, string expected)
+    public async Task ADownloadFromAnotherSiteGetsTheNameTheServerSends(string header, string expected)
     {
         var contents = Zip("a.txt", "a");
         var download = await AddExternalDownload(contents);
