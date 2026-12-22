@@ -5,9 +5,11 @@ So you're done with Lilypad and want to remove it from your system? Here's a qui
 Please keep in mind that the app will make the following changes to your system on uninstall.
 
 - Your game folder(s) will be reset to how they were before managing them with the app.
-- All mods you've downloaded will be deleted.
+- All mods you've downloaded will be deleted. If you chose your own Storage Location, only Lilypad's files in it are deleted, and the folder itself only if nothing else is in it.
 - All your preferences or other configuration settings for the app or any of your loadouts will be removed. 
  
+
+If a game can't be reset, for example because it is still running, Lilypad deletes nothing, because its files are needed to reset the game. Close the game and uninstall again. If the Windows uninstaller has already removed the app itself, install Lilypad again first. Games that are no longer installed are skipped.
 
 ## Uninstall on Windows 10/11
 
