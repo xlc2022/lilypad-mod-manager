@@ -56,7 +56,7 @@ public class SyncPlanTests
         yield return ["intrinsic file missing", Array.Empty<SyncStateFile>(), Array.Empty<SyncStateFile>(), new[] { Item("a", A, SyncItemKind.Intrinsic) },
             IsIntrinsicFile, WriteIntrinsic];
         yield return ["intrinsic file edited on disk", new[] { State("a", B) }, new[] { State("a", A) }, new[] { Item("a", 0, SyncItemKind.Intrinsic, archived: false) },
-            DiskExists | PrevExists | DiskArchived | PrevArchived | IsIntrinsicFile, AdaptLoadout];
+            DiskExists | PrevExists | DiskArchived | PrevArchived | IsIntrinsicFile, AdaptLoadout | WriteIntrinsic];
     }
 
     [Theory]
