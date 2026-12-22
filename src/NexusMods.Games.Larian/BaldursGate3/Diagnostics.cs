@@ -46,7 +46,7 @@ internal static partial class Diagnostics
         .WithSeverity(DiagnosticSeverity.Warning)
         .WithSummary("Mod {ModName} requires at least version {MinDepVersion}+ of '{DepName}' but only v{CurrentDepVersion} is installed.")
         .WithDetails("""
-                     '{PakModuleName}' v{PakModuleVersion} requires at least version {MinDepVersion}+ of '{DepName}' to run correctly. However, you only have version v{CurrentDepVersion} installed in mod {ModName}.
+                     '{PakModuleName}' v{PakModuleVersion} requires at least version {MinDepVersion}+ of '{DepName}' to run correctly. However, you only have version v{CurrentDepVersion} installed in mod {DepModName}.
                      """
         )
         .WithMessageData(messageBuilder => messageBuilder
@@ -107,9 +107,9 @@ internal static partial class Diagnostics
         .WithId(new DiagnosticId(Source, number: 5))
         .WithTitle("BG3SE Wine DLL Override required for Steam")
         .WithSeverity(DiagnosticSeverity.Suggestion)
-        .WithSummary("BG3SE Requires WINEDLLOVERRIDE Environment variable to be set")
+        .WithSummary("BG3SE Requires WINEDLLOVERRIDES Environment variable to be set")
         .WithDetails("""
-                     In Linux Wine environments, the BG3 Script Extender (BG3SE) requires WINEDLLOVERRIDE environment to contain `"DWrite=n,b"` to work correctly.
+                     In Linux Wine environments, the BG3 Script Extender (BG3SE) requires WINEDLLOVERRIDES environment to contain `"DWrite=n,b"` to work correctly.
                      Please ensure you have this set correctly in your BG3 Steam properties, under Launch Options:
                      `WINEDLLOVERRIDES="DWrite=n,b" %command%`
                      
@@ -117,7 +117,7 @@ internal static partial class Diagnostics
                      ## Details:
                      BG3SE adds `DWrite.dll` file to the game folder, which replaces a Windows system dll normally located in windows system folders. 
                      On windows the game will automatically load the dll file from the game folder if present, preferring that over the system one.
-                     On Wine, to achieve the same effect, you need to set the WINEDLLOVERRIDE environment variable to tell Wine to load the game's DWrite.dll instead of the system one.
+                     On Wine, to achieve the same effect, you need to set the WINEDLLOVERRIDES environment variable to tell Wine to load the game's DWrite.dll instead of the system one.
                      """
         
         )

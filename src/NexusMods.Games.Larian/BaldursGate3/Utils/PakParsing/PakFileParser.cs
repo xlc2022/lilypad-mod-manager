@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using DynamicData.Kernel;
 using K4os.Compression.LZ4;
 using NexusMods.Games.Larian.BaldursGate3.Utils.LsxXmlParsing;
@@ -23,9 +24,22 @@ public static class PakFileParser
     /// <exception cref="InvalidDataException">In case of errors during parsing</exception>
     public static LspkPackageFormat.PakMetaData ParsePakMeta(Stream pakFileStream)
     {
+        try
+        {
+            return ParsePakMetaInternal(pakFileStream);
+        }
+        // What a damaged or badly written file makes the readers throw. Errors reading the disk are not among them.
+        catch (Exception e) when (e is JsonException or XmlException or EndOfStreamException or ZstdException or NotSupportedException or ArgumentException or OverflowException)
+        {
+            throw new InvalidDataException($"The pak archive has invalid contents: {e.Message}", e);
+        }
+    }
+
+    private static LspkPackageFormat.PakMetaData ParsePakMetaInternal(Stream pakFileStream)
+    {
         using var br = new BinaryReader(pakFileStream);
         var headerData = ParseHeaderInternal(br);
-        var fileList = ParseFileListInternal(br, (int)headerData.FileListOffset, headerData);
+        var fileList = ParseFileListInternal(br, (long)headerData.FileListOffset, headerData);
 
         var fileEntryInfo = fileList.FirstOrOptional(f => f.Name.Contains("meta.lsx"));
         if (!fileEntryInfo.HasValue)
@@ -53,8 +67,15 @@ public static class PakFileParser
 
         if (seConfig.HasValue)
         {
-            var configStream = GetFileEntryBytes(br, seConfig.Value);
-            var jsonReader = new Utf8JsonReader(configStream);
+            ReadOnlySpan<byte> config = GetFileEntryBytes(br, seConfig.Value);
+            if (config.StartsWith(Encoding.UTF8.Preamble)) config = config[Encoding.UTF8.Preamble.Length..];
+
+            // The script extender accepts these files too
+            var jsonReader = new Utf8JsonReader(config, new JsonReaderOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
             while (jsonReader.Read())
             {
                 if (jsonReader.TokenType != JsonTokenType.PropertyName || jsonReader.GetString() != "RequiredVersion")
@@ -121,7 +142,7 @@ public static class PakFileParser
         }
     }
 
-    private static List<LspkPackageFormat.FileEntryInfoCommon> ParseFileListInternal(BinaryReader br, int offset, LspkPackageFormat.HeaderCommon header)
+    private static List<LspkPackageFormat.FileEntryInfoCommon> ParseFileListInternal(BinaryReader br, long offset, LspkPackageFormat.HeaderCommon header)
     {
         br.BaseStream.Seek(offset, SeekOrigin.Begin);
 
