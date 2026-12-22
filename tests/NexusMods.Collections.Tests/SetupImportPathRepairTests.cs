@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FluentAssertions;
+using NexusMods.Sdk.Games;
 using NexusMods.Collections.Portability;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
@@ -49,6 +50,7 @@ public class SetupImportPathRepairTests
             [new ImportExternalId(owner, 1234)],
             LoadoutImporter.SpecialAttributes,
             windowsFileNames,
+            [LocationId.Game.Value],
             CancellationToken.None);
     }
 

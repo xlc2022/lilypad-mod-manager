@@ -16,6 +16,8 @@
 //!   loadout exists.
 //! - On Windows, file paths Windows doesn't accept (a Linux setup can hold `ArchiveXL.log?`) are renamed, with a
 //!   warning per file ([`windows_renames`]). Applying the loadout would otherwise fail when it creates those files.
+//! - Files in a location the game doesn't have are left out, with a warning: older versions of the app kept the saves
+//!   and settings of some games in the loadout. Applying the loadout would otherwise fail.
 //!
 //! Writing to the database, downloading mods and running the load order manager stay in .NET.
 
@@ -146,6 +148,8 @@ pub struct PlanRequest {
     pub special: SpecialAttributes,
     /// This machine runs Windows: file paths must only hold characters Windows allows in a file name.
     pub windows_file_names: bool,
+    /// The location ids this machine's installation of the game has. Files in other locations are left out.
+    pub known_locations: Vec<u16>,
 }
 
 // ---- Result ----
@@ -261,7 +265,8 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     let sort_order_type = index_of(&special.sort_order_type);
     let sort_order_item_parent = index_of(&special.sort_order_item_parent);
     let file_hash = index_of(&special.file_hash);
-    let target_path = index_of(&special.target_path).filter(|_| request.windows_file_names);
+    let any_target_path = index_of(&special.target_path);
+    let target_path = any_target_path.filter(|_| request.windows_file_names);
 
     let has = |entity: &ManifestEntity, index: Option<usize>| {
         index.is_some_and(|i| entity.datoms.iter().any(|d| d.a == i))
@@ -271,14 +276,24 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     let mut records: Vec<&ManifestEntity> = Vec::new();
     let mut sort_orders: Vec<&ManifestEntity> = Vec::new();
     let mut sort_order_items: Vec<&ManifestEntity> = Vec::new();
+    let mut left_out: HashSet<u64> = HashSet::new();
     for entity in &manifest.entities {
-        if has(entity, sort_order_parent) {
+        if in_unknown_location(entity, any_target_path, request)? {
+            left_out.insert(entity.id);
+        } else if has(entity, sort_order_parent) {
             sort_orders.push(entity);
         } else if has(entity, sort_order_item_parent) {
             sort_order_items.push(entity);
         } else {
             records.push(entity);
         }
+    }
+
+    if !left_out.is_empty() {
+        result.warnings.push(format!(
+            "Left out {} file(s) in folders Lilypad doesn't manage for this game, such as its saves and settings.",
+            left_out.len()
+        ));
     }
 
     let embedded: HashSet<u64> = request.embedded_library_items.iter().copied().collect();
@@ -369,6 +384,7 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
         let hashes: BTreeSet<u64> = manifest
             .entities
             .iter()
+            .filter(|e| !left_out.contains(&e.id))
             .flat_map(|e| e.datoms.iter())
             .filter(|d| d.a == file_hash && d.v.0.len() == 8)
             .map(|d| read_u64(&d.v.0, 0))
@@ -377,6 +393,21 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     }
 
     Ok(result)
+}
+
+/// Whether this is a file in a location the game doesn't have on this machine.
+fn in_unknown_location(
+    entity: &ManifestEntity,
+    target_path: Option<usize>,
+    request: &PlanRequest,
+) -> Result<bool, ScanError> {
+    let Some(value) = entity.datoms.iter().find(|d| Some(d.a) == target_path) else {
+        return Ok(false);
+    };
+    let (location, _) = split_target_path(&value.v.0)?;
+    Ok(!request
+        .known_locations
+        .contains(&u16::from_le_bytes(location)))
 }
 
 struct Context<'a> {
@@ -730,6 +761,7 @@ mod tests {
                 target_path: TARGET_PATH.into(),
             },
             windows_file_names: false,
+            known_locations: vec![57681],
         }
     }
 
@@ -1059,6 +1091,33 @@ mod tests {
             BASE64.decode(REAL_LINUX_TARGET_PATH).unwrap()[8..]
         );
         assert!(plan.warnings.iter().all(|w| !w.starts_with("Renamed")));
+    }
+
+    #[test]
+    fn leaves_out_files_in_locations_the_game_does_not_have() {
+        let mut save = 7777u64.to_le_bytes().to_vec();
+        save.extend_from_slice(&1234u16.to_le_bytes());
+        save.extend_from_slice(b"campaign.sav");
+        let entities = json!([
+            { "id": 1, "datoms": [] },
+            { "id": 20, "datoms": [
+                datom(TARGET_PATH, REAL_LINUX_TARGET_PATH.into()),
+                datom(HASH, id(11)),
+            ] },
+            { "id": 21, "datoms": [ datom(TARGET_PATH, b64(&save)), datom(HASH, id(12)) ] },
+        ]);
+        let plan = plan(&request(entities, vec![(50, 5000), real_path_owner()])).unwrap();
+
+        assert!(plan.records.iter().any(|r| r.id == 20));
+        assert!(plan.records.iter().all(|r| r.id != 21));
+        assert_eq!(plan.file_hashes, vec![11]);
+        assert_eq!(
+            plan.warnings
+                .iter()
+                .filter(|w| w.starts_with("Left out 1 file"))
+                .count(),
+            1
+        );
     }
 
     #[test]

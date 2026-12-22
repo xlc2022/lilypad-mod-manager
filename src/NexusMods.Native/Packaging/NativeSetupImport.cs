@@ -112,6 +112,8 @@ public static class NativeSetupImport
     /// <param name="special">Names of the attributes the planner treats specially.</param>
     /// <param name="windowsFileNames">This machine runs Windows: file paths with characters Windows refuses in a file
     /// name are renamed (each such character becomes <c>_</c>), with a warning per file.</param>
+    /// <param name="knownLocations">The ids of the locations the game has here. Files in other locations are left out,
+    /// with a warning.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <exception cref="NativeCallException">The manifest is damaged or from another format version.</exception>
     public static ImportPlan Plan(
@@ -122,10 +124,11 @@ public static class NativeSetupImport
         IReadOnlyList<ImportExternalId> external,
         ImportSpecialAttributes special,
         bool windowsFileNames,
+        IReadOnlyList<ushort> knownLocations,
         CancellationToken cancellationToken)
     {
         var request = JsonSerializer.SerializeToUtf8Bytes(
-            new PlanRequest(manifest, formatVersion, attributes, embeddedLibraryItems, external, special, windowsFileNames),
+            new PlanRequest(manifest, formatVersion, attributes, embeddedLibraryItems, external, special, windowsFileNames, knownLocations),
             SetupFingerprint.JsonOptions);
         var json = LilypadCore.ImportPlan(request, cancellationToken);
         var plan = JsonSerializer.Deserialize<NativePlan>(json, SetupFingerprint.JsonOptions) ?? throw new NativeCallException("empty result");
@@ -141,7 +144,8 @@ public static class NativeSetupImport
         IReadOnlyList<ulong> EmbeddedLibraryItems,
         IReadOnlyList<ImportExternalId> External,
         ImportSpecialAttributes Special,
-        bool WindowsFileNames);
+        bool WindowsFileNames,
+        IReadOnlyList<ushort> KnownLocations);
 
     private record NativePlan(List<ImportRecord> Records, List<ImportLoadOrder> LoadOrders, List<ulong> FileHashes, List<string> Warnings);
 }
