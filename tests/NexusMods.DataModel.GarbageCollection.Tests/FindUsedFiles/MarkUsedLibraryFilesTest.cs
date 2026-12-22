@@ -3,16 +3,14 @@ using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Library;
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.App.GarbageCollection.Nx;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
-using static NexusMods.App.GarbageCollection.DataModel.Tests.FindUsedFiles.Helpers;
 
-namespace NexusMods.App.GarbageCollection.DataModel.Tests.FindUsedFiles;
+namespace NexusMods.DataModel.GarbageCollection.Tests.FindUsedFiles;
 
 public class MarkUsedLibraryFilesTest(IServiceProvider serviceProvider, ILibraryService libraryService) : AGameTest<StubbedGame>(serviceProvider)
 {
@@ -30,12 +28,11 @@ public class MarkUsedLibraryFilesTest(IServiceProvider serviceProvider, ILibrary
         List<Hash> hashes;
 
         // Add files to the loadout
-        AbsolutePath archiveLocation;
         LibraryArchive.ReadOnly libraryArchive;
         using (var tx = Connection.BeginTransaction())
         {
             libraryArchive = await CreateLibraryArchive(Connection, "FunNeverStopsAtTheNexus.zip");
-            (archiveLocation, hashes) = await AddModAsync(tx, modFiles, loadout, "Fun Never Stops at the Nexus", libraryArchive);
+            (_, hashes) = await AddModAsync(tx, modFiles, loadout, "Fun Never Stops at the Nexus", libraryArchive);
             await tx.Commit();
         }
 
@@ -43,13 +40,13 @@ public class MarkUsedLibraryFilesTest(IServiceProvider serviceProvider, ILibrary
         Refresh(ref loadout);
         
         // Act
-        var gc = CreateGC(archiveLocation);
+        var used = UsedFiles.Find(Connection.Db);
 
         // All files should be marked as used, and loadout items in use.
         for (var x = 0; x < modFiles.Count; x++)
-            IsFileReferenced(gc, hashes[x]).Should().BeTrue($"File with hash {hashes[x]} should be marked as used");
+            used.Contains(hashes[x]).Should().BeTrue($"File with hash {hashes[x]} should be marked as used");
 
-        AssertAllLoadoutItemsAre(used: true, reason: "LoadoutFile with hash {0} should be marked as used", gc, loadout);
+        AssertAllLoadoutItemsAre(isUsed: true, reason: "LoadoutFile with hash {0} should be marked as used", used, loadout);
 
         // Delete the loadout
         // ReSharper disable once RedundantArgumentDefaultValue
@@ -57,27 +54,18 @@ public class MarkUsedLibraryFilesTest(IServiceProvider serviceProvider, ILibrary
         
         // Do a GC run again, this time the loadout is deleted, however they still exist in library,
         // and thus should not be removed.
-        gc = CreateGC(archiveLocation);
-        AssertAllLoadoutItemsAre(used: true, reason: "The LibraryItem still exists; therefore, the. (File with Hash {} should still exist)", gc, loadout);
+        used = UsedFiles.Find(Connection.Db);
+        AssertAllLoadoutItemsAre(isUsed: true, reason: "The LibraryItem still exists; therefore, the. (File with Hash {} should still exist)", used, loadout);
         
         // Now delete the library item, and hopefully GC will clean up the rest.
         var libraryArchives = new[] { libraryArchive.AsLibraryFile().AsLibraryItem() };
         // ReSharper disable once RedundantArgumentDefaultValue
         await libraryService.RemoveLibraryItems(libraryArchives, GarbageCollectorRunMode.DoNotRun);
         
-        gc = CreateGC(archiveLocation);
-        AssertAllLoadoutItemsAre(used: false, reason: "LoadoutFile with hash {0} should not be marked as used after Loadout AND Library deletion.", gc, loadout);
+        used = UsedFiles.Find(Connection.Db);
+        AssertAllLoadoutItemsAre(isUsed: false, reason: "LoadoutFile with hash {0} should not be marked as used after Loadout AND Library deletion.", used, loadout);
     }
-    private ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper> CreateGC(AbsolutePath archiveLocation)
-    {
-        ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper> gc;
-        gc = new ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper>();
-        gc.AddArchive(archiveLocation, GetParsedNxHeader(archiveLocation));
-        DataStoreReferenceMarker.MarkUsedFiles(Connection, gc);
-        return gc;
-    }
-
-    private static void AssertAllLoadoutItemsAre(bool used, string reason, ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper> gc, Loadout.ReadOnly loadout)
+    private static void AssertAllLoadoutItemsAre(bool isUsed, string reason, HashSet<Hash> used, Loadout.ReadOnly loadout)
     {
         // Verify that all LoadoutFiles in the loadout are marked as used
         foreach (var item in LoadoutItem.FindByLoadout(loadout.Db, loadout))
@@ -87,7 +75,7 @@ public class MarkUsedLibraryFilesTest(IServiceProvider serviceProvider, ILibrary
             if (!hasTargetPath || !hasLoadoutFile)
                 continue;
             
-            IsFileReferenced(gc, loadoutFile.Hash).Should().Be(used, reason, loadoutFile.Hash);
+            used.Contains(loadoutFile.Hash).Should().Be(isUsed, reason, loadoutFile.Hash);
         }
     }
 

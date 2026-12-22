@@ -49,6 +49,7 @@ Last reviewed: 2026-12-09.
 | Review follow-ups: migration 1 gives loadouts without a game version the default one; Windows file name repair on import moved to Rust; launch failure message for every store | #103 |
 | Bug audit: apply no longer mistakes unreadable or missing folders for deleted files, respects file name casing on Linux and keeps user changes; loadout copies and mod updates keep their order; resumed downloads restart when a server can't resume | #122 |
 | Cleanup of the file store waits for downloads, installs, applies and imports to finish saving, so it can't delete their files; it keeps library files that aren't archives and CLI game file backups | #124 |
+| The rest of the file store (index, streams, cleanup of unused files) moved to Rust; the `NexusMods.App.GarbageCollection*` projects are gone | #126 |
 
 ## Open, in priority order
 
@@ -69,6 +70,6 @@ Last reviewed: 2026-12-09.
 ## Housekeeping
 
 - Rust migration: see the status table in [rust-migration.md](rust-migration.md). Every planned step is done
-  or dropped; the loadout engine's acting half (`RunActions`) is still C# and needs the owner's go-ahead to move.
+  or dropped, except the loadout engine's acting half (`RunActions`), which the owner approved on 2026-12-22.
 - Verify Dependabot bumps on .NET 11 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; users can also sign in with a personal API key.

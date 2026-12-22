@@ -4,6 +4,7 @@ using NexusMods.Games.TestFramework;
 using NexusMods.Archives.Nx.FileProviders;
 using NexusMods.Archives.Nx.Headers;
 using NexusMods.Archives.Nx.Packing;
+using NexusMods.Archives.Nx.Packing.Unpack;
 using NexusMods.Archives.Nx.Structs;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
@@ -17,7 +18,7 @@ namespace NexusMods.DataModel.Tests;
 /// <summary>
 /// The file store reads and writes its Nx archives with the Rust library. These tests write archives with the Rust
 /// writer and with the .NET Nx library (which wrote every archive already on users' machines), and check that the
-/// store and the .NET random-access stream return exactly the same bytes for both.
+/// store returns exactly the same bytes for both.
 /// </summary>
 public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<NxFileStoreNativeTests>(helper)
 {
@@ -98,7 +99,7 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
             builder.Build();
         }
 
-        Store.ReloadCaches();
+        Store.Reload();
         return contents.ToDictionary(bytes => bytes.xxHash3());
     }
 
@@ -114,8 +115,8 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         foreach (var hash in files.Keys)
         {
             (await store.HaveFile(hash)).Should().BeTrue();
-            store.TryGetLocation(hash, out _, out var entry).Should().BeTrue();
-            entry.DecompressedSize.Should().Be((ulong)files[hash].Length);
+            store.TryGetLocation(hash, out _, out var size).Should().BeTrue();
+            size.Should().Be(Size.FromLong(files[hash].Length));
         }
 
         // Extract to disk
@@ -135,13 +136,19 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         var big = files.Keys.First(h => files[h].Length > 5 * 1024 * 1024);
         (await store.Load(big)).Should().Equal(files[big]);
 
-        // The random-access stream (.NET) reads every archive too.
+        // Streams, read whole and from the middle
         foreach (var hash in files.Keys)
         {
             await using var stream = await store.GetFileStream(hash);
             var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer);
-            buffer.ToArray().Should().Equal(files[hash], "the .NET stream");
+            buffer.ToArray().Should().Equal(files[hash]);
+
+            var middle = files[hash].Length / 2;
+            stream.Position = middle;
+            var part = new byte[Math.Min(100, files[hash].Length - middle)];
+            await stream.ReadExactlyAsync(part);
+            part.Should().Equal(files[hash].Skip(middle).Take(part.Length));
         }
     }
 
@@ -164,10 +171,40 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
 
         foreach (var hash in files.Keys)
         {
-            store.TryGetLocation(hash, out var archive, out var entry).Should().BeTrue();
+            store.TryGetLocation(hash, out var archive, out var size).Should().BeTrue();
             using var stream = archive.Read();
             var header = HeaderParser.ParseHeader(new FromStreamProvider(stream));
-            header.Entries.Single(e => e.Hash == hash.Value).Should().BeEquivalentTo(entry);
+            Size.From(header.Entries.Single(e => e.Hash == hash.Value).DecompressedSize).Should().Be(size);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CleaningUpKeepsTheUsedFilesReadable(bool rustWriter)
+    {
+        var files = rustWriter ? await Backup(Contents()) : WriteWithDotNet(Contents());
+        var store = Store;
+        var kept = files.Keys.Where((_, i) => i % 3 != 0).ToHashSet();
+
+        store.Collect(kept);
+
+        foreach (var hash in files.Keys)
+            (await store.HaveFile(hash)).Should().Be(kept.Contains(hash));
+        foreach (var (hash, bytes) in await store.ExtractFiles(kept))
+            bytes.Should().Equal(files[hash]);
+
+        // The .NET library reads the smaller archive too
+        store.TryGetLocation(kept.First(), out var archive, out _).Should().BeTrue();
+        await using var folder = TemporaryFileManager.CreateFolder();
+        await using (var stream = archive.Read())
+        {
+            var unpacker = new NxUnpacker(new FromStreamProvider(stream));
+            var outputs = unpacker.MakeArrayOutputProviders(unpacker.GetFileEntriesRaw());
+            unpacker.ExtractFiles(outputs, new UnpackerSettings());
+            outputs.Should().HaveCount(kept.Count);
+            foreach (var output in outputs)
+                output.Data.Should().Equal(files[output.Data.xxHash3()]);
         }
     }
 
@@ -185,7 +222,7 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         var bytes = await archive.ReadAllBytesAsync();
         bytes[4096 + 1000] ^= 0xFF;
         await archive.WriteAllBytesAsync(bytes);
-        store.ReloadCaches();
+        store.Reload();
 
         var load = () => store.Load(hash);
         (await load.Should().ThrowAsync<InvalidDataException>()).WithMessage("*damaged*");
@@ -193,5 +230,6 @@ public class NxFileStoreNativeTests(ITestOutputHelper helper) : ACyberpunkIsolat
         await using var folder = TemporaryFileManager.CreateFolder();
         var extract = () => store.ExtractFiles([(hash, folder.Path.Combine("out"))]);
         await extract.Should().ThrowAsync<InvalidDataException>();
+        folder.Path.Combine("out").FileExists.Should().BeFalse("a damaged file is never left on disk");
     }
 }

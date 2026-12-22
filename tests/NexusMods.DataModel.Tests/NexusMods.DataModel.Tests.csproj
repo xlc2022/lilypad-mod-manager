@@ -14,6 +14,8 @@
     </ItemGroup>
 
     <ItemGroup>
+      <!-- Writes archives the way older versions of the app did -->
+      <PackageReference Include="NexusMods.Archives.Nx" />
       <PackageReference Include="Verify.Xunit" />
     </ItemGroup>
 

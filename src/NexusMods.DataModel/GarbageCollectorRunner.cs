@@ -1,7 +1,5 @@
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.GC;
-using NexusMods.Sdk.Settings;
-using NexusMods.App.GarbageCollection.DataModel;
 using NexusMods.CrossPlatform;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk;
@@ -9,9 +7,8 @@ using NexusMods.Sdk;
 namespace NexusMods.DataModel;
 
 /// <inheritdoc />
-public class GarbageCollectorRunner(ISettingsManager settings, NxFileStore store, IConnection connection, ILogger<GarbageCollectorRunner> logger) : IGarbageCollectorRunner
+public class GarbageCollectorRunner(NxFileStore store, IConnection connection, ILogger<GarbageCollectorRunner> logger) : IGarbageCollectorRunner
 {
-    private readonly DataModelSettings _settings = settings.Get<DataModelSettings>();
     private readonly NxFileStore _store = store;
     private readonly IConnection _connection = connection;
     private readonly ILogger<GarbageCollectorRunner> _logger = logger;
@@ -42,7 +39,7 @@ public class GarbageCollectorRunner(ISettingsManager settings, NxFileStore store
 
         try
         {
-            RunGarbageCollector.Do(logger, _settings.ArchiveLocations, _store, _connection);
+            _store.Collect(UsedFiles.Find(_connection.Db));
         }
         finally
         {

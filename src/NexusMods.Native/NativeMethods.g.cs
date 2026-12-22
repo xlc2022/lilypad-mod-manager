@@ -335,47 +335,6 @@ namespace NexusMods.Native
         internal static extern int lp_sync_plan(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
 
         /// <summary>
-        ///  Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
-        ///  result is a JSON `nx::IndexResult`. `progress` is ignored.
-        ///
-        ///  # Safety
-        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-        /// </summary>
-        [DllImport(__DllName, EntryPoint = "lp_nx_index", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern int lp_nx_index(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
-
-        /// <summary>
-        ///  Extracts files from an Nx archive to disk, checking each against its hash. `request` is a UTF-8 JSON
-        ///  `nx::ExtractRequest`; the result is a JSON `nx::ExtractResult`.
-        ///
-        ///  # Safety
-        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-        /// </summary>
-        [DllImport(__DllName, EntryPoint = "lp_nx_extract", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern int lp_nx_extract(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
-
-        /// <summary>
-        ///  Reads files from an Nx archive into memory, checking each against its hash. `request` is a UTF-8 JSON
-        ///  `nx::ReadRequest`. Unlike the other calls, the result is **raw bytes**: the files' contents one after the other,
-        ///  in the order asked. `progress` is ignored.
-        ///
-        ///  # Safety
-        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-        /// </summary>
-        [DllImport(__DllName, EntryPoint = "lp_nx_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern int lp_nx_read(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> _progress, void* _progress_context, LpBuffer* @out);
-
-        /// <summary>
-        ///  Writes an Nx archive (for the file store). `request` is a UTF-8 JSON `nx_write::WriteRequest`; the result is a
-        ///  JSON `nx_write::WriteResult`.
-        ///
-        ///  # Safety
-        ///  `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-        /// </summary>
-        [DllImport(__DllName, EntryPoint = "lp_nx_write", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        internal static extern int lp_nx_write(byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
-
-        /// <summary>
         ///  Decides where the files of a Cyberpunk 2077 mod archive go in the game folder, the way Vortex's Cyberpunk
         ///  extension does. `request` is a UTF-8 JSON `cyberpunk_layout::PlanRequest`; the result is a JSON
         ///  `cyberpunk_layout::PlanResult`. `cancel` and `progress` are ignored.
@@ -702,6 +661,122 @@ namespace NexusMods.Native
         internal static extern int lp_observers_changes(LpObservers* observers, LpDb* db, LpSnapshot* snapshot, ulong tx, LpBuffer* @out);
 
         /// <summary>
+        ///  Opens the file store in the folders given as a UTF-8 JSON list of paths, and writes its handle to `out_store`. The
+        ///  output is a JSON list of `file_store::ArchiveProblem`: archives that couldn't be read.
+        ///
+        ///  # Safety
+        ///  `folders` must point to `folders_len` readable bytes; `out_store` and `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_open", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_open(byte* folders, nuint folders_len, LpFileStore** out_store, LpBuffer* @out);
+
+        /// <summary>
+        ///  Closes a file store. Open streams stay usable.
+        ///
+        ///  # Safety
+        ///  `store` must come from [`lp_store_open`], must not be in use by a running call, and must not be closed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_close", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_store_close(LpFileStore* store);
+
+        /// <summary>
+        ///  Looks for archives added, changed or removed by someone else. The output is as for [`lp_store_open`].
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_reload", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_reload(LpFileStore* store, LpBuffer* @out);
+
+        /// <summary>
+        ///  Returns 1 if the store has a file, else 0.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_have", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern byte lp_store_have(LpFileStore* store, ulong hash);
+
+        /// <summary>
+        ///  Says which archive a file is in. The output is a JSON `file_store::Location`.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_locate", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_locate(LpFileStore* store, ulong hash, LpBuffer* @out);
+
+        /// <summary>
+        ///  Stores files. `request` is a UTF-8 JSON `AddRequest`: `{"files": [[hash, source path], ...], "deduplicate": bool}`.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `request` must point to `request_len` readable bytes; `cancel` must be null or a
+        ///  live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_add", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_add(LpFileStore* store, byte* request, nuint request_len, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
+        ///  Writes stored files to disk. `request` is a UTF-8 JSON list of `[hash, destination path]`. `progress` counts files.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `request` must point to `request_len` readable bytes; `cancel` must be null or a
+        ///  live token; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_extract", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_extract(LpFileStore* store, byte* request, nuint request_len, LpCancel* cancel, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Reads stored files into memory. The output is, for each file in the order asked, its size (`u64`, little-endian)
+        ///  followed by its contents.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `wanted` must point to `count` hashes; `cancel` must be null or a live token; `out`
+        ///  must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_read(LpFileStore* store, ulong* wanted, nuint count, LpCancel* cancel, LpBuffer* @out);
+
+        /// <summary>
+        ///  Deletes every stored file that isn't one of the `count` hashes at `used`. The output is a JSON
+        ///  `file_store::Collected`.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `used` must point to `count` hashes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_collect", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_collect(LpFileStore* store, ulong* used, nuint count, LpBuffer* @out);
+
+        /// <summary>
+        ///  Opens a stored file for reading at any position; writes its handle to `out_stream` and its size to `out_size`.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `out_stream`, `out_size` and `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_stream_open", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_stream_open(LpFileStore* store, ulong hash, LpFileStream** out_stream, ulong* out_size, LpBuffer* @out);
+
+        /// <summary>
+        ///  Reads up to `len` bytes from `position` into `buffer` and writes how many to `out_read`; fewer than `len` only at
+        ///  the end of the file.
+        ///
+        ///  # Safety
+        ///  `stream` must be an open stream that no other call is using; `buffer` must point to `len` writable bytes;
+        ///  `out_read` and `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_stream_read", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_stream_read(LpFileStream* stream, ulong position, byte* buffer, nuint len, nuint* out_read, LpBuffer* @out);
+
+        /// <summary>
+        ///  Closes a stream.
+        ///
+        ///  # Safety
+        ///  `stream` must come from [`lp_store_stream_open`], must not be in use, and must not be closed twice.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_stream_close", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern void lp_store_stream_close(LpFileStream* stream);
+
+        /// <summary>
         ///  Writes the names of the DuckDB C API functions the engine needs, one per line, in the order
         ///  [`lp_query_engine_new`] wants their addresses.
         ///
@@ -823,6 +898,22 @@ namespace NexusMods.Native
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe partial struct LpObservers
+    {
+    }
+
+    /// <summary>
+    ///  An open file store.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpFileStore
+    {
+    }
+
+    /// <summary>
+    ///  A stored file being read.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal unsafe partial struct LpFileStream
     {
     }
 

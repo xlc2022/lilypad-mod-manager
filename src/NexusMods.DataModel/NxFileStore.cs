@@ -1,28 +1,12 @@
-using System.Buffers;
-using System.Collections.Concurrent;
-using System.Collections.Frozen;
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using NexusMods.Sdk.Settings;
-using NexusMods.Archives.Nx.FileProviders;
-using NexusMods.Archives.Nx.Headers;
-using NexusMods.Archives.Nx.Headers.Managed;
-using NexusMods.Archives.Nx.Interfaces;
-using NexusMods.Archives.Nx.Packing;
-using NexusMods.Archives.Nx.Packing.Unpack;
-using NexusMods.Archives.Nx.Structs;
-using NexusMods.Archives.Nx.Utilities;
 using NexusMods.Hashing.xxHash3;
-using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Native;
-using NexusMods.Native.Nx;
+using NexusMods.Native.FileStore;
+using NexusMods.Native.FileSystems;
 using NexusMods.Paths;
-using NexusMods.Paths.Utilities;
-using NexusMods.Sdk.Threading;
-using System.Diagnostics;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.IO;
-using NexusMods.Native.FileSystems;
 
 namespace NexusMods.DataModel;
 
@@ -30,232 +14,77 @@ namespace NexusMods.DataModel;
 /// A IFileStore implementation that uses the Nx format for storage.
 /// </summary>
 /// <remarks>
-/// Archives are listed, read and written by the Rust library (<c>native/lilypad_core/src/nx.rs</c>,
-/// <c>nx_write.rs</c>), which checks every file against its hash. The <c>NexusMods.Archives.Nx</c> code only serves
-/// <see cref="GetFileStream"/> and reads the header of each new archive back as a check. There is no .NET fallback:
-/// a failure of the library is reported instead of being hidden.
+/// The store itself is in the Rust library (<c>native/lilypad_core/src/file_store.rs</c>), which checks every file
+/// against its hash. This class only passes it streams (through a temporary folder) and turns its errors into the
+/// exceptions of <see cref="IFileStore"/>.
 /// </remarks>
 public class NxFileStore : IFileStore, IReadOnlyStreamSource
 {
-    private readonly AsyncFriendlyReaderWriterLock _lock = new(); // See details on struct.
-    private readonly AbsolutePath[] _archiveLocations;
     private readonly ILogger<NxFileStore> _logger;
-    private FrozenDictionary<Hash, ArchiveContents> _archivesByEntry = FrozenDictionary<Hash, ArchiveContents>.Empty;
-    private FrozenDictionary<AbsolutePath, ArchiveContents> _archives = FrozenDictionary<AbsolutePath, ArchiveContents>.Empty;
-
-    private record ArchiveContents(AbsolutePath ArchivePath, Size Size, DateTimeOffset LastModified, FrozenDictionary<Hash, FileEntry> Entries);
-    
-    /// <summary>
-    /// This is the hash of an empty byte sequence. Useful for determining if we're being asked
-    /// to read an empty file (which is never going to be archived). 
-    /// </summary>
-    private static readonly Hash EmptyFile = Array.Empty<byte>().xxHash3();
+    private readonly AbsolutePath _archiveFolder;
+    private readonly IFileSystem _fileSystem;
+    private readonly NativeFileStore _store;
 
     /// <summary>
     /// Constructor
     /// </summary>
     public NxFileStore(
         ILogger<NxFileStore> logger,
-        IConnection conn,
         ISettingsManager settingsManager,
         IFileSystem fileSystem)
     {
-        var settings = settingsManager.Get<DataModelSettings>();
-
-        _archiveLocations = settings.ArchiveLocations.Select(f => f.ToPath(fileSystem)).ToArray();
-        foreach (var location in _archiveLocations)
-        {
-            if (!location.DirectoryExists())
-                location.CreateDirectory();
-        }
-
         _logger = logger;
-        ReloadCaches();
+        _fileSystem = fileSystem;
+
+        var folders = settingsManager.Get<DataModelSettings>().ArchiveLocations.Select(f => f.ToPath(fileSystem)).ToArray();
+        _archiveFolder = folders.First();
+        _store = NativeFileStore.Open(folders.Select(RealDisk.PathOf).ToArray(), out var problems);
+        LogUnreadable(problems);
     }
 
-    private static FileEntry ToFileEntry(NxEntryInfo entry) => new()
+    private void LogUnreadable(IReadOnlyList<StoreArchiveProblem> problems)
     {
-        Hash = entry.Hash,
-        DecompressedSize = entry.DecompressedSize,
-        DecompressedBlockOffset = entry.DecompressedBlockOffset,
-        FilePathIndex = entry.FilePathIndex,
-        FirstBlockIndex = entry.FirstBlockIndex,
-    };
-
-    private static string NativePath(AbsolutePath path) => RealDisk.PathOf(path);
-    
-    /// <inheritdoc />
-    public void ReloadCaches()
-    {
-        var oldFrozenArchives = _archives;
-
-        var archives = IndexNative(oldFrozenArchives);
-
-        var index = new Dictionary<Hash, ArchiveContents>();
-        
-        foreach (var archive in archives.Values)
-        {
-            // Using the indexer (instead of .Add) so we don't throw an error on duplicates. Duplicates may be removed later by the
-            // GC but are benign  
-            foreach (var entry in archive.Entries)
-                index[entry.Key] = archive;
-        }
-        _archivesByEntry = index.ToFrozenDictionary();
-        _archives = archives.ToFrozenDictionary();
+        foreach (var problem in problems)
+            _logger.LogError("Couldn't read the file store archive {Path}: {Error}", problem.Path, problem.Error);
     }
 
     /// <summary>
-    /// Reads the tables of contents of new or changed archives with the Rust library. An archive that can't be read
-    /// is logged and left out, so one damaged archive doesn't stop the app from starting.
+    /// Looks for archives that were added, changed or removed outside this store.
     /// </summary>
-    private Dictionary<AbsolutePath, ArchiveContents> IndexNative(FrozenDictionary<AbsolutePath, ArchiveContents> oldArchives)
-    {
-        var result = new Dictionary<AbsolutePath, ArchiveContents>();
-        var toRead = new Dictionary<string, AbsolutePath>();
-        foreach (var file in _archiveLocations.SelectMany(folder => folder.EnumerateFiles(KnownExtensions.Nx)))
-        {
-            var info = file.FileInfo;
-            if (oldArchives.TryGetValue(file, out var oldArchive) && oldArchive.LastModified == info.LastWriteTimeUtc && oldArchive.Size == info.Size)
-                result[file] = oldArchive;
-            else
-                toRead[NativePath(file)] = file;
-        }
-
-        if (toRead.Count == 0) return result;
-
-        var indexed = NativeNx.Index(toRead.Keys);
-        foreach (var failure in indexed.Errors)
-            _logger.LogError("Couldn't read the file store archive {Path}: {Error}", failure.Path, failure.Error);
-
-        foreach (var archive in indexed.Archives)
-        {
-            var path = toRead[archive.Path];
-            var info = path.FileInfo;
-            Dictionary<Hash, FileEntry> entries = new();
-            foreach (var entry in archive.Entries)
-                entries[Hash.From(entry.Hash)] = ToFileEntry(entry);
-            result[path] = new ArchiveContents(path, info.Size, info.LastWriteTimeUtc, entries.ToFrozenDictionary());
-        }
-
-        return result;
-    }
+    internal void Reload() => LogUnreadable(_store.Reload());
 
     /// <summary>
-    /// Adds a newly created archive to the caches
-    /// Accesses the new archive's header to get the list of files
-    /// Uses a lock-free compare-and-swap approach to handle concurrent updates to the caches
+    /// Deletes every stored file that isn't in <paramref name="used"/>. Use <see cref="GarbageCollectorRunner"/>, which
+    /// knows the used files and waits for operations that haven't saved theirs yet.
     /// </summary>
-    private void AddArchiveToCache(AbsolutePath archivePath, Dictionary<Hash, (ArchivedFileEntry, Stream)> filesToBackup)
+    internal void Collect(IEnumerable<Hash> used)
     {
-        // Read the new archive's header
-        using var stream = archivePath.Read();
-        var provider = new FromStreamProvider(stream);
-        var header = HeaderParser.ParseHeader(provider);
-
-        var entries = header.Entries.ToFrozenDictionary(x => Hash.From(x.Hash), x => x);
-        ArchiveValidation(entries, filesToBackup);
-
-        var info = archivePath.FileInfo;
-        var newArchive = new ArchiveContents(archivePath, info.Size, info.LastWriteTimeUtc, entries);
-        
-        // Use compare-and-swap with retry to handle concurrent updates
-        while (true)
-        {
-            // Capture current state
-            var currentArchives = _archives;
-            var currentIndex = _archivesByEntry;
-            
-            // Create new dictionaries with the additional archive
-            var newArchives = currentArchives.ToDictionary();
-            newArchives[archivePath] = newArchive;
-            
-            var newIndex = currentIndex.ToDictionary();
-            foreach (var entry in newArchive.Entries)
-                newIndex[entry.Key] = newArchive;
-            
-            var newArchivesFrozen = newArchives.ToFrozenDictionary();
-            var newIndexFrozen = newIndex.ToFrozenDictionary();
-            
-            // Atomic compare-and-swap: only update if the references haven't changed
-            // In case of a partial update succeeding, retrying should be fine as the operation is idempotent
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _archives, newArchivesFrozen, currentArchives), currentArchives) &&
-                ReferenceEquals(Interlocked.CompareExchange(ref _archivesByEntry, newIndexFrozen, currentIndex), currentIndex))
-            {
-                // Both updates completed atomically
-                break;
-            }
-        }
-    }
-
-    private static void ArchiveValidation(FrozenDictionary<Hash, FileEntry> actualFiles, Dictionary<Hash, (ArchivedFileEntry, Stream)> expectedFiles)
-    {
-        // NOTE(erri120): If you land here, congratulation you just made an invalid archive. Reasons why this might happen:
-        // - Hashes don't match, the hash for a file was calculated wrong
-        if (actualFiles.Count != expectedFiles.Count) throw new InvalidOperationException($"Expected created archive to contain {expectedFiles.Count} files but found {actualFiles.Count}");
-
-        foreach (var kv in expectedFiles)
-        {
-            if (!actualFiles.ContainsKey(kv.Key)) throw new KeyNotFoundException($"Expected created archive to contain file {kv.Key}");
-        }
-
-        foreach (var kv in actualFiles)
-        {
-            if (!expectedFiles.ContainsKey(kv.Key)) throw new InvalidOperationException($"Unknown file found in created archive, files wasn't requested to be backed up: {kv.Key}");
-        }
+        var result = _store.Collect(used.Select(static hash => hash.Value).ToArray());
+        foreach (var problem in result.Problems)
+            _logger.LogError("Couldn't clean up the file store archive {Path}: {Error}", problem.Path, problem.Error);
+        _logger.LogInformation(
+            "Cleaned up the file store: removed {Files} files, deleted {Deleted} archives and repacked {Repacked}",
+            result.FilesRemoved,
+            result.ArchivesDeleted,
+            result.ArchivesRepacked);
     }
 
     /// <inheritdoc />
-    public ValueTask<bool> HaveFile(Hash hash) => ValueTask.FromResult(_archivesByEntry.ContainsKey(hash));
+    public ValueTask<bool> HaveFile(Hash hash) => ValueTask.FromResult(Exists(hash));
 
     /// <inheritdoc />
     public async Task BackupFiles(IEnumerable<ArchivedFileEntry> enumerable, bool deduplicate = true, CancellationToken token = default)
     {
-        // NOTE(AL12rs): We take a read lock here to prevent write access to the archives being read
-        // While this is also creating an archive, we don't take the write lock, as the archive new and thus not known yet
-        using var _ = _lock.ReadLock();
-
-        Dictionary<Hash, (ArchivedFileEntry, Stream)> filesToBackup;
-
-        enumerable = enumerable.DistinctBy(x => x.Hash);
-        if (deduplicate)
-        {
-            filesToBackup = await enumerable
-                .ToAsyncEnumerable()
-                .WhereAwait(async x => !(await HaveFile(x.Hash)))
-                .ToDictionaryAsync(fileToBackUp => fileToBackUp.Hash, fileToBackUp => (fileToBackUp, Stream.Null), cancellationToken: token);
-        }
-        else
-        {
-            filesToBackup = enumerable.ToDictionary(fileToBackUp => fileToBackUp.Hash, fileToBackUp => (fileToBackUp, Stream.Null));
-        }
-
-        if (filesToBackup.Count == 0) return;
-
+        var staging = _archiveFolder.Combine("staging-" + Guid.NewGuid().ToString("N"));
         try
         {
-            await BackupFilesNative(filesToBackup, token);
-        }
-        catch (NativeCallException e)
-        {
-            // Most often a file whose contents don't match the hash it was given.
-            throw new InvalidDataException($"Couldn't add files to the file store: {e.Message}", e);
-        }
-    }
-
-    /// <summary>
-    /// Writes a new archive with the Rust library. Files on disk are read where they are; anything else (memory,
-    /// other archives) is first copied to a temporary folder next to the archives.
-    /// </summary>
-    private async Task BackupFilesNative(Dictionary<Hash, (ArchivedFileEntry, Stream)> filesToBackup, CancellationToken token)
-    {
-        var folder = _archiveLocations.First();
-        var staging = folder.Combine("staging-" + Guid.NewGuid().ToString("N"));
-        var outputPath = folder.Combine(Guid.NewGuid().ToString()).AppendExtension(KnownExtensions.Tmp);
-        try
-        {
-            var sources = new List<(ulong Hash, string Source, string Name)>(filesToBackup.Count);
-            foreach (var (hash, (entry, _)) in filesToBackup)
+            // Files on disk are read where they are; anything else (memory, other archives) is first copied to a
+            // temporary folder next to the archives.
+            var sources = new List<(ulong Hash, string Source)>();
+            foreach (var entry in enumerable.DistinctBy(static x => x.Hash))
             {
+                if (deduplicate && Exists(entry.Hash)) continue;
+
                 AbsolutePath source;
                 if (entry.StreamFactory is NativeFileStreamFactory { Path: var path } && path.FileSystem is FileSystem)
                 {
@@ -264,430 +93,127 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
                 else
                 {
                     if (!staging.DirectoryExists()) staging.CreateDirectory();
-                    source = staging.Combine(hash.ToHex());
+                    source = staging.Combine(entry.Hash.ToHex());
                     await using var input = await entry.StreamFactory.GetStreamAsync();
                     await using var output = source.Create();
                     await input.CopyToAsync(output, token);
                 }
 
-                sources.Add((hash.Value, NativePath(source), hash.ToHex()));
+                sources.Add((entry.Hash.Value, RealDisk.PathOf(source)));
             }
 
-            _logger.LogDebug("Backing up {Count} files of {Size} in size", filesToBackup.Count, filesToBackup.Sum(kv => kv.Value.Item1.Size));
-            var archive = NativePath(outputPath);
-            await Task.Run(() => NativeNx.Write(archive, sources, cancellationToken: token), token);
+            if (sources.Count == 0) return;
+            _logger.LogDebug("Backing up {Count} files", sources.Count);
+            await Task.Run(() => _store.Add(sources, deduplicate, token), token);
+        }
+        catch (NativeCallException e)
+        {
+            // Most often a file whose contents don't match the hash it was given.
+            throw new InvalidDataException($"Couldn't add files to the file store: {e.Message}", e);
         }
         finally
         {
             if (staging.DirectoryExists()) staging.DeleteDirectory(recursive: true);
         }
-
-        var finalPath = outputPath.ReplaceExtension(KnownExtensions.Nx);
-        await outputPath.MoveToAsync(finalPath, token: token);
-        AddArchiveToCache(finalPath, filesToBackup);
     }
 
     /// <inheritdoc />
-    public async Task ExtractFiles(IEnumerable<(Hash Hash, AbsolutePath Dest)> files, CancellationToken token = default, Action<(int Current, int Max)>? progressUpdater = null)
+    public async Task ExtractFiles(IEnumerable<(Hash Hash, AbsolutePath Dest)> files, CancellationToken token = default, Action<(int Current, int Max)>? progress = null)
     {
-        using var lck = _lock.ReadLock();
-
-        // Group the files by archive.
-        // In almost all cases, everything will go in one archive, except for cases
-        // of duplicate files between different mods.
-        var groupedFiles = new ConcurrentDictionary<AbsolutePath, List<(Hash Hash, FileEntry FileEntry, AbsolutePath Dest)>>(Environment.ProcessorCount, 1);
-        var createdDirectories = new ConcurrentDictionary<AbsolutePath, byte>();
-
-#if DEBUG
-        var destPaths = new ConcurrentDictionary<AbsolutePath, byte>(); // Sanity test. Test code had this issue.
-#endif
-
-        // Capacity is set to 'expected archive count' + 1.
-        Parallel.ForEach(files, file =>
-        {
-            // Create the directory, this will speed up extraction in Nx
-            // down the road. Usually the difference is negligible, but in
-            // extra special with 100s of directories scenarios, it can
-            // save a second or two.
-            var containingDir = file.Dest.Parent;
-            if (createdDirectories.TryAdd(containingDir, 0))
-                containingDir.CreateDirectory();
-            
-#if DEBUG
-            Debug.Assert(destPaths.TryAdd(file.Dest, 0), $"Duplicate destination path: {file.Dest}. Should not happen.");
-#endif
-            
-            // Create empty files as empty
-            if (file.Hash == EmptyFile)
-            {
-                var parent = file.Dest.Parent;
-                if (!parent.DirectoryExists())
-                    parent.CreateDirectory();
-                
-                file.Dest.Create().Dispose();
-                return;
-            }
-
-            if (TryGetLocation(file.Hash, out var archivePath, out var fileEntry))
-            {
-                var group = groupedFiles.GetOrAdd(archivePath, _ => new List<(Hash, FileEntry, AbsolutePath)>());
-                lock (group)
-                {
-                    group.Add((file.Hash, fileEntry, file.Dest));
-                }
-            }
-            else
-            {
-                throw new MissingArchiveException(file.Hash, file.Dest);
-            }
-        });
-
-        var groupIdx = 0;
-        // Extract from all source archives.
-        foreach (var group in groupedFiles)
-        {
-            groupIdx++;
-            progressUpdater?.Invoke((groupIdx, groupedFiles.Count));
-
-            try
-            {
-                var archive = NativePath(group.Key);
-                var targets = group.Value.Select(entry => (entry.Hash.Value, NativePath(entry.Dest))).ToArray();
-                await Task.Run(() => NativeNx.Extract(archive, targets, cancellationToken: token), token);
-            }
-            catch (NativeCallException e)
-            {
-                _logger.LogError(e, "Failed to extract files");
-                throw new InvalidDataException(e.Message, e);
-            }
-        }
-    }
-
-    /// <inheritdoc />
-    public Task<Dictionary<Hash, byte[]>> ExtractFiles(IEnumerable<Hash> files, CancellationToken token = default)
-    {
-        using var lck = _lock.ReadLock();
-
-        // Group the files by archive.
-        // In almost all cases, everything will go in one archive, except for cases
-        // of duplicate files between different mods.
-        var filesArr = files.ToArray();
-        var results = new ConcurrentDictionary<Hash, byte[]>(Environment.ProcessorCount, filesArr.Length);
-        var groupedFiles = new ConcurrentDictionary<AbsolutePath, List<(Hash Hash, FileEntry FileEntry)>>(Environment.ProcessorCount, 1);
-
-#if DEBUG
-        var processedHashes = new ConcurrentDictionary<Hash, byte>();
-#endif
-        
-        Parallel.ForEach(filesArr, hash =>
-        {
-            if (hash == EmptyFile)
-            {
-                results.TryAdd(hash, []);
-                return;
-            }
-#if DEBUG
-            if (!processedHashes.TryAdd(hash, 0))
-                throw new Exception($"Duplicate hash found: {hash.ToHex()}");
-#endif
-
-            if (TryGetLocation(hash,
-                    out var archivePath, out var fileEntry))
-            {
-                var group = groupedFiles.GetOrAdd(archivePath, _ => new List<(Hash, FileEntry)>());
-                lock (group)
-                {
-                    group.Add((hash, fileEntry));
-                }
-            }
-            else
-            {
-                throw new MissingArchiveException(hash);
-            }
-        });
-
-        // Extract from all source archives.
-        Parallel.ForEach(groupedFiles, group =>
-        {
-            try
-            {
-                var data = NativeNx.Read(NativePath(group.Key), group.Value.Select(entry => (entry.Hash.Value, entry.FileEntry.DecompressedSize)).ToArray(), token);
-                for (var i = 0; i < group.Value.Count; i++)
-                    results.TryAdd(group.Value[i].Hash, data[i]);
-            }
-            catch (NativeCallException e)
-            {
-                throw new InvalidDataException(e.Message, e);
-            }
-        });
-
-        return Task.FromResult(new Dictionary<Hash, byte[]>(results));
-    }
-
-    /// <inheritdoc />
-    public Task<Stream> GetFileStream(Hash hash, CancellationToken token = default)
-    {
-        if (hash == Hash.Zero)
-        {
-            return Task.FromResult(Stream.Null);
-        }
-
-        using var lck = _lock.ReadLock();
-        if (!TryGetLocation(hash,
-                out var archivePath, out var entry))
-            throw new MissingArchiveException(hash);
-
-        var file = archivePath.Read();
-
-        var provider = new FromStreamProvider(file);
-        var header = HeaderParser.ParseHeader(provider);
-
-        return Task.FromResult<Stream>(
-            new NexusMods.Sdk.IO.ChunkedStream<ChunkedArchiveStream>(new ChunkedArchiveStream(entry, header, file)));
-    }
-
-    public Task<byte[]> Load(Hash hash, CancellationToken token = default)
-    {
-        if (hash == Hash.Zero) throw new ArgumentNullException(nameof(hash));
-
-        using var lck = _lock.ReadLock();
-        if (!TryGetLocation(hash, out var archivePath, out var entry))
-            throw new MissingArchiveException(hash);
-
+        var wanted = files.ToArray();
+        var targets = wanted.Select(static file => (file.Hash.Value, RealDisk.PathOf(file.Dest))).ToArray();
+        Action<NativeProgress>? report = progress is null ? null : p => progress(((int)p.FilesDone, (int)p.FilesTotal));
         try
         {
-            return Task.FromResult(NativeNx.Read(NativePath(archivePath), [(hash.Value, entry.DecompressedSize)], token)[0]);
+            await Task.Run(() => _store.Extract(targets, report, token), token);
+        }
+        catch (FileNotStoredException e)
+        {
+            var hash = Hash.From(e.Hash);
+            throw new MissingArchiveException(hash, wanted.First(file => file.Hash == hash).Dest);
         }
         catch (NativeCallException e)
         {
             throw new InvalidDataException(e.Message, e);
         }
     }
-    
+
     /// <inheritdoc />
-    public AsyncFriendlyReaderWriterLock.WriteLockDisposable WriteLock() => _lock.WriteLock();
-    
-
-    private class ChunkedArchiveStream : NexusMods.Sdk.IO.IChunkedStreamSource, IDisposable
+    public async Task<Dictionary<Hash, byte[]>> ExtractFiles(IEnumerable<Hash> files, CancellationToken token = default)
     {
-        /// <summary>
-        /// Closes the archive file, so the garbage collector can delete or repack it.
-        /// </summary>
-        public void Dispose() => _stream.Dispose();
+        var hashes = files.ToArray();
+        var contents = await Task.Run(() => Read(hashes, token), token);
+        return hashes.Zip(contents).ToDictionary();
+    }
 
-        private FileEntry _entry;
-        private readonly ParsedHeader _header;
-        private readonly List<ExtractableBlock> _blocks;
-        private readonly Stream _stream;
+    /// <inheritdoc />
+    public async Task<byte[]> Load(Hash hash, CancellationToken token = default)
+    {
+        if (hash == Hash.Zero) throw new ArgumentNullException(nameof(hash));
+        return (await Task.Run(() => Read([hash], token), token))[0];
+    }
 
-        public ChunkedArchiveStream(FileEntry entry, ParsedHeader header, Stream stream)
+    private byte[][] Read(Hash[] hashes, CancellationToken token)
+    {
+        try
         {
-            _entry = entry;
-            _header = header;
-            _stream = stream;
-            _blocks = new List<ExtractableBlock>();
-            MakeBlocks(_header.Header.ChunkSizeBytes);
+            return _store.Read(hashes.Select(static hash => hash.Value).ToArray(), token);
         }
-
-        public Size Size => Size.From(_entry.DecompressedSize);
-        public Size ChunkSize => Size.From((ulong)_header.Header.ChunkSizeBytes);
-        public ulong ChunkCount => (ulong)_entry.GetChunkCount(_header.Header.ChunkSizeBytes);
-
-        public ulong GetOffset(ulong chunkIndex)
+        catch (FileNotStoredException e)
         {
-            return (ulong)_header.Header.ChunkSizeBytes * chunkIndex;
+            throw new MissingArchiveException(Hash.From(e.Hash));
         }
-
-        public int GetChunkSize(ulong chunkIndex)
+        catch (NativeCallException e)
         {
-            return _header.Header.ChunkSizeBytes;
-        }
-
-        public async Task ReadChunkAsync(Memory<byte> buffer, ulong localIndex, CancellationToken token = default)
-        {
-            var extractable =
-                PreProcessBlock(localIndex, out var blockIndex, out var compressedBlockSize,
-                    out var offset);
-            _stream.Position = (long)offset;
-            using var compressedBlock = MemoryPool<byte>.Shared.Rent(compressedBlockSize);
-            await _stream.ReadExactlyAsync(compressedBlock.Memory[..compressedBlockSize], token);
-            ProcessBlock(buffer.Span, blockIndex, extractable,
-                compressedBlock.Memory.Span, compressedBlockSize);
-        }
-
-        public void ReadChunk(Span<byte> buffer, ulong localIndex)
-        {
-            var extractable =
-                PreProcessBlock(localIndex, out var blockIndex, out var compressedBlockSize,
-                    out var offset);
-            _stream.Position = (long)offset;
-            using var compressedBlock = MemoryPool<byte>.Shared.Rent(compressedBlockSize);
-            _stream.ReadExactly(compressedBlock.Memory.Span[..compressedBlockSize]);
-            ProcessBlock(buffer, blockIndex, extractable,
-                compressedBlock.Memory.Span, compressedBlockSize);
-        }
-
-        /// <summary>
-        /// Performs all the pre-processing logic for a block, which means calculating offsets and the like
-        /// </summary>
-        /// <param name="localIndex"></param>
-        /// <param name="blockIndex"></param>
-        /// <param name="compressedBlockSize"></param>
-        /// <param name="offset"></param>
-        /// <returns></returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private ExtractableBlock PreProcessBlock(ulong localIndex, out int blockIndex, out int compressedBlockSize,
-            out ulong offset)
-        {
-            var extractable = _blocks[(int)localIndex];
-            blockIndex = extractable.BlockIndex;
-            compressedBlockSize = _header.Blocks[blockIndex].CompressedSize;
-            offset = _header.BlockOffsets[blockIndex];
-            return extractable;
-        }
-
-        /// <summary>
-        /// All the post-processing logic for a block, including decompression, this is put in a function so it
-        /// can be called from both sync and async methods.
-        /// </summary>
-        /// <param name="buffer"></param>
-        /// <param name="blockIndex"></param>
-        /// <param name="extractable"></param>
-        /// <param name="compressedBlock"></param>
-        /// <param name="blockSize"></param>
-        private unsafe void ProcessBlock(Span<byte> buffer, int blockIndex, ExtractableBlock extractable,
-            Span<byte> compressedBlock,
-            int blockSize)
-        {
-            var chunkSize = _header.Header.ChunkSizeBytes;
-            var method = _header.BlockCompressions[blockIndex];
-
-
-            var canFastDecompress = true;
-        fallback:
-            if (canFastDecompress)
-            {
-                // This is a hot path in case of 1 output which starts at offset 0.
-                // This is common in the case of chunked files extracted to disk.
-
-                if (_entry.DecompressedBlockOffset != 0)
-                {
-                    // This mode is only supported if start of decompressed data is at offset 0 of decompressed buffer.
-                    // If this is unsupported (rarely in this hot path) we go back to 'slow' approach.
-                    canFastDecompress = false;
-                    goto fallback;
-                }
-
-                // Get block index.
-                var blockIndexOffset = extractable.BlockIndex - _entry.FirstBlockIndex;
-                var start = (long)chunkSize * blockIndexOffset;
-                var decompSizeInChunk = _entry.DecompressedSize - (ulong)start;
-                var length = Math.Min((long)decompSizeInChunk, chunkSize);
-
-                fixed (byte* compressedPtr = compressedBlock)
-                fixed (byte* ptr = buffer)
-                {
-                    Compression.Decompress(method, compressedPtr, blockSize,
-                        ptr, (int)length);
-                }
-
-                return;
-            }
-
-            // This is the logic in case of multiple outputs, e.g. if user specifies an Array + File output.
-            // It incurs additional memory copies, which may bottleneck when extraction is done purely in RAM.
-            // Decompress the needed bytes.
-            using var extractedBlock = MemoryPool<byte>.Shared.Rent(extractable.DecompressSize);
-
-            fixed (byte* compressedPtr = compressedBlock)
-            fixed (byte* extractedPtr = extractedBlock.Memory.Span)
-            {
-                // Decompress all.
-                Compression.Decompress(method, compressedPtr, blockSize,
-                    extractedPtr,
-                    extractable.DecompressSize);
-
-
-                // Get block index.
-                var blockIndexOffset = extractable.BlockIndex - _entry.FirstBlockIndex;
-                var start = (long)chunkSize * blockIndexOffset;
-                var decompSizeInChunk = _entry.DecompressedSize - (ulong)start;
-                var length = Math.Min((long)decompSizeInChunk, chunkSize);
-
-                fixed (byte* ptr = buffer)
-                {
-                    Buffer.MemoryCopy(extractedPtr + _entry.DecompressedBlockOffset, ptr, length,
-                        length);
-                }
-            }
-        }
-
-        private void MakeBlocks(int chunkSize)
-        {
-            // Slow due to copy to stack, but not that big a deal here.
-            var chunkCount = _entry.GetChunkCount(chunkSize);
-            var remainingDecompSize = _entry.DecompressedSize;
-
-            for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++)
-            {
-                var blockIndex = _entry.FirstBlockIndex + chunkIndex;
-                var block = new ExtractableBlock
-                {
-                    BlockIndex = blockIndex,
-                    DecompressSize = _entry.DecompressedBlockOffset +
-                                     (int)Math.Min(remainingDecompSize, (ulong)chunkSize),
-                };
-
-                _blocks.Add(block);
-
-                remainingDecompSize -= (ulong)chunkSize;
-            }
+            throw new InvalidDataException(e.Message, e);
         }
     }
 
-    internal struct ExtractableBlock
+    /// <inheritdoc />
+    public Task<Stream> GetFileStream(Hash hash, CancellationToken token = default)
     {
-        /// <summary>
-        ///     Index of block to decompress.
-        /// </summary>
-        public required int BlockIndex { get; init; }
-
-        /// <summary>
-        ///     Amount of data to decompress in this block.
-        ///     This is equivalent to largest <see cref="FileEntry.DecompressedBlockOffset" /> +
-        ///     <see cref="FileEntry.DecompressedSize" /> for a file within the block.
-        /// </summary>
-        public required int DecompressSize { get; set; }
+        if (hash == Hash.Zero) return Task.FromResult(Stream.Null);
+        try
+        {
+            return Task.FromResult(_store.OpenRead(hash.Value));
+        }
+        catch (FileNotStoredException)
+        {
+            throw new MissingArchiveException(hash);
+        }
+        catch (NativeCallException e)
+        {
+            throw new InvalidDataException(e.Message, e);
+        }
     }
 
-    internal bool TryGetLocation(Hash hash, out AbsolutePath archivePath, out FileEntry fileEntry)
+    /// <summary>
+    /// Which archive a file is in, and the size of the file.
+    /// </summary>
+    internal bool TryGetLocation(Hash hash, out AbsolutePath archivePath, out Size size)
     {
         archivePath = default(AbsolutePath);
-        fileEntry = default(FileEntry);
-        
-        if (!_archivesByEntry.TryGetValue(hash, out var archive))
-            return false;
-        archivePath = archive.ArchivePath;
-        if (!archive.Entries.TryGetValue(hash, out fileEntry))
-            throw new KeyNotFoundException("Missing file entry: " + hash.ToHex() + "this should never happen");
+        size = Size.Zero;
+        if (!Exists(hash)) return false;
+
+        var location = _store.Locate(hash.Value);
+        archivePath = _fileSystem.FromUnsanitizedFullPath(location.Archive);
+        size = Size.From(location.Size);
         return true;
     }
 
 #region IReadOnlyStreamSource
+    /// <inheritdoc />
     public async ValueTask<Stream?> OpenAsync(Hash hash, CancellationToken cancellationToken = default)
     {
-        if (!(await HaveFile(hash)))
-            return null;
-        
+        if (!Exists(hash)) return null;
         return await GetFileStream(hash, cancellationToken);
     }
 
-    public bool Exists(Hash hash)
-    {
-        return _archivesByEntry.ContainsKey(hash);
-    }
+    /// <inheritdoc />
+    public bool Exists(Hash hash) => _store.Have(hash.Value);
 
+    /// <inheritdoc />
     public SourcePriority Priority => SourcePriority.Backup;
 #endregion
-    
 }
