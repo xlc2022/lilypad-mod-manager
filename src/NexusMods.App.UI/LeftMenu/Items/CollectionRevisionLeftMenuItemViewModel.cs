@@ -1,16 +1,16 @@
 using System.Reactive;
 using System.Reactive.Linq;
-using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.App.UI.Controls.Navigation;
+using NexusMods.App.UI.Extensions;
 using NexusMods.App.UI.Helpers;
-using NexusMods.App.UI.Pages.CollectionDownload;
 using NexusMods.App.UI.Resources;
 using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.Collections;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Jobs;
 using NexusMods.UI.Sdk;
 using NexusMods.UI.Sdk.Icons;
 using ReactiveUI;
@@ -25,6 +25,7 @@ public class CollectionRevisionLeftMenuItemViewModel : LeftMenuItemWithRightIcon
     private readonly IWindowManager _windowManager;
     private readonly IConnection _connection;
     private readonly IWorkspaceController _workspaceController;
+    private readonly IJobMonitor _jobMonitor;
 
     public CollectionRevisionLeftMenuItemViewModel(
         IWorkspaceController workspaceController,
@@ -39,6 +40,7 @@ public class CollectionRevisionLeftMenuItemViewModel : LeftMenuItemWithRightIcon
         _notificationService = serviceProvider.GetRequiredService<IWindowNotificationService>();
         _windowManager = serviceProvider.GetRequiredService<IWindowManager>();
         _connection = serviceProvider.GetRequiredService<IConnection>();
+        _jobMonitor = serviceProvider.GetRequiredService<IJobMonitor>();
 
         AdditionalContextMenuItems =
         [
@@ -62,31 +64,22 @@ public class CollectionRevisionLeftMenuItemViewModel : LeftMenuItemWithRightIcon
     
     private ReactiveCommand<Unit, Unit> CreateDeleteCommand()
     {
-        // Non-installed collection revisions can always be deleted
-        var canExecute = Observable.Return(true);
+        var canExecute = CollectionDeleteHelpers.ObserveCanDeleteRevision(_collectionRevisionMetadataId, _jobMonitor).OnUI();
 
         return ReactiveCommand.CreateFromTask(async () =>
         {
-            var revision = CollectionRevisionMetadata.Load(_connection.Db, _collectionRevisionMetadataId);
-            
-            var confirmed = await CollectionDeleteHelpers.ShowDeleteConfirmationDialogAsync(
-                revision.Collection.Name, _windowManager);
+            var confirmed = await CollectionDeleteHelpers.ShowDeleteRevisionConfirmationDialogAsync(
+                _collectionRevisionMetadataId, _connection, _windowManager);
             
             if (!confirmed)
                 return;
 
             try
             {
-                await _collectionDownloader.DeleteRevision(_collectionRevisionMetadataId);
+                await CollectionDeleteHelpers.DeleteRevisionAsync(_collectionRevisionMetadataId, _collectionDownloader, _workspaceController, _connection);
                 _notificationService.ShowToast(
                     Language.ToastNotification_Collection_removed,
                     ToastNotificationVariant.Success
-                );
-
-                // Navigate away from the deleted revision page to default new tab
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                    _workspaceController.ReplacePages<CollectionDownloadPageContext>(
-                    context => context.CollectionRevisionMetadataId == _collectionRevisionMetadataId)
                 );
             }
             catch (Exception ex)

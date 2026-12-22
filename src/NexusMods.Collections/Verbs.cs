@@ -61,7 +61,12 @@ internal static class Verbs
         }
 
         var items = CollectionDownloader.GetItems(revisionMetadata, CollectionDownloader.ItemType.Required);
-        await InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
+        var job = InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
+        await job;
+
+        foreach (var conflict in job.JobDefinition.OrderConflicts)
+            await renderer.TextLine($"Left out an order rule that contradicts the collection's other rules: {conflict.Before} before {conflict.After}");
+
         return 0;
     }
 }

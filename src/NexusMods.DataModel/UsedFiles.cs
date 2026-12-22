@@ -32,9 +32,9 @@ internal static class UsedFiles
             if (isValid) used.Add(loadoutFile.Hash);
         }
 
-        // The library: the files of every added archive, and added files that aren't archives. Archives themselves
-        // are library files too, but only their files are stored, so listing them does nothing. This relies on every
-        // stored file of the library having a LibraryFile.
+        // The library: the files of every added archive, and added files that aren't archives. Archives
+        // inside an added archive are stored as well; an added archive itself isn't, so listing it does nothing. This
+        // relies on every stored file of the library having a LibraryFile.
         foreach (var file in LibraryFile.All(db))
             used.Add(file.Hash);
 

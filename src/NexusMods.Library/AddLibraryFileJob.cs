@@ -16,7 +16,7 @@ using NexusMods.Sdk.Library;
 
 namespace NexusMods.Library;
 
-internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, LibraryFile.New>, IAsyncDisposable
+internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, LibraryFile.New>
 {
     public required ITransaction Transaction { get; init; }
     public required AbsolutePath FilePath { get; init; }
@@ -55,9 +55,17 @@ internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, Li
         if (!FilePath.FileExists)
             throw new Exception($"File '{FilePath}' does not exist.");
 
-        var topFile = await AnalyzeFile(context, FilePath);
-        await FileStore.BackupFiles(ToArchive, deduplicate: false, context.CancellationToken);
-        return topFile;
+        try
+        {
+            var topFile = await AnalyzeFile(context, FilePath);
+            await FileStore.BackupFiles(ToArchive, deduplicate: false, context.CancellationToken);
+            return topFile;
+        }
+        finally
+        {
+            foreach (var directory in ExtractionDirectories)
+                await directory.DisposeAsync();
+        }
     }
 
     private static readonly MultiHasherBuilder<Hash, XxHash3, Xx3Hasher, Md5Value, MD5, Md5Hasher> Hasher = MultiHasherBuilder.Start()
@@ -94,7 +102,7 @@ internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, Li
             };
 
             var extractionFolder = TemporaryFileManager.CreateFolder();
-            // Add the temp folder for later
+            // Deleted once the files in it are stored
             ExtractionDirectories.Add(extractionFolder);
             await FileExtractor.ExtractAllAsync(filePath, extractionFolder, token: context.CancellationToken);
 
@@ -112,7 +120,9 @@ internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, Li
                 };
             }
         }
-        else
+
+        // Mods can install an archive that is inside their archive, so its own contents are stored like any other file.
+        if (!isArchive || isNestedFile)
         {
             var size = filePath.FileInfo.Size;
             if (!await FileStore.HaveFile(hash))
@@ -159,15 +169,5 @@ internal class AddLibraryFileJob : IJobDefinitionWithStart<AddLibraryFileJob, Li
         };
 
         return libraryFile;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var directory in ExtractionDirectories)
-        {
-            await directory.DisposeAsync();
-        }
-
-        ExtractionDirectories.Clear();
     }
 }

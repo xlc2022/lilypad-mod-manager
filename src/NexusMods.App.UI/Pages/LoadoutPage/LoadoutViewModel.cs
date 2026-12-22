@@ -337,16 +337,18 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
                     if (shareDialogResult.ButtonId == ButtonDefinitionId.Cancel) return;
 
                     // save the changes to the collection
-                    CollectionStatus.Value = shareViewModel.IsListed
+                    var requestedStatus = shareViewModel.IsListed
                         ? Abstractions.NexusModsLibrary.Models.CollectionStatus.Listed
                         : Abstractions.NexusModsLibrary.Models.CollectionStatus.Unlisted;
 
-                    var result = await CollectionCreator.ChangeCollectionStatus(serviceProvider, collectionGroupId.Value.Value, CollectionStatus.Value,
+                    var result = await CollectionCreator.ChangeCollectionStatus(serviceProvider, collectionGroupId.Value.Value, requestedStatus,
                         cancellationToken
                     );
                     
                     if (result.TryGetData(out var data))
                     {
+                        CollectionStatus.Value = data;
+
                         var newStatus = data switch
                         {
                             Abstractions.NexusModsLibrary.Models.CollectionStatus.Listed => Language.CollectionStatus_Listed,
@@ -357,6 +359,13 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
                         _notificationService.ShowToast(
                             string.Format(Language.ToastNotification_Collection_status_changed_to__0__, newStatus),
                             ToastNotificationVariant.Success
+                        );
+                    }
+                    else
+                    {
+                        _notificationService.ShowToast(
+                            string.Format(Language.ToastNotification_Collection_status_change_failed__0_, string.Join(' ', result.Errors.Select(static error => error.Value.Message))),
+                            ToastNotificationVariant.Failure
                         );
                     }
                 }, configureAwait: false

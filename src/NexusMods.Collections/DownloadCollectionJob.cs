@@ -39,7 +39,7 @@ public class DownloadCollectionJob : IJobDefinitionWithStart<DownloadCollectionJ
                     await Downloader.Download(externalDownload, token);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException e) when (e.InnerException is not TimeoutException)
             {
                 // ignored
             }

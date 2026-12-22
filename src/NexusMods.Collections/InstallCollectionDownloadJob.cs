@@ -17,6 +17,7 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.Games.FOMOD;
+using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Networking.NexusWebApi;
 using NexusMods.Paths;
@@ -71,6 +72,7 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
 
         var root = await nexusModsLibrary.ParseCollectionJsonFile(sourceCollection, cancellationToken);
         var collectionMod = root.Mods[download.ArrayIndex];
+        var installation = Loadout.Load(connection.Db, targetLoadout).InstallationInstance;
 
         return new InstallCollectionDownloadJob
         {
@@ -86,6 +88,8 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
             FileStore = serviceProvider.GetRequiredService<IFileStore>(),
             LibraryService = serviceProvider.GetRequiredService<ILibraryService>(),
             LoadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>(),
+
+            FallbackCollectionInstallDirectory = installation.GetGame().GetFallbackCollectionInstallDirectory(installation),
         };
     }
 
@@ -99,18 +103,7 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
 
         using var tx = Connection.BeginTransaction();
 
-        // Patch files
-        foreach (var patchedFile in patchedFiles)
-        {
-            if (!group.Children.TryGetFirst(x => LoadoutFile.Hash.TryGetValue(x, out var hash) && hash == patchedFile.OriginalFileHashes.XxHash3, out var fileToPatch))
-            {
-                Logger.LogWarning("Unable to find original file of patched file `{Path}` by hash `{OriginalHash}` in loadout group", patchedFile.FileName, patchedFile.OriginalFileHashes);
-                continue;
-            }
-
-            tx.Add(fileToPatch.Id, LoadoutFile.Hash, patchedFile.PatchedFileHashes.XxHash3);
-            tx.Add(fileToPatch.Id, LoadoutFile.Size, patchedFile.PatchedFileHashes.Size);
-        }
+        if (patchedFiles.Length > 0) ApplyPatchedFiles(tx, group, patchedFiles);
 
         // Add missing data from the collection to the item
         tx.Add(group.Id, LoadoutItem.Name, CollectionMod.Source.LogicalFilename ?? CollectionMod.Name);
@@ -119,6 +112,52 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
 
         var result = await tx.Commit();
         return new LoadoutItemGroup.ReadOnly(result.Db, group.Id);
+    }
+
+    /// <summary>
+    /// Points the installed files at their patched contents. A mod can install one file in several places, and an
+    /// archive can hold several files with the same contents of which only some are patched, so every installed file is
+    /// traced back to the file in the archive that its path resembles most.
+    /// </summary>
+    private void ApplyPatchedFiles(ITransaction tx, LoadoutItemGroup.ReadOnly group, PatchedFile[] patchedFiles)
+    {
+        if (!GetLibraryFile(Item, Connection.Db).TryGetAsLibraryArchive(out var libraryArchive))
+            throw new NotSupportedException("Expected library file to be an archive");
+
+        var patches = patchedFiles.ToDictionary(static patchedFile => patchedFile.FileName);
+        var originalHashes = patchedFiles.Select(static patchedFile => patchedFile.OriginalFileHashes.XxHash3).ToHashSet();
+        var archiveFiles = libraryArchive.Children.ToLookup(static file => file.AsLibraryFile().Hash, static file => file.Path);
+        var found = new HashSet<Hash>();
+
+        foreach (var file in group.Children.OfTypeLoadoutItemWithTargetPath().OfTypeLoadoutFile())
+        {
+            if (!originalHashes.Contains(file.Hash)) continue;
+            found.Add(file.Hash);
+
+            RelativePath targetPath = file.AsLoadoutItemWithTargetPath().TargetPath.Item3;
+            var source = archiveFiles[file.Hash]
+                .OrderByDescending(path => CountSharedTrailingParts(path, targetPath))
+                .ThenByDescending(patches.ContainsKey)
+                .First();
+            if (!patches.TryGetValue(source, out var patchedFile)) continue;
+
+            tx.Add(file.Id, LoadoutFile.Hash, patchedFile.PatchedFileHashes.XxHash3);
+            tx.Add(file.Id, LoadoutFile.Size, patchedFile.PatchedFileHashes.Size);
+        }
+
+        foreach (var patchedFile in patchedFiles)
+        {
+            if (found.Contains(patchedFile.OriginalFileHashes.XxHash3)) continue;
+            Logger.LogWarning("Unable to find original file of patched file `{Path}` by hash `{OriginalHash}` in loadout group", patchedFile.FileName, patchedFile.OriginalFileHashes);
+        }
+    }
+
+    private static int CountSharedTrailingParts(RelativePath a, RelativePath b)
+    {
+        return a.ToString().Split('/').Reverse()
+            .Zip(b.ToString().Split('/').Reverse())
+            .TakeWhile(static pair => pair.First.Equals(pair.Second, StringComparison.OrdinalIgnoreCase))
+            .Count();
     }
 
     private async ValueTask<(LoadoutItemGroup.ReadOnly, PatchedFile[])> Install(IJobContext<InstallCollectionDownloadJob> context)
@@ -347,6 +386,7 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
         };
 
         // Now we map the files to their locations based on the hashes
+        var parentPath = FallbackCollectionInstallDirectory.ValueOr(() => new GamePath(LocationId.Game, ""));
         foreach (var pair in CollectionMod.Hashes)
         {
             // Try and find the hash we are looking for
@@ -363,7 +403,7 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
                 Size = libraryItem.Size,
                 LoadoutItemWithTargetPath = new LoadoutItemWithTargetPath.New(tx, fileId)
                 {
-                    TargetPath = (fileId, LocationId.Game, pair.Path),
+                    TargetPath = (fileId, parentPath.LocationId, parentPath.Path.Join(pair.Path)),
                     LoadoutItem = new LoadoutItem.New(tx, fileId)
                     {
                         Name = pair.Path,

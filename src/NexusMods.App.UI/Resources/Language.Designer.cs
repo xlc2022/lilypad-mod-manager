@@ -312,6 +312,57 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Are you sure you want to delete revision {1} of '{0}'? The mods it downloaded stay in your library..
+        /// </summary>
+        public static string CollectionDownloadView_DeleteRevision_Message {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_DeleteRevision_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to 
+        ///
+        ///It is installed in the loadouts below. It will be removed from them, with every change you made to it there:
+        ///
+        ///{0}.
+        /// </summary>
+        public static string CollectionDownloadView_DeleteRevision_AffectedLoadouts {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_DeleteRevision_AffectedLoadouts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to - {0} before {1}.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Rule {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Rule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some order rules contradict each other.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Title {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some load order rules of this collection contradict each other. Lilypad left out the rules below and applied the rest. If these mods change the same files, check which one should win:
+        ///
+        ///{0}.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Message {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Open JSON file.
         /// </summary>
         public static string CollectionDownloadView_Menu_OpenJsonFile {
@@ -3440,6 +3491,15 @@ namespace NexusMods.App.UI.Resources {
         public static string ToastNotification_Collection_status_changed_to__0__ {
             get {
                 return ResourceManager.GetString("ToastNotification_Collection_status_changed_to__0__", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn't change the collection status: {0}.
+        /// </summary>
+        public static string ToastNotification_Collection_status_change_failed__0_ {
+            get {
+                return ResourceManager.GetString("ToastNotification_Collection_status_change_failed__0_", resourceCulture);
             }
         }
         
