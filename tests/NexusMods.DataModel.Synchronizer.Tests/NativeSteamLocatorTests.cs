@@ -133,7 +133,7 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
             },
         }, o => o.WithStrictOrdering());
 
-        var overrides = await found[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None);
+        var overrides = (await found[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None))!.Value;
         overrides.Select(x => x.DllName).Should().Equal("winmm", "version");
         foreach (var dll in overrides)
             dll.OverrideTypes.Should().Equal(WineDllOverrideType.Native, WineDllOverrideType.BuiltIn);

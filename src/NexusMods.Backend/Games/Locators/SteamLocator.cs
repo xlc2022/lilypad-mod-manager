@@ -121,7 +121,7 @@ internal class SteamLocator : IGameLocator
             return new ValueTask<ImmutableHashSet<string>>(result);
         }
 
-        public ValueTask<ImmutableArray<WineDllOverride>> GetWineDllOverrides(CancellationToken cancellationToken)
+        public ValueTask<ImmutableArray<WineDllOverride>?> GetWineDllOverrides(CancellationToken cancellationToken)
         {
             string? launchOptions;
             try
@@ -131,14 +131,14 @@ internal class SteamLocator : IGameLocator
             catch (NativeCallException e)
             {
                 _logger.LogWarning(e, "Couldn't read the Steam launch options of app {AppId}", _appId);
-                launchOptions = null;
+                return new ValueTask<ImmutableArray<WineDllOverride>?>((ImmutableArray<WineDllOverride>?)null);
             }
 
-            if (launchOptions is null) return new ValueTask<ImmutableArray<WineDllOverride>>(ImmutableArray<WineDllOverride>.Empty);
+            if (launchOptions is null) return new ValueTask<ImmutableArray<WineDllOverride>?>(ImmutableArray<WineDllOverride>.Empty);
 
             var section = WineParser.GetWineDllOverridesSection(launchOptions);
             var result = WineParser.ParseEnvironmentVariable(section);
-            return new ValueTask<ImmutableArray<WineDllOverride>>(result);
+            return new ValueTask<ImmutableArray<WineDllOverride>?>(result);
         }
     }
 }

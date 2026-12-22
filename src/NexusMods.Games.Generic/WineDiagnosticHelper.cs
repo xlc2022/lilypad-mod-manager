@@ -49,7 +49,8 @@ Use [winetricks](https://github.com/Winetricks/winetricks) to install the follow
         var linuxCompatibilityDataProvider = locatorResultMetadata.LinuxCompatabilityDataProvider;
         if (linuxCompatibilityDataProvider is null) return null;
 
-        var existingOverrides = await linuxCompatibilityDataProvider.GetWineDllOverrides(cancellationToken: cancellationToken);
+        // Nothing can be said about overrides that can't be read: a warning would stay even after the user fixed them.
+        if (await linuxCompatibilityDataProvider.GetWineDllOverrides(cancellationToken: cancellationToken) is not { } existingOverrides) return null;
 
         var overridesToAdd = new List<WineDllOverride>();
         var overridesToUpdate = new List<(WineDllOverride From, WineDllOverride To)>();
