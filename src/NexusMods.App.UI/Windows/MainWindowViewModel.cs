@@ -369,6 +369,18 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
             );
     }
 
+    /// <summary>
+    /// Asks every open page whether it can be closed.
+    /// </summary>
+    /// <param name="closeAfterConfirmation">Closes the window. Called if a page asked the user first, and the user agreed.</param>
+    internal bool CanClose(Action closeAfterConfirmation)
+    {
+        return WorkspaceController.AllWorkspaces
+            .SelectMany(static workspace => workspace.Panels)
+            .SelectMany(static panel => panel.Tabs)
+            .All(tab => tab.Contents.ViewModel.CanClose(closeAfterConfirmation));
+    }
+
     internal void OnClose()
     {
         // NOTE(erri120): This gets called by the View and can't be inside the disposable
