@@ -19,6 +19,7 @@ public class Serializer
     private readonly BinaryWriter _binaryWriter;
     private readonly MemoryPool<byte> _memoryPool;
     private readonly BinaryReader _binaryReader;
+    private readonly SemaphoreSlim _sendLock = new(initialCount: 1, maxCount: 1);
 
     /// <summary>
     /// Primary constructor, takes a duplex capable stream
@@ -80,8 +81,18 @@ public class Serializer
     public async Task SendAsync<TMessage>(TMessage msg) where TMessage : IMessage
     {
         var serialized = MemoryPackSerializer.Serialize<IMessage>(msg);
-        _binaryWriter.Write(serialized.Length);
-        await _binaryWriter.BaseStream.WriteAsync(serialized);
+
+        // Progress updates come from several threads
+        await _sendLock.WaitAsync();
+        try
+        {
+            _binaryWriter.Write(serialized.Length);
+            await _binaryWriter.BaseStream.WriteAsync(serialized);
+        }
+        finally
+        {
+            _sendLock.Release();
+        }
     }
 
     /// <summary>

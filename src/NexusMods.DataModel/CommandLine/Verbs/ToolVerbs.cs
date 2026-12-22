@@ -25,7 +25,7 @@ internal static class ToolVerbs
     [Verb("run-tool", "Runs a tool")]
     private static async Task<int> RunTool([Injected] IRenderer renderer,
         [Option("t", "tool", "Tool to run")] ITool tool,
-        [Option("l", "loadout", "Loadout to run the tool on")] LoadoutId loadout,
+        [Option("l", "loadout", "Loadout to run the tool on")] Loadout.ReadOnly loadout,
         [Injected] IToolManager toolManager,
         [Injected] CancellationToken token)
     {

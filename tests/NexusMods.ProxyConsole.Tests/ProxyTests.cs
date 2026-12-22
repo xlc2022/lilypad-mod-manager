@@ -73,5 +73,39 @@ public class ProxyTests(IServiceProvider provider) : AProxyConsoleTest(provider)
         });
     }
 
+    [Fact]
+    public async Task CanRenderProgress()
+    {
+        var taskId = Guid.NewGuid();
+        IRenderable[] messages =
+        [
+            new StartProgress(),
+            new CreateProgressTask { TaskId = taskId, Text = "Working" },
+            new UpdateTask { TaskId = taskId, IncrementProgressBy = 0.5 },
+            new DeleteProgressTask { TaskId = taskId },
+            new StopProgress(),
+        ];
+        foreach (var message in messages) await Server.RenderAsync(message);
 
+        await Eventually(() => LoggingRenderer.Messages.Should().HaveCount(messages.Length));
+        LoggingRenderer.Messages.Select(m => m.Message.GetType()).Should().Equal(messages.Select(m => m.GetType()));
+        LoggingRenderer.Messages[2].Message.Should().BeEquivalentTo((UpdateTask)messages[2]);
+    }
+
+    [Fact]
+    public async Task CanRenderFromSeveralThreads()
+    {
+        const int count = 500;
+        await Parallel.ForAsync(0, count, async (i, _) => await Server.RenderAsync(new Text { Template = new string('x', i) }));
+
+        await Eventually(() => LoggingRenderer.Messages.Should().HaveCount(count));
+        LoggingRenderer.Messages.Select(m => ((Text)m.Message).Template.Length).Should().BeEquivalentTo(Enumerable.Range(0, count));
+    }
+
+    [Fact]
+    public async Task TheClientEndsWithTheExitCode()
+    {
+        await Server.SendExitCodeAsync(23);
+        (await Client.RunningTask.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(23);
+    }
 }

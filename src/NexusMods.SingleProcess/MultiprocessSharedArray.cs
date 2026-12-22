@@ -32,35 +32,10 @@ public unsafe class MultiProcessSharedArray : ISharedArray
     {
         _totalSize = itemCount * sizeof(ulong);
 
-        while (true)
-        {
-            try
-            {
-                // Make sure a previous process didn't exit without setting the file size
-                if (path.FileExists)
-                {
-                    var tmpStream =
-                        path.Open(FileMode.Open, FileAccess.ReadWrite);
-                    tmpStream.Position = _totalSize;
-                    tmpStream.Close();
-                }
-                else
-                {
-                    var tmpStream = path.Open(FileMode.CreateNew,
-                        FileAccess.ReadWrite);
-                    tmpStream.Position = _totalSize;
-                    tmpStream.Close();
-                }
-                break;
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-        }
+        path.Parent.CreateDirectory();
+        _stream = SharedFile.Open(path, FileShare.ReadWrite);
 
-
-        _stream = path.Open(FileMode.Open, FileAccess.ReadWrite);
+        // Make sure the file has its full size
         _stream.Position = _totalSize + sizeof(ulong);
         _stream.Write([0xFF]);
         _stream.Position = 0;

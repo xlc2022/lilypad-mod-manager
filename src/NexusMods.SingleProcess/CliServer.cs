@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using NexusMods.Sdk.Settings;
 using NexusMods.ProxyConsole;
 using NexusMods.SingleProcess.Exceptions;
 
@@ -34,7 +33,6 @@ public sealed class CliServer : IHostedService, IDisposable
     public CliServer(
         ILogger<CliServer> logger,
         CommandLineConfigurator configurator,
-        ISettingsManager settingsManager,
         SyncFile syncFile,
         IServiceProvider serviceProvider)
     {
@@ -42,8 +40,6 @@ public sealed class CliServer : IHostedService, IDisposable
         _logger = logger;
         _configurator = configurator;
         _syncFile = syncFile;
-
-        settingsManager.Get<CliSettings>();
     }
     
     /// <summary>
@@ -113,13 +109,55 @@ public sealed class CliServer : IHostedService, IDisposable
             var stream = client.GetStream();
 
             var (arguments, renderer) = await ProxiedRenderer.Create(_serviceProvider, stream);
-            await _configurator.RunAsync(arguments ?? [], renderer, Token);
+
+            using var commandSource = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            using var watchSource = new CancellationTokenSource();
+            var watch = CancelOnDisconnect(stream, commandSource, watchSource.Token);
+
+            int exitCode;
+            try
+            {
+                exitCode = await _configurator.RunAsync(arguments ?? [], renderer, commandSource.Token);
+            }
+            finally
+            {
+                await watchSource.CancelAsync();
+                await watch;
+            }
+
+            await renderer.SendExitCodeAsync(exitCode);
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "The connection to a command line client ended before its command was done");
         }
         finally
         {
             client.Dispose();
             _runningClients.Remove(id, out _);
         }
+    }
+
+    /// <summary>
+    /// Cancels the command when its client is gone. The client sends nothing after the arguments, so this read only
+    /// ends when the connection does.
+    /// </summary>
+    private static async Task CancelOnDisconnect(NetworkStream stream, CancellationTokenSource commandSource, CancellationToken stopWatching)
+    {
+        try
+        {
+            _ = await stream.ReadAsync(new byte[1], stopWatching);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (IOException)
+        {
+            // The client was closed without ending the connection
+        }
+
+        await commandSource.CancelAsync();
     }
 
     /// <inheritdoc />

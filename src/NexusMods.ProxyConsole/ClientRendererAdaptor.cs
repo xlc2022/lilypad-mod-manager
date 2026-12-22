@@ -10,7 +10,7 @@ namespace NexusMods.ProxyConsole;
 public class ClientRendererAdaptor
 {
     private readonly Stream _stream;
-    private readonly Task _task;
+    private readonly Task<int> _task;
     private readonly IRenderer _renderer;
     private readonly Serializer _serializer;
     private readonly string[] _args;
@@ -28,46 +28,42 @@ public class ClientRendererAdaptor
         _stream = duplexStream;
         _renderer = renderer;
         _serializer = new Serializer(duplexStream, provider.GetRequiredService<IEnumerable<IRenderableDefinition>>());
-        _task = Task.Run(ForwardCommands);
         _args = args ?? Array.Empty<string>();
+        _task = Task.Run(ForwardCommands);
     }
 
     /// <summary>
-    /// The task that is forwarding commands from the duplexStream to the console.
+    /// The task that is forwarding commands from the duplexStream to the console. Its result is the exit code of the
+    /// command. It fails with an <see cref="EndOfStreamException"/> if the connection ends without one.
     /// </summary>
-    public Task RunningTask => _task;
+    public Task<int> RunningTask => _task;
 
-    private async Task ForwardCommands()
+    private async Task<int> ForwardCommands()
     {
         while(true)
         {
-            try
+            var msg = await _serializer.ReceiveAsync();
+
+            switch (msg)
             {
-                var msg = await _serializer.ReceiveAsync();
+                case Render renderable:
+                    await _renderer.RenderAsync(renderable.Renderable);
+                    break;
+                case Clear:
+                    await _renderer.ClearAsync();
+                    break;
+                case ProgramArgumentsRequest:
+                    await _serializer.SendAsync(new ProgramArgumentsResponse()
+                    {
+                        Arguments = _args
+                    });
+                    break;
+                case ProgramExit exit:
+                    return exit.ExitCode;
 
-                switch (msg)
-                {
-                    case Render renderable:
-                        await _renderer.RenderAsync(renderable.Renderable);
-                        break;
-                    case Clear:
-                        await _renderer.ClearAsync();
-                        break;
-                    case ProgramArgumentsRequest:
-                        await _serializer.SendAsync(new ProgramArgumentsResponse()
-                        {
-                            Arguments = _args
-                        });
-                        break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(msg));
 
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(msg));
-
-                }
-            }
-            catch (EndOfStreamException)
-            {
-                break;
             }
         }
     }

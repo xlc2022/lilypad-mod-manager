@@ -25,5 +25,10 @@ public static class ServiceExtensions
     /// <returns></returns>
     public static IServiceCollection AddDefaultRenderers(this IServiceCollection services) =>
         services.AddRenderable<TableRenderDefinition>()
-        .AddRenderable<TextRenderDefinition>();
+        .AddRenderable<TextRenderDefinition>()
+        .AddRenderable<StartProgressRenderDefinition>()
+        .AddRenderable<StopProgressRenderDefinition>()
+        .AddRenderable<CreateProgressTaskRenderDefinition>()
+        .AddRenderable<UpdateTaskRenderDefinition>()
+        .AddRenderable<DeleteProgressTaskRenderDefinition>();
 }
