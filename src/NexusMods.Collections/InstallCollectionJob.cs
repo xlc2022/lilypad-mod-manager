@@ -143,7 +143,9 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
         var game = (loadout.InstallationInstance.Game as IGame)!;
         var fallbackInstaller = FallbackCollectionDownloadInstaller.Create(ServiceProvider, loadout, game);
 
-        await Parallel.ForEachAsync(modsAndDownloads, context.CancellationToken, async (modAndDownload, _) =>
+        // Installers with saved choices can check for files of the other mods, so they run last
+        foreach (var batch in modsAndDownloads.GroupBy(static x => x.Mod.Choices is { Type: ChoicesType.fomod }).OrderBy(static batch => batch.Key))
+        await Parallel.ForEachAsync(batch, context.CancellationToken, async (modAndDownload, _) =>
         {
             try
             {
