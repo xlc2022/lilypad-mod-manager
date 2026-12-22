@@ -606,7 +606,7 @@ mod tests {
         assert_eq!(f.store.reload().unwrap().len(), 1);
         let result = f.store.collect(&HashSet::new()).unwrap();
         assert_eq!(result.problems.len(), 1);
-        assert_eq!(result.problems[0].path, damaged.to_string_lossy());
+        assert_eq!(Path::new(&result.problems[0].path), damaged);
         assert_eq!(f.archives(), [damaged]);
     }
 
