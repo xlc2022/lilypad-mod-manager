@@ -21,6 +21,7 @@ using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.NexusModsApi;
+using NexusMods.Sdk.Settings;
 using NexusMods.StandardGameLocators.TestHelpers;
 using NSubstitute;
 using Xunit.Abstractions;
@@ -64,7 +65,10 @@ public sealed class GameHashesDatabaseTests : IDisposable
 
     public void Dispose()
     {
+        var folder = _host.Services.GetRequiredService<ISettingsManager>().Get<FileHashesServiceSettings>()
+            .HashDatabaseLocation.ToPath(_host.Services.GetRequiredService<IFileSystem>());
         _host.Dispose();
+        folder.DeleteDirectory(recursive: true);
         _server.Dispose();
     }
 
