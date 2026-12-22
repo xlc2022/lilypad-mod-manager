@@ -166,6 +166,9 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `LoadoutPackage.CurrentFormatVersion`. Owner's rule (2026-12-08): setup files written by any build from #66 on
   (format version 3 at that point) must keep importing after a format change, converted on import; only older
   versions may be refused with a message. Add a test that imports a file in each older supported version.
+  The current version is 4; versions 3 and up are read. Records outside the loadout that its records point to (such as
+  a mod's page on Nexus Mods) go into the manifest's `RelatedRecords`; the importer uses this machine's own record of
+  the same thing if there is one.
 - Import planning is in Rust too (`native/lilypad_core/src/import.rs`, wrapped by `NativeSetupImport`): the format
   version check, matching attributes by name, translating record ids inside values, dropping parts of records that
   point at nothing on this machine, splitting out load orders, listing the file contents the loadout needs, and, on
@@ -180,6 +183,8 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   there is no `ProcessSyncTree`. C# still reads the files from MnemonicDB, evaluates the game hooks and sends them as
   flags (`archived` from the file store, `ignored` from `IsIgnoredBackupPath`). The `Signature` and `Actions` enums in
   C# must keep the bit values of the Rust constants.
+- SQL that groups or joins game paths uses `path_key(path)` (the Rust `sync_plan::path_key`), never the raw text: two
+  spellings of a path that differ in case are one file, exactly as in `GamePath`.
 - The actions on the game folder are carried out by `native/lilypad_core/src/apply.rs` (`GameFolderWriter`), straight
   from the file store: backing up, deleting and extracting in one call, and deleting folders that hold no known file
   any more. An apply changes everything or nothing (`folder_change.rs`): new files are written as `.lilypad-<number>-new`,

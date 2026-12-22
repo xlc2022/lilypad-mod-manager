@@ -86,6 +86,34 @@ public class FomodXmlInstallerTests(ITestOutputHelper outputHelper) : ALibraryAr
     }
 
     [Fact]
+    public async Task IgnoresDotsInDestinations()
+    {
+        const string config = """
+            <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+              <moduleName>Test</moduleName>
+              <requiredInstallFiles>
+                <file source="file.txt" destination=".\a\.\file.txt"/>
+                <folder source="folder" destination="."/>
+              </requiredInstallFiles>
+            </config>
+            """;
+        await using var zip = await CreateTestArchive(new Dictionary<RelativePath, byte[]>
+        {
+            { "fomod/ModuleConfig.xml", Encoding.UTF8.GetBytes(config) },
+            { "file.txt", "text"u8.ToArray() },
+            { "folder/other.txt", "other"u8.ToArray() },
+        });
+        var archive = await RegisterLocalArchive(zip.Path);
+        var installer = FomodXmlInstaller.Create(ServiceProvider, new GamePath(LocationId.Game, ""));
+        var loadout = await CreateLoadout();
+
+        var group = await Install(installer, loadout, archive);
+
+        group.Children.OfTypeLoadoutItemWithTargetPath().Select(static file => ((GamePath)file.TargetPath).Path.ToString())
+            .Should().BeEquivalentTo("a/file.txt", "other.txt");
+    }
+
+    [Fact]
     public async Task RefusesFilesOutsideTheGameFolder()
     {
         const string config = """

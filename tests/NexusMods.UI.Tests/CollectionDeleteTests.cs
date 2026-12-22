@@ -15,9 +15,11 @@ using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.ElementComparers;
 using NexusMods.Paths;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
+using NexusMods.UI.Tests.Framework;
 
 namespace NexusMods.UI.Tests;
 
@@ -116,6 +118,11 @@ public class CollectionDeleteTests(IServiceProvider provider) : AUiTest(provider
         // The tests share a database, and ids from Nexus Mods are unique in it
         var id = (ulong)Interlocked.Increment(ref _lastId);
 
+        var game = Provider.GetRequiredService<Cyberpunk2077Game>();
+        await TestLoadouts.Create(Connection, game, GameStore.Unknown, name: "Unrelated");
+        var loadouts = new List<Loadout.ReadOnly>();
+        foreach (var name in installedIn) loadouts.Add(await TestLoadouts.Create(Connection, game, GameStore.Unknown, name: name));
+
         using var tx = Connection.BeginTransaction();
         var user = tx.TempId();
         tx.Add(user, User.Name, "curator");
@@ -132,16 +139,11 @@ public class CollectionDeleteTests(IServiceProvider provider) : AUiTest(provider
         tx.Add(revision, CollectionRevisionMetadata.RevisionNumber, RevisionNumber.From(3));
         tx.Add(revision, CollectionRevisionMetadata.Collection, collection);
 
-        foreach (var name in installedIn.Append("Unrelated"))
+        foreach (var loadout in loadouts)
         {
-            var loadout = tx.TempId();
-            tx.Add(loadout, Loadout.Name, name);
-            tx.Add(loadout, Loadout.LoadoutKind, LoadoutKind.Default);
-            if (name == "Unrelated") continue;
-
             var group = tx.TempId();
             tx.Add(group, LoadoutItem.Name, "Night City Essentials");
-            tx.Add(group, LoadoutItem.Loadout, loadout);
+            tx.Add(group, LoadoutItem.Loadout, loadout.LoadoutId);
             tx.Add(group, LoadoutItemGroup.Group, Null.Instance);
             tx.Add(group, CollectionGroup.IsReadOnly, true);
             tx.Add(group, NexusCollectionLoadoutGroup.Collection, collection);

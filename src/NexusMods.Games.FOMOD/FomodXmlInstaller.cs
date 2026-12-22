@@ -295,7 +295,13 @@ public partial class FomodXmlInstaller : ALibraryArchiveInstaller
         {
             if (instruction.type == "copy")
             {
-                var target = new GamePath(gamePath.LocationId, gamePath.Path.Join(RelativePath.FromUnsanitizedInput(instruction.destination)));
+                // `.` is a usual way to say "the game folder"
+                var parts = RelativePath.FromUnsanitizedInput(instruction.destination).ToString().Split('/').Where(static part => part != ".");
+                var dest = RelativePath.FromUnsanitizedInput(string.Join('/', parts));
+                if (dest.Parts.Contains(".."))
+                    throw new InvalidOperationException($"The mod wasn't installed: it wants to put a file at `{dest}`, which is outside the game folder.");
+
+                var target = new GamePath(gamePath.LocationId, gamePath.Path.Join(dest));
                 if (copies.TryGetValue(target, out var other) && !Overrides(instruction, other)) continue;
 
                 // Removed first to use the spelling of the winner
@@ -342,9 +348,6 @@ public partial class FomodXmlInstaller : ALibraryArchiveInstaller
         List<string> problems)
     {
         var src = RelativePath.FromUnsanitizedInput(instruction.source);
-
-        if (dest.Parts.Contains(".."))
-            throw new InvalidOperationException($"The mod wasn't installed: it wants to put a file at `{dest}`, which is outside the game folder.");
 
         if (!fomodArchiveFiles.TryGetValue(src, out var libraryArchiveFile))
         {
