@@ -9,7 +9,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -120,6 +120,12 @@ fn file_path(folder: &str) -> Result<PathBuf, ScanError> {
     Ok(Path::new(folder).join(FILE_NAME))
 }
 
+/// Held while the saved sign-in is changed, never during a request, so signing out doesn't wait for GOG.
+fn lock_saved() -> MutexGuard<'static, ()> {
+    static SAVED: Mutex<()> = Mutex::new(());
+    SAVED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn load(folder: &str) -> Result<Option<SavedSignIn>, ScanError> {
     let path = file_path(folder)?;
     let bytes = match fs::read(&path) {
@@ -196,7 +202,13 @@ pub fn status(request: &AccountRequest) -> Result<AccountStatus, ScanError> {
 
 /// Forgets the saved sign-in. Signing out when nobody is signed in is not an error.
 pub fn sign_out(request: &AccountRequest) -> Result<AccountStatus, ScanError> {
-    let path = file_path(&request.folder)?;
+    let _saved = lock_saved();
+    forget(&request.folder)
+}
+
+/// Deletes the saved sign-in. The caller holds [`lock_saved`].
+fn forget(folder: &str) -> Result<AccountStatus, ScanError> {
+    let path = file_path(folder)?;
     match fs::remove_file(&path) {
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -258,20 +270,26 @@ pub fn sign_in(request: &SignInRequest, cancel: &AtomicBool) -> Result<AccountSt
     let response = http::get(&token_url("authorization_code", "code", code), None, cancel)?;
     let token = parse_token(&response, "sign-in")?;
 
-    // The name is only for display; signing in works without it
-    let user = http::get(USER_URL, Some(&token.access_token), cancel)?;
-    let user_name = if user.ok() {
-        serde_json::from_slice::<UserData>(&user.body)
-            .ok()
-            .and_then(|u| u.username)
-            .filter(|n| !n.is_empty())
-    } else {
-        None
-    };
+    let user_name = user_name_from(http::get(USER_URL, Some(&token.access_token), cancel))?;
 
     let saved = saved_from(token, user_name, 0);
+    let _saved = lock_saved();
     store(&request.folder, &saved)?;
     Ok(status_of(Some(&saved)))
+}
+
+/// The name in GOG's answer, if there is one. It is only for display and the sign-in code can't be used twice, so
+/// signing in goes on without it.
+fn user_name_from(answer: Result<http::Response, ScanError>) -> Result<Option<String>, ScanError> {
+    let user = match answer {
+        Ok(user) if user.ok() => user,
+        Err(ScanError::Cancelled) => return Err(ScanError::Cancelled),
+        _ => return Ok(None),
+    };
+    Ok(serde_json::from_slice::<UserData>(&user.body)
+        .ok()
+        .and_then(|u| u.username)
+        .filter(|n| !n.is_empty()))
 }
 
 /// Answer of [`access_token_for`]: a usable access token, or why there is none.
@@ -334,14 +352,32 @@ pub fn access_token(
         None,
         cancel,
     )?;
+    finish_refresh(folder, saved, &response)
+}
+
+/// Saves GOG's answer to the refresh of `used`.
+fn finish_refresh(
+    folder: &str,
+    used: SavedSignIn,
+    response: &http::Response,
+) -> Result<Result<String, TokenError>, ScanError> {
+    let _saved = lock_saved();
+
+    // The user signed out, or signed in again, while GOG was asked: the answer is about a sign-in that is gone
+    match load(folder)? {
+        None => return Ok(Err(TokenError::SignedOut)),
+        Some(current) if current.refresh_token != used.refresh_token => {
+            return Ok(Ok(current.access_token));
+        }
+        Some(_) => {}
+    }
+
     if matches!(response.status, 400 | 401 | 403) {
-        sign_out(&AccountRequest {
-            folder: folder.to_string(),
-        })?;
+        forget(folder)?;
         return Ok(Err(TokenError::Rejected));
     }
-    let token = parse_token(&response, "saved sign-in")?;
-    let refreshed = saved_from(token, saved.user_name.clone(), saved.user_id);
+    let token = parse_token(response, "saved sign-in")?;
+    let refreshed = saved_from(token, used.user_name, used.user_id);
     store(folder, &refreshed)?;
     Ok(Ok(refreshed.access_token))
 }
@@ -412,6 +448,82 @@ mod tests {
         assert_eq!(sign_out(&request).unwrap(), AccountStatus::signed_out());
         assert_eq!(status(&request).unwrap(), AccountStatus::signed_out());
         sign_out(&request).unwrap();
+    }
+
+    fn answer(status: u16, body: &str) -> http::Response {
+        http::Response {
+            status,
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    const NEW_TOKEN: &str =
+        r#"{"expires_in":3600,"access_token":"new","user_id":"42","refresh_token":"new refresh"}"#;
+
+    #[test]
+    fn refresh_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = folder(&dir);
+        save(&folder, 0);
+        let used = load(&folder).unwrap().unwrap();
+        assert_eq!(
+            finish_refresh(&folder, used, &answer(200, NEW_TOKEN)).unwrap(),
+            Ok("new".to_string())
+        );
+        let saved = load(&folder).unwrap().unwrap();
+        assert_eq!(saved.refresh_token, "new refresh");
+        assert_eq!(saved.user_name.as_deref(), Some("lily"));
+
+        assert_eq!(
+            finish_refresh(&folder, saved, &answer(400, "{}")).unwrap(),
+            Err(TokenError::Rejected)
+        );
+        assert!(load(&folder).unwrap().is_none());
+    }
+
+    #[test]
+    fn signing_out_during_a_refresh_stays_signed_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = folder(&dir);
+        save(&folder, 0);
+        let used = load(&folder).unwrap().unwrap();
+        sign_out(&AccountRequest {
+            folder: folder.clone(),
+        })
+        .unwrap();
+        assert_eq!(
+            finish_refresh(&folder, used, &answer(200, NEW_TOKEN)).unwrap(),
+            Err(TokenError::SignedOut)
+        );
+        assert!(load(&folder).unwrap().is_none());
+    }
+
+    #[test]
+    fn refused_refresh_of_an_old_sign_in_keeps_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = folder(&dir);
+        save(&folder, 0);
+        let mut used = load(&folder).unwrap().unwrap();
+        used.refresh_token = "older".into();
+        assert_eq!(
+            finish_refresh(&folder, used, &answer(400, "{}")).unwrap(),
+            Ok("access".to_string())
+        );
+        assert!(load(&folder).unwrap().is_some());
+    }
+
+    #[test]
+    fn signing_in_works_without_the_user_name() {
+        assert_eq!(
+            user_name_from(Ok(answer(200, r#"{"username":"lily"}"#))).unwrap(),
+            Some("lily".to_string())
+        );
+        assert_eq!(user_name_from(Ok(answer(500, ""))).unwrap(), None);
+        assert_eq!(user_name_from(Err(invalid("no connection"))).unwrap(), None);
+        assert!(matches!(
+            user_name_from(Err(ScanError::Cancelled)),
+            Err(ScanError::Cancelled)
+        ));
     }
 
     #[test]
