@@ -73,8 +73,7 @@ public class LoadOrderViewModel : AViewModel<ILoadOrderViewModel>, ILoadOrderVie
         SortDirectionCurrent = sortOrderVariety.SortDirectionDefault;
         IsAscending = SortDirectionCurrent == ListSortDirection.Ascending;
 
-        IsWinnerTop = SortDirectionCurrent == ListSortDirection.Ascending &&
-                      sortOrderVariety.IndexOverrideBehavior == IndexOverrideBehavior.SmallerIndexWins;
+        IsWinnerTop = IsWinnerAtTop(SortDirectionCurrent, sortOrderVariety.IndexOverrideBehavior);
 
         var sortDirectionObservable = this.WhenAnyValue(vm => vm.SortDirectionCurrent)
             .Replay(1);
@@ -109,8 +108,7 @@ public class LoadOrderViewModel : AViewModel<ILoadOrderViewModel>, ILoadOrderVie
                 sortDirectionObservable.Subscribe(sortDirection =>
                     {
                         IsAscending = sortDirection == ListSortDirection.Ascending;
-                        IsWinnerTop = IsAscending &&
-                                      sortOrderVariety.IndexOverrideBehavior == IndexOverrideBehavior.SmallerIndexWins;
+                        IsWinnerTop = IsWinnerAtTop(sortDirection, sortOrderVariety.IndexOverrideBehavior);
                     })
                     .DisposeWith(d);
 
@@ -193,6 +191,12 @@ public class LoadOrderViewModel : AViewModel<ILoadOrderViewModel>, ILoadOrderVie
                     .DisposeWith(d);
             }
         );
+    }
+
+    internal static bool IsWinnerAtTop(ListSortDirection sortDirection, IndexOverrideBehavior overrideBehavior)
+    {
+        var smallestIndexAtTop = sortDirection == ListSortDirection.Ascending;
+        return smallestIndexAtTop == (overrideBehavior == IndexOverrideBehavior.SmallerIndexWins);
     }
 
     private static bool PointerIsInVerticalTopHalf(TreeDataGridRowDragEventArgs eventArgs)

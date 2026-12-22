@@ -35,7 +35,7 @@ public static class RedModExtensions
     public static IEnumerable<(string FolderName, bool IsEnabled, string ModName, EntityId ModGroupId)> RetrieveWinningRedModsInLoadout(IDb db, LoadoutId loadoutId)
     {
         return db.Connection.Query<(string FolderName, bool IsEnabled, string ModName, EntityId ModGroupId)>($"""
-                                                           SELECT * FROM redmod.WinningLoadoutRedModGroups({db.Connection}, {loadoutId}, {LocationId.Game.Value})
+                                                           SELECT * FROM redmod.WinningLoadoutRedModGroups({db}, {loadoutId}, {LocationId.Game.Value})
                                                            """
         );
     }

@@ -97,6 +97,22 @@ script, and a `Collabs` folder that allows other mods to extend its functionalit
                     Path = new GamePath(LocationId.Game, "red4ext/plugins"),
                     Extension = new Extension(".dll"),
                 },
+            ],
+            Explanation = """
+Red4Ext is a mod loader for Cyberpunk that allows other mods to hook into the game. We detect the use of this mod by looking for `.dll` files in the `red4ext/plugins` folder. We 
+detect that this mod is installed by looking for the presence of `winmm.dll` in the game folder, and `RED4ext.dll` in the `red4ext` folder.                          
+""",
+        },
+        new Pattern
+        {
+            DependencyName = "redscript",
+            DependencyPaths =
+            [
+                new GamePath(LocationId.Game, "engine/tools/scc.exe"),
+            ],
+            ModId = ModId.From(1511),
+            DependantSearchPatterns = 
+            [
                 new DependantSearchPattern
                 {
                     Path = new GamePath(LocationId.Game, "r6"),
@@ -104,8 +120,8 @@ script, and a `Collabs` folder that allows other mods to extend its functionalit
                 },
             ],
             Explanation = """
-Red4Ext is a mod loader for Cyberpunk that allows other mods to hook into the game. We detect the use of this mod by looking for `.dll` files in the `red4ext/plugins` folder, and for `.reds` files in the `r6` folder. We 
-detect that this mod is installed by looking for the presence of `winmm.dll` in the game folder, and `RED4ext.dll` in the `red4ext` folder.                          
+redscript compiles the scripts that mods add to the game. We detect the use of this mod by looking for `.reds` files in the `r6` folder, and we
+detect that this mod is installed by looking for its compiler `scc.exe` in the `engine/tools` folder.
 """,
         },
         new Pattern

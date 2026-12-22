@@ -22,11 +22,12 @@ Diagnostics are shown in the following situations:
     - [Virtual Atelier](https://www.nexusmods.com/cyberpunk2077/mods/2987) - Detected by `.reds` files uses hooks for this mod.
     - [Appearance Menu Mode](https://www.nexusmods.com/cyberpunk2077/mods/790) - Detected by Lua scripts in the `bin/x64/plugins/cyber_engine_tweaks/mods/AppearanceMenuMod/Collabs` folder.
     - [RED4Ext](https://www.nexusmods.com/cyberpunk2077/mods/2380) - Detected by `.dll` files in the `red4ext/plugins` folder.
+    - [redscript](https://www.nexusmods.com/cyberpunk2077/mods/1511) - Detected by `.reds` files in the `r6` folder.
     - [TweakXL](https://www.nexusmods.com/cyberpunk2077/mods/4197) - Detected by `.tweak` files in the `r6/tweaks` folder.
     - [ArchiveXL](https://www.nexusmods.com/cyberpunk2077/mods/4198) - Detected by `.xl` files in the `archives` folder. 
     - [Cyber Engine Tweaks](https://www.nexusmods.com/cyberpunk2077/mods/107) - Detected by `.lua` files in the `bin/x64/plugins/cyber_engine_tweaks` folder. 
 - When playing on Linux and any of the following issues are detected:
-    - Protontricks is not installed (required for REDmod DLC)
+    - Protontricks is not installed (only shown when the REDmod DLC is installed and there are REDmods to deploy)
     - Winetricks packages are missing
     - WINE DLL overrides are not setup correctly
 
@@ -36,6 +37,9 @@ Some mods for Cyberpunk 2077 make use of the official REDmod format for loading 
 ![REDmod Load Order for Cyberpunk 2077.](../images/0.11.1/Cyberpunk2077LoadOrder.webp)
 
 You can learn more about the REDmod format on [community wiki](https://wiki.redmodding.org/cyberpunk-2077-modding/for-mod-users/users-modding-cyberpunk-2077/redmod/usage).
+
+When the last REDmod is disabled or removed, the next Apply empties `r6/cache/modded`, where REDmod puts its output, so the game
+stops using it.
 
 Changes in REDmods are always overwritten by similar changes inside archive mods.
 

@@ -578,7 +578,7 @@ public abstract class AIsolatedGameTest<TTest, TGame> : IAsyncLifetime where TGa
             // The sort order manager goes first: its change handlers query DuckDB on background
             // threads, and one still running when DuckDB closes crashes the test host (0xC0000005 on
             // Windows). Disposing it waits for those handlers; the host disposing it again is a no-op.
-            if (_host.Services.GetService<SortOrderManager>() is { } sortOrderManager)
+            if (GameInstallation.Game is IGame { SortOrderManager: SortOrderManager sortOrderManager })
                 await sortOrderManager.DisposeAsync().AsTask().WaitAsync(timeout: TimeSpan.FromSeconds(35));
 
             if (_host.Services.GetService<IQueryEngine>() is NexusMods.MnemonicDB.QueryEngine queryEngine)
