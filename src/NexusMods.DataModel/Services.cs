@@ -78,6 +78,7 @@ public static class Services
 
         // File Store
         coll.AddAllSingleton<IFileStore, NxFileStore>();
+        coll.AddSingleton(s => s.GetRequiredService<NxFileStore>().Native);
         
         // Readonly stream source
         coll.AddSingleton<IReadOnlyStreamSource>(s => s.GetRequiredService<NxFileStore>());

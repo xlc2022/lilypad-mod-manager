@@ -11,7 +11,8 @@ Status (last reviewed 2026-12-22):
 | 5 Steam library detection | Done, #26 |
 | 6 Nx file store | Done: reading #27, writing #29; the rest (index, streams, cleanup of unused files) #126 |
 | Steam and GOG sign-in | Done, #34 (saved Steam sign-in in Rust; SteamKit2 still connects), #35 (GOG all Rust) |
-| Loadout engine decisions (sync rule table, tree building) | Done, #41. The acting half (`RunActions`) is next; the owner approved it on 2026-12-22. |
+| Loadout engine decisions (sync rule table, tree building) | Done, #41 |
+| Loadout engine actions (back up, delete, extract, tidy folders) | Done, #127: `apply.rs`. C# keeps the database records and the files game support generates. |
 | Database (MnemonicDB) | Done, #43 to #48: full port to Rust on `redb`. See [`mnemonicdb-port.md`](mnemonicdb-port.md). |
 | Cyberpunk 2077 install layouts | Done (this PR): port of Vortex's Cyberpunk extension installers, `cyberpunk_layout`. The four C# Cyberpunk installers were deleted. |
 
@@ -117,7 +118,7 @@ tests into checks against expected values.
 | 5 | **Steam library detection** (`libraryfolders.vdf`, `appmanifest_*.acf` parsing, replacing `GameFinder` for Steam only). | Small parser, matters for Proton paths on Linux. | 3–5 | SteamKit2 depot/CDN code stays C#. |
 | 6 | **Nx file store** (`NxFileStore.cs`, where all mod files are kept). | Largest storage component; only worth it if steps 0–4 went well. | 15–20 | Must read every Nx archive already on the owner's machines, byte for byte. Highest-risk step. |
 
-The plan expected step 6 to be the end. Since then the database (MnemonicDB) and the loadout engine's decisions
+The plan expected step 6 to be the end. Since then the database (MnemonicDB) and the loadout engine
 moved too, at the owner's request; the UI stays Avalonia.
 
 ### Never or last
@@ -125,8 +126,7 @@ moved too, at the owner's request; the UI stays Avalonia.
 - **UI** (Avalonia, ~50k lines). No Rust UI toolkit today matches it for a data-heavy desktop app on Windows and
   Linux. Replacing it is a rewrite, not a step.
 - **MnemonicDB data model.** Reopened and decided on 2026-12-07: the owner chose a full port of the database
-  to Rust. The plan is in [`mnemonicdb-port.md`](mnemonicdb-port.md). The synchronizer's acting half
-  (`RunActions`) is still C#.
+  to Rust. The plan is in [`mnemonicdb-port.md`](mnemonicdb-port.md).
 - **Nexus Mods API, login and downloads.** Generated GraphQL client, OAuth, premium downloads; working, and only
   network-bound.
 - **Game support and installers** (Cyberpunk rules, FOMOD, other games). Logic on top of the data model, no gain.

@@ -119,9 +119,10 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - Game folder rescans (`GameLocationsService`) read the disk through the Rust library. A missing game folder is an
   error, and a file or folder that can't be read (such as one on an unmounted drive) keeps its last known state: never
   record either as files the user deleted.
-- `GamePath` ignores case, but Linux file systems don't. Code that extracts, deletes or backs up game files must get
-  the real path from `DiskCasing.Resolve` (`native/lilypad_core/src/disk_case.rs`; `ResolveOnDisk` in
-  `ALoadoutSynchronizer`), which spells a path the way the disk already does.
+- `GamePath` ignores case, but Linux file systems don't. Code that writes, deletes or backs up game files must spell a
+  path the way the disk already does. `native/lilypad_core/src/disk_case.rs` does that; `apply.rs` uses it for every
+  path, and C# reaches it through `DiskCasing.Resolve` (`ResolveOnDisk` in `ALoadoutSynchronizer`, for the files a game
+  extension writes itself).
 - The file store's cleanup (`IGarbageCollectorRunner`) deletes every stored file that no record uses, and every apply
   runs it. Code that stores files and saves the records that use them afterwards must hold it off until the commit:
   `await using var heldOffCleanup = await garbageCollectorRunner.HoldOffAsync();` before the transaction.
@@ -173,8 +174,12 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   `NativeSyncPlanner`): matching the disk, previous and loadout files by path (ignoring case exactly like `GamePath`)
   and the rule table that picks each file's actions. `ALoadoutSynchronizer.BuildSyncTree` returns the decided tree;
   there is no `ProcessSyncTree`. C# still reads the files from MnemonicDB, evaluates the game hooks and sends them as
-  flags (`archived` from the file store, `ignored` from `IsIgnoredBackupPath`), and carries out the actions
-  (`RunActions`). The `Signature` and `Actions` enums in C# must keep the bit values of the Rust constants.
+  flags (`archived` from the file store, `ignored` from `IsIgnoredBackupPath`). The `Signature` and `Actions` enums in
+  C# must keep the bit values of the Rust constants.
+- The actions on the game folder are carried out by `native/lilypad_core/src/apply.rs` (`GameFolderWriter`), straight
+  from the file store: backing up, deleting and extracting in one call, and deleting folders that hold no known file
+  any more. An apply checks that every file to extract is stored before it deletes anything. `RunActions` in C# saves
+  the results in the database, and writes the intrinsic files (`IIntrinsicFile`), which game support generates.
 - Cyberpunk 2077 archives that aren't FOMOD installers are placed by `native/lilypad_core/src/cyberpunk_layout`
   (`NativeCyberpunkLayout`, used by `CyberpunkLayoutInstaller`), a port of the installers of Vortex's Cyberpunk
   extension (V2077 0.13.3). Keep it identical to V2077, quirks included: Vortex-built collections depend on it. Every

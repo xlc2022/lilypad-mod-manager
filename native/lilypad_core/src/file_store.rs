@@ -224,6 +224,11 @@ impl FileStore {
         self.read_index().files.contains_key(&hash)
     }
 
+    /// Whether [`FileStore::extract`] can write this file: it is stored, or empty.
+    pub fn have_contents(&self, hash: u64) -> bool {
+        hash == EMPTY_FILE || self.have(hash)
+    }
+
     pub fn locate(&self, hash: u64) -> Option<Location> {
         let index = self.read_index();
         let (archive, entry) = index.files.get(&hash)?;

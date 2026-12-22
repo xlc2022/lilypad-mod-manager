@@ -222,7 +222,7 @@ public sealed unsafe class NativeFileStore : SafeHandle
     /// <summary>
     /// Keeps the store open during a call.
     /// </summary>
-    private readonly ref struct Use
+    internal readonly ref struct Use
     {
         private readonly NativeFileStore _store;
 
@@ -238,7 +238,7 @@ public sealed unsafe class NativeFileStore : SafeHandle
         public void Dispose() => _store.DangerousRelease();
     }
 
-    private static T ReadJson<T>(byte* output, nuint length) =>
+    internal static T ReadJson<T>(byte* output, nuint length) =>
         JsonSerializer.Deserialize<T>(new ReadOnlySpan<byte>(output, checked((int)length)), SetupFingerprint.JsonOptions) ?? throw new NativeCallException("empty result");
 
     /// <summary>

@@ -738,6 +738,36 @@ namespace NexusMods.Native
         internal static extern int lp_store_read(LpFileStore* store, ulong* wanted, nuint count, LpCancel* cancel, LpBuffer* @out);
 
         /// <summary>
+        ///  Backs up files of the game folder. `request` is a UTF-8 JSON `apply::BackUpRequest`, the output a JSON
+        ///  `apply::BackedUp`.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_back_up_game_files", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_back_up_game_files(LpFileStore* store, byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
+        ///  Deletes and extracts files in the game folder. `request` is a UTF-8 JSON `apply::ApplyRequest`, the output a JSON
+        ///  `apply::Applied`. `progress` counts the deleted and then the extracted files, a few times a second. There is no
+        ///  cancel token: a half applied loadout is of no use.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_apply", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_apply(LpFileStore* store, byte* request, nuint request_len, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Deletes folders of the game that hold no known file any more. `request` is a UTF-8 JSON `apply::TidyRequest`.
+        ///
+        ///  # Safety
+        ///  `request` must point to `request_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_game_folder_tidy", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_game_folder_tidy(byte* request, nuint request_len, LpBuffer* @out);
+
+        /// <summary>
         ///  Deletes every stored file that isn't one of the `count` hashes at `used`. The output is a JSON
         ///  `file_store::Collected`.
         ///
