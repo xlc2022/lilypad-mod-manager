@@ -42,6 +42,11 @@ public class NxFileStore : IFileStore, IReadOnlyStreamSource
         LogUnreadable(problems);
     }
 
+    /// <summary>
+    /// The store in the Rust library, for code there that works on it directly.
+    /// </summary>
+    internal NativeFileStore Native => _store;
+
     private void LogUnreadable(IReadOnlyList<StoreArchiveProblem> problems)
     {
         foreach (var problem in problems)

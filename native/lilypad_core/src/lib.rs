@@ -9,6 +9,7 @@
 //!   cancel tokens through [`lp_cancel_free`].
 //! - Calls are coarse (one call per job) and exchange JSON, so the boundary stays small and versionable.
 
+pub mod apply;
 pub mod collection_link;
 pub mod cyberpunk_layout;
 mod cyberpunk_version;

@@ -50,6 +50,7 @@ Last reviewed: 2026-12-09.
 | Bug audit: apply no longer mistakes unreadable or missing folders for deleted files, respects file name casing on Linux and keeps user changes; loadout copies and mod updates keep their order; resumed downloads restart when a server can't resume | #122 |
 | Cleanup of the file store waits for downloads, installs, applies and imports to finish saving, so it can't delete their files; it keeps library files that aren't archives and CLI game file backups | #124 |
 | The rest of the file store (index, streams, cleanup of unused files) moved to Rust; the `NexusMods.App.GarbageCollection*` projects are gone | #126 |
+| Applying a loadout (backing up, deleting and extracting files, tidying folders) moved to Rust; nothing is deleted if a file to extract isn't stored | #127 |
 
 ## Open, in priority order
 
@@ -65,11 +66,11 @@ Last reviewed: 2026-12-09.
 3. **"Embed all mods" option in the export UI.** The CLI has `--embed-all`; the app does not offer it yet.
 4. **Real-machine checks** on the owner's Windows and Linux Cyberpunk installs (needs the owner; agents cannot
    do this): export/import and the fingerprint check, and the Rust database (install a collection, sync, undo,
-   export/import, screens updating live).
+   export/import, screens updating live), and applying in Rust (add and remove a mod, then apply).
 
 ## Housekeeping
 
 - Rust migration: see the status table in [rust-migration.md](rust-migration.md). Every planned step is done
-  or dropped, except the loadout engine's acting half (`RunActions`), which the owner approved on 2026-12-22.
+  or dropped.
 - Verify Dependabot bumps on .NET 11 before merging. For `System.CommandLine`, also run the CLI tests.
 - The app's OAuth client id is upstream's (`nma`) and could be revoked; users can also sign in with a personal API key.

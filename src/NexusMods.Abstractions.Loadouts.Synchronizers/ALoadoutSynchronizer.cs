@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -17,8 +16,10 @@ using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.IndexSegments;
 using NexusMods.MnemonicDB.Abstractions.Query;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
-using NexusMods.Native.Loadouts;
+using NexusMods.Native;
+using NexusMods.Native.FileStore;
 using NexusMods.Native.FileSystems;
+using NexusMods.Native.Loadouts;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
@@ -39,16 +40,16 @@ using DiskState = Entities<DiskStateEntry.ReadOnly>;
 public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 {
     /// <summary>
-    /// We'll limit backups to 2GB, for now we should never see much more than this
-    /// of modified game files. s
+    /// We'll limit backups to 5GB, for now we should never see much more than this
+    /// of modified game files.
     /// </summary>
     private static Size MaximumBackupSize => Size.GB * 5;
     
     private readonly ScopedAsyncLock _lock = new();
     private readonly IFileStore _fileStore;
+    private readonly NativeFileStore _nativeFileStore;
 
     protected readonly ILogger Logger;
-    private readonly IOSInformation _os;
     private readonly ISorter _sorter;
     private readonly IGarbageCollectorRunner _garbageCollectorRunner;
     private readonly ISynchronizerService _synchronizerService;
@@ -76,7 +77,6 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         IFileStore fileStore,
         ISorter sorter,
         IConnection conn,
-        IOSInformation os,
         IFileHashesService fileHashService,
         IGarbageCollectorRunner garbageCollectorRunner)
     {
@@ -87,13 +87,13 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         _gameLocationsService = serviceProvider.GetRequiredService<IGameLocationsService>();
         _gameRegistry = serviceProvider.GetRequiredService<IGameRegistry>();
 
+        _nativeFileStore = serviceProvider.GetRequiredService<NativeFileStore>();
         _fileHashService = fileHashService;
 
         Logger = logger;
         _fileStore = fileStore;
         _sorter = sorter;
         Connection = conn;
-        _os = os;
         _garbageCollectorRunner = garbageCollectorRunner;
     }
 
@@ -107,86 +107,31 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         provider.GetRequiredService<IFileStore>(),
         provider.GetRequiredService<ISorter>(),
         provider.GetRequiredService<IConnection>(),
-        provider.GetRequiredService<IOSInformation>(),
         provider.GetRequiredService<IFileHashesService>(),
         provider.GetRequiredService<IGarbageCollectorRunner>()
     ) { }
 
-    private void CleanDirectories(IEnumerable<GamePath> directoriesWithDeletions, DiskState newDiskState, GameInstallation installation)
+    /// <summary>
+    /// Deletes the folders that lost their last known file.
+    /// </summary>
+    private static async Task CleanDirectories(HashSet<GamePath> foldersWithDeletedFiles, DiskState newDiskState, GameInstallation installation)
     {
-        var processedDirectories = new HashSet<GamePath>();
-        var directoriesToDelete = new HashSet<GamePath>();
-        var directoriesInUse = new HashSet<GamePath>();
-        
-        // Build set of directories that are in use (are ancestors of at least one file)
-        foreach (var fileEntry in newDiskState)
-        {
-            var path = (GamePath)fileEntry.Path;
-            var parent = path.Parent;
-            var rootComponent = parent.GetRootComponent;
-        
-            // Add all parent directories to the set
-            while (parent != rootComponent)
-            {
-                directoriesInUse.Add(parent);
-                parent = parent.Parent;
-            }
-        }
-        
-        // Find the highest directory not in use for each deletion 
-        foreach (var dirWithDeletion in directoriesWithDeletions)
-        {
-            var rootComponent = dirWithDeletion.GetRootComponent;
-            GamePath? highestEmptyDirectory = null;
-            
-            var currentParentDir = dirWithDeletion;
-
-            while (currentParentDir != rootComponent)
-            {
-                if (processedDirectories.Contains(currentParentDir))
-                {
-                    highestEmptyDirectory = null;
-                    break;
-                }
-                
-                // Check if directory contains files or is a parent of directories with files
-                if (directoriesInUse.Contains(currentParentDir))
-                {
-                    break;
-                }
-
-                processedDirectories.Add(currentParentDir);
-                highestEmptyDirectory = currentParentDir;
-                currentParentDir = currentParentDir.Parent;
-            }
-
-            if (highestEmptyDirectory != null)
-                directoriesToDelete.Add(highestEmptyDirectory.Value);
-        }
-
-        foreach (var dir in ResolveOnDisk(directoriesToDelete, installation.Locations).Values)
-        {
-            // Could have other empty directories as children, so we need to delete recursively
-            dir.DeleteDirectory(recursive: true);
-        }
+        if (foldersWithDeletedFiles.Count == 0) return;
+        var locations = installation.Locations;
+        var used = newDiskState.Select(static entry => ((GamePath)entry.Path).Parent).ToHashSet();
+        await Task.Run(() => GameFolderWriter.Tidy(
+            foldersWithDeletedFiles.Select(folder => InGameFolder(folder, locations)),
+            used.Select(folder => InGameFolder(folder, locations))
+        ));
     }
+
+    private static GameFolderPath InGameFolder(GamePath path, GameLocations locations) => new(locations[path.LocationId].Path, path.Path);
 
     /// <summary>
-    /// Where the files are on disk. The loadout can spell a path with other casing than the disk, which are two
-    /// different files on Linux but one and the same for the app and for the game.
+    /// Where a file is on disk. The loadout can spell a path with other casing than the disk, which are two different
+    /// files on Linux but one and the same for the app and for the game.
     /// </summary>
-    private static Dictionary<GamePath, AbsolutePath> ResolveOnDisk(IEnumerable<GamePath> paths, GameLocations locations)
-    {
-        var gamePaths = paths.ToArray();
-        var resolved = DiskCasing.Resolve(gamePaths.Select(path => (locations[path.LocationId].Path, path.Path)).ToArray());
-
-        var result = new Dictionary<GamePath, AbsolutePath>(gamePaths.Length);
-        for (var i = 0; i < gamePaths.Length; i++) result[gamePaths[i]] = resolved[i];
-        return result;
-    }
-
-    private static Dictionary<GamePath, AbsolutePath> ResolveOnDisk(Dictionary<GamePath, SyncNode> syncTree, Actions action, GameLocations locations) =>
-        ResolveOnDisk(syncTree.Where(kv => kv.Value.Actions.HasFlag(action)).Select(static kv => kv.Key), locations);
+    private static AbsolutePath ResolveOnDisk(GamePath path, GameLocations locations) => DiskCasing.Resolve([(locations[path.LocationId].Path, path.Path)])[0];
 
 #region ILoadoutSynchronizer Implementation
 
@@ -482,13 +427,11 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     break;
 
                 case Actions.DeleteFromDisk:
-                    job?.SetStatus("Deleting files");
-                    ActionDeleteFromDisk(syncTree, locations, tx, gameMetadataId, foldersWithDeletedFiles, job);
+                    await ActionDeleteAndExtract(syncTree, locations, tx, gameMetadataId, foldersWithDeletedFiles, job);
                     break;
 
                 case Actions.ExtractToDisk:
-                    job?.SetStatus("Extracting files");
-                    await ActionExtractToDisk(syncTree, locations, tx, gameMetadataId, job);
+                    // Done together with the deletes
                     break;
                 
                 case Actions.WriteIntrinsic:
@@ -526,10 +469,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         var newState = DiskStateEntry.FindByGame(loadout.Db, loadout.Installation);
 
         // Clean up empty directories
-        if (foldersWithDeletedFiles.Count > 0)
-        {
-            CleanDirectories(foldersWithDeletedFiles, newState, loadout.InstallationInstance);
-        }
+        await CleanDirectories(foldersWithDeletedFiles, newState, loadout.InstallationInstance);
 
         job?.SetStatus("Archive Cleanup");
         await _garbageCollectorRunner.RunAsync();
@@ -547,7 +487,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             if (node.SourceItemType != LoadoutSourceItemType.Intrinsic) throw new Exception("WriteIntrinsic should only be called on intrinsic files");
 
             var instance = intrinsicFiles[path];
-            var resolvedPath = gameLocations.ToAbsolutePath(path);
+            var resolvedPath = ResolveOnDisk(path, gameLocations);
             resolvedPath.Parent.CreateDirectory();
             await using var stream = resolvedPath.Create();
             stream.SetLength(0);
@@ -564,7 +504,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             if (node.SourceItemType != LoadoutSourceItemType.Intrinsic) throw new Exception("AdaptLoadout should only be called on intrinsic files");
 
             var instance = intrinsicFiles[path];
-            var resolvedPath = gameLocations.ToAbsolutePath(path);
+            var resolvedPath = ResolveOnDisk(path, gameLocations);
             await using var stream = resolvedPath.Read();
             await instance.Ingest(stream, loadout, syncTree, tx);
         }
@@ -794,11 +734,11 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     break;
 
                 case Actions.DeleteFromDisk:
-                    ActionDeleteFromDisk(syncTree, locations, tx, metadata, foldersWithDeletedFiles);
+                    await ActionDeleteAndExtract(syncTree, locations, tx, metadata, foldersWithDeletedFiles);
                     break;
 
                 case Actions.ExtractToDisk:
-                    await ActionExtractToDisk(syncTree, locations, tx, metadata);
+                    // Done together with the deletes
                     break;
 
                 case Actions.AddReifiedDelete:
@@ -832,10 +772,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         var newMetadata = metadata.Rebase(result.Db);
 
         // Clean up empty directories
-        if (foldersWithDeletedFiles.Count > 0)
-        {
-            CleanDirectories(foldersWithDeletedFiles, DiskStateEntry.FindByGame(newMetadata.Db, newMetadata), gameInstallation);
-        }
+        await CleanDirectories(foldersWithDeletedFiles, DiskStateEntry.FindByGame(newMetadata.Db, newMetadata), gameInstallation);
     }
 
     private void WarnOfConflict(Dictionary<GamePath, SyncNode> tree)
@@ -925,119 +862,75 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         return paths;
     }
 
-    private async Task ActionExtractToDisk(Dictionary<GamePath, SyncNode> groupings, GameLocations gameLocations, ITransaction tx, EntityId gameMetadataId, SynchronizeLoadoutJob? job = null)
-    {
-        List<(Hash Hash, AbsolutePath Path)> toExtract = [];
-        var diskPaths = ResolveOnDisk(groupings, Actions.ExtractToDisk, gameLocations);
-        
-        foreach (var (path, node) in groupings)
-        {
-            if (!node.Actions.HasFlag(Actions.ExtractToDisk))
-                continue;
-            
-            Debug.Assert(node.Loadout.Hash != Hash.Zero, "Loadout hash is zero, this should not happen");
-
-            var resolvedPath = diskPaths[path];
-            toExtract.Add((node.Loadout.Hash, resolvedPath));
-        }
-
-        // Extract files to disk
-        Logger.LogDebug("Extracting {Count} files to disk", toExtract.Count);
-        
-        if (toExtract.Count > 0)
-        {
-            await _fileStore.ExtractFiles(toExtract, CancellationToken.None, UpdateStatus);
-
-            var isUnix = _os.IsUnix();
-            foreach (var (gamePath, node) in groupings)
-            {
-                if (!node.Actions.HasFlag(Actions.ExtractToDisk))
-                    continue;
-
-                var resolvedPath = diskPaths[gamePath];
-                var writeTimeUtc = new DateTimeOffset(resolvedPath.FileInfo.LastWriteTimeUtc);
-                
-                // Reuse the old disk state entry if it exists
-                if (node.HaveDisk)
-                {
-                    var id = node.Disk.EntityId;
-                    tx.Add(id, DiskStateEntry.Hash, node.Loadout.Hash);
-                    tx.Add(id, DiskStateEntry.Size, node.Loadout.Size);
-                    tx.Add(id, DiskStateEntry.LastModified, writeTimeUtc);
-                }
-                else
-                {
-                    _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
-                    {
-                        Path = gamePath.ToGamePathParentTuple(gameMetadataId),
-                        Hash = node.Loadout.Hash,
-                        Size = node.Loadout.Size,
-                        LastModified = writeTimeUtc,
-                        GameId = gameMetadataId,
-                    };
-                }
-
-
-                // And mark them as executable if necessary, on Unix
-                if (!isUnix)
-                    continue;
-
-                var ext = resolvedPath.Extension.ToString().ToLower();
-                if (ext is not ("" or ".sh" or ".bin" or ".run" or ".py" or ".pl" or ".php" or ".rb" or ".out"
-                    or ".elf")) continue;
-
-                // Note (Sewer): I don't think we'd ever need anything other than just 'user' execute, but you can never
-                // be sure. Just in case, I'll throw in group and other to match 'chmod +x' behaviour.
-                var currentMode = resolvedPath.GetUnixFileMode();
-                resolvedPath.SetUnixFileMode(currentMode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
-            }
-        }
-
-        void UpdateStatus((int Current, int Max) progress)
-        {
-            var (current, max) = progress;
-            job?.SetStatus($"({current}/{max}) Extracting files");
-        }
-    }
-
-    private void ActionDeleteFromDisk(
-        Dictionary<GamePath, SyncNode> groupings,
+    /// <summary>
+    /// Deletes and extracts files in one step, so that nothing is deleted when a file to extract isn't stored, and
+    /// records the new state of the files.
+    /// </summary>
+    private async Task ActionDeleteAndExtract(
+        Dictionary<GamePath, SyncNode> syncTree,
         GameLocations gameLocations,
         ITransaction tx,
         GameInstallMetadataId gameMetadataId,
         HashSet<GamePath> foldersWithDeletedFiles,
         SynchronizeLoadoutJob? job = null)
     {
-        var itemIndex = 0;
-        
-        var deleteFileCount = groupings.Sum(static x => x.Value.Actions.HasFlag(Actions.DeleteFromDisk) ? 1 : 0);
-        
-        // Delete files from disk
-        var diskPaths = ResolveOnDisk(groupings, Actions.DeleteFromDisk, gameLocations);
-        foreach (var (path, node) in groupings)
+        var toDelete = syncTree.Where(static kv => kv.Value.Actions.HasFlag(Actions.DeleteFromDisk)).ToArray();
+        var toExtract = syncTree.Where(static kv => kv.Value.Actions.HasFlag(Actions.ExtractToDisk)).ToArray();
+        if (toDelete.Length == 0 && toExtract.Length == 0) return;
+        Debug.Assert(toExtract.All(static kv => kv.Value.Loadout.Hash != Hash.Zero), "Loadout hash is zero, this should not happen");
+
+        Logger.LogDebug("Deleting {Deleted} files from disk and extracting {Extracted}", toDelete.Length, toExtract.Length);
+        job?.SetStatus(toDelete.Length > 0 ? "Deleting files" : "Extracting files");
+        var writeTimes = await Task.Run(() => GameFolderWriter.Apply(
+            _nativeFileStore,
+            toDelete.Select(kv => InGameFolder(kv.Key, gameLocations)),
+            toExtract.Select(kv => (InGameFolder(kv.Key, gameLocations), kv.Value.Loadout.Hash.Value)),
+            UpdateStatus
+        ));
+
+        foreach (var (path, node) in toDelete)
         {
-            if (!node.Actions.HasFlag(Actions.DeleteFromDisk))
-                continue;
+            // Only delete the entry if we didn't replace it
+            if (node.Actions.HasFlag(Actions.ExtractToDisk)) continue;
+            foldersWithDeletedFiles.Add(path.Parent);
 
-            if (itemIndex % 1000f == 0)
-                job?.SetStatus($"({itemIndex}/{deleteFileCount}) Deleting files");
-            itemIndex++;
+            var id = node.Disk.EntityId;
+            tx.Retract(id, DiskStateEntry.Path, ((EntityId)gameMetadataId, path.LocationId, path.Path));
+            tx.Retract(id, DiskStateEntry.Hash, node.Disk.Hash);
+            tx.Retract(id, DiskStateEntry.Size, node.Disk.Size);
+            tx.Retract(id, DiskStateEntry.LastModified, new DateTimeOffset(node.Disk.LastModifiedTicks, TimeSpan.Zero));
+            tx.Retract(id, DiskStateEntry.Game, (EntityId)gameMetadataId);
+        }
 
-            var resolvedPath = diskPaths[path];
-            resolvedPath.Delete();
-
-            // Only delete the entry if we're not going to replace it
-            if (!node.Actions.HasFlag(Actions.ExtractToDisk))
+        foreach (var ((path, node), writeTime) in toExtract.Zip(writeTimes))
+        {
+            // Reuse the old disk state entry if it exists
+            if (node.HaveDisk)
             {
-                foldersWithDeletedFiles.Add(path.Parent);
-
                 var id = node.Disk.EntityId;
-                tx.Retract(id, DiskStateEntry.Path, ((EntityId)gameMetadataId, path.LocationId, path.Path));
-                tx.Retract(id, DiskStateEntry.Hash, node.Disk.Hash);
-                tx.Retract(id, DiskStateEntry.Size, node.Disk.Size);
-                tx.Retract(id, DiskStateEntry.LastModified, new DateTimeOffset(node.Disk.LastModifiedTicks, TimeSpan.Zero));
-                tx.Retract(id, DiskStateEntry.Game, (EntityId)gameMetadataId);
+                tx.Add(id, DiskStateEntry.Hash, node.Loadout.Hash);
+                tx.Add(id, DiskStateEntry.Size, node.Loadout.Size);
+                tx.Add(id, DiskStateEntry.LastModified, writeTime);
             }
+            else
+            {
+                _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
+                {
+                    Path = path.ToGamePathParentTuple(gameMetadataId),
+                    Hash = node.Loadout.Hash,
+                    Size = node.Loadout.Size,
+                    LastModified = writeTime,
+                    GameId = gameMetadataId,
+                };
+            }
+        }
+
+        void UpdateStatus(NativeProgress progress)
+        {
+            var done = (int)progress.FilesDone;
+            job?.SetStatus(done < toDelete.Length
+                ? $"({done}/{toDelete.Length}) Deleting files"
+                : $"({done - toDelete.Length}/{toExtract.Length}) Extracting files");
         }
     }
 
@@ -1291,75 +1184,50 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         // IGeneratedFile is pointless, since when it comes time to restore that file we'll call file.Generate on it since
         // it's a generated file.
 
-        // TODO: This may be slow for very large games when other games/mods already exist.
-        // Backup the files that are new or changed
-        var archivedFiles = new ConcurrentBag<ArchivedFileEntry>();
-        var pinnedFileHashes = new ConcurrentBag<Hash>();
-        var diskPaths = ResolveOnDisk(files, Actions.BackupFile, installation.Locations);
-        await Parallel.ForEachAsync(files, async (item, _) =>
-            {
-                var (gamePath, node) = item;
-                if (!node.Actions.HasFlag(Actions.BackupFile))
-                    return;
+        var toBackUp = files.Where(static kv => kv.Value.Actions.HasFlag(Actions.BackupFile)).ToArray();
+        if (toBackUp.Length == 0) return;
+        Debug.Assert(toBackUp.All(static kv => kv.Value.HaveDisk), "Node must have a disk entry to backup");
 
-                var path = diskPaths[gamePath];
-                Debug.Assert(node.HaveDisk, "Node must have a disk entry to backup");
-                
-                if (await _fileStore.HaveFile(node.Disk.Hash))
-                    return;
-                
-                var archivedFile = new ArchivedFileEntry
-                {
-                    Size = node.Disk.Size,
-                    Hash = node.Disk.Hash,
-                    StreamFactory = new NativeFileStreamFactory(path),
-                };
+        var backup = await Task.Run(() => GameFolderWriter.BackUp(
+            _nativeFileStore,
+            toBackUp.Select(kv => (InGameFolder(kv.Key, installation.Locations), kv.Value.Disk.Hash.Value, kv.Value.Disk.Size.Value)),
+            MaximumBackupSize.Value
+        ));
 
-                archivedFiles.Add(archivedFile);
-                
-                // TODO: We should only pin game files, not override files as well.
-                // This check does not work as intended because the winning files is going to be a Loadout one, not a game one.
-                // if (node.SourceItemType == LoadoutSourceItemType.Game)
-                pinnedFileHashes.Add(archivedFile.Hash);
-            }
-        );
-
-        var totalSize = archivedFiles.Sum(static x => x.Size);
-        if (totalSize > MaximumBackupSize)
+        if (backup.TooLarge)
         {
-            var nodeSignatures = files
-                .Where(static x => x.Value.Actions.HasFlag(Actions.BackupFile))
-                .Select(static x => x.Value.Signature)
-                .GroupBy(signature => signature)
-                .Select(static grp => new {Signature = grp.Key, FileCount = grp.Count()})
-                .ToList();
-            
+            var totalSize = Size.From(backup.TotalSize);
+            var nodeSignatures = toBackUp
+                .GroupBy(static kv => kv.Value.Signature)
+                .Select(static group => $"  - {group.Key}: {group.Count()} files");
+
             Logger.LogError(
                 """
                 Cannot backup {FileCount} files with total size {TotalSize}, which exceeds maximum of {MaximumSize}. 
                 Node signatures: 
                 {Signatures}
                 """,
-                archivedFiles.Count,
+                backup.Hashes.Length,
                 totalSize,
                 MaximumBackupSize,
-                string.Join(Environment.NewLine, nodeSignatures.Select(sig => $"  - {sig.Signature}: {sig.FileCount} files"))
+                string.Join(Environment.NewLine, nodeSignatures)
             );
             
             throw new Exception($"Cannot backup files, total size is {totalSize}, which is larger than the maximum of {MaximumBackupSize}");
         }
-        
-        // PERFORMANCE: We deduplicate above with the HaveFile call.
-        await _fileStore.BackupFiles(archivedFiles, deduplicate: false);
 
+        if (backup.Hashes.Length == 0) return;
+
+        // TODO: We should only pin game files, not override files as well. The node's source item type doesn't tell them
+        // apart, because the winning file is a loadout file, not a game file.
         // Pin the files to avoid garbage collection.
         using var tx = Connection.BeginTransaction();
-        foreach (var hash in pinnedFileHashes)
+        foreach (var hash in backup.Hashes)
         {
             _ = new GameBackedUpFile.New(tx)
             {
                 GameInstallId = installMetadataId,
-                Hash = hash,
+                Hash = Hash.From(hash),
             };
         }
         await tx.Commit();

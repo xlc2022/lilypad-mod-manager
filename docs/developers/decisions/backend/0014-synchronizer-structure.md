@@ -3,7 +3,8 @@
 > **Lilypad:** the rule table (`ActionMapping`, `SignatureShorthand`) and the matching and processing of the sync tree described
 > below now live in the Rust library, `native/lilypad_core/src/sync_plan.rs`; the shorthand names are the comments on its rows.
 > `MergeStates` and `ProcessSyncTree` no longer exist: `BuildSyncTree` returns the tree with every file's signature and
-> actions decided. Carrying out the actions (`RunActions`) is still C#.
+> actions decided. `RunActions` has the actions on the game folder carried out in Rust too
+> (`native/lilypad_core/src/apply.rs`) and saves the results.
 
 ## Context and Problem Statement
 

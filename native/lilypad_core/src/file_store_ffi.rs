@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use serde::{Deserialize, Serialize};
 
+use crate::apply;
 use crate::file_store::{FileStore, StoreError};
 use crate::fingerprint::{Progress, ScanError};
 use crate::nx::NxStream;
@@ -81,6 +82,21 @@ fn paths(files: Vec<FileAt>) -> Vec<(u64, PathBuf)> {
         .into_iter()
         .map(|FileAt(hash, path)| (hash, PathBuf::from(path)))
         .collect()
+}
+
+/// Passes progress to the caller. The context crosses as a number, because pointers can't go to worker threads.
+fn reporter(progress: Option<LpProgressCallback>, context: usize) -> impl Fn(Progress) + Sync {
+    move |p: Progress| {
+        if let Some(callback) = progress {
+            callback(
+                context as *mut c_void,
+                p.files_done,
+                p.files_total,
+                p.bytes_done,
+                p.bytes_total,
+            );
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -204,17 +220,7 @@ pub unsafe extern "C" fn lp_store_extract(
     let context = progress_context as usize;
     guarded(out, move || {
         let files = paths(parse(request)?);
-        let report = move |p: Progress| {
-            if let Some(callback) = progress {
-                callback(
-                    context as *mut c_void,
-                    p.files_done,
-                    p.files_total,
-                    p.bytes_done,
-                    p.bytes_total,
-                );
-            }
-        };
+        let report = reporter(progress, context);
         store
             .extract(&files, cancel, &report)
             .map_err(store_error)?;
@@ -247,6 +253,66 @@ pub unsafe extern "C" fn lp_store_read(
             output.extend_from_slice(&bytes);
         }
         Ok(output)
+    })
+}
+
+/// Backs up files of the game folder. `request` is a UTF-8 JSON `apply::BackUpRequest`, the output a JSON
+/// `apply::BackedUp`.
+///
+/// # Safety
+/// `store` must be an open store; `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_store_back_up_game_files(
+    store: *const LpFileStore,
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let store = &(*store).store;
+    let request = slice(request, request_len);
+    guarded(out, move || {
+        json(&apply::back_up(store, &parse(request)?).map_err(scan_error)?)
+    })
+}
+
+/// Deletes and extracts files in the game folder. `request` is a UTF-8 JSON `apply::ApplyRequest`, the output a JSON
+/// `apply::Applied`. `progress` counts the deleted and then the extracted files, a few times a second. There is no
+/// cancel token: a half applied loadout is of no use.
+///
+/// # Safety
+/// `store` must be an open store; `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_store_apply(
+    store: *const LpFileStore,
+    request: *const u8,
+    request_len: usize,
+    progress: Option<LpProgressCallback>,
+    progress_context: *mut c_void,
+    out: *mut LpBuffer,
+) -> i32 {
+    let store = &(*store).store;
+    let request = slice(request, request_len);
+    let context = progress_context as usize;
+    guarded(out, move || {
+        let report = reporter(progress, context);
+        json(&apply::apply(store, &parse(request)?, &report).map_err(scan_error)?)
+    })
+}
+
+/// Deletes folders of the game that hold no known file any more. `request` is a UTF-8 JSON `apply::TidyRequest`.
+///
+/// # Safety
+/// `request` must point to `request_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_game_folder_tidy(
+    request: *const u8,
+    request_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let request = slice(request, request_len);
+    guarded(out, move || {
+        apply::tidy(&parse(request)?).map_err(scan_error)?;
+        Ok(Vec::new())
     })
 }
 
