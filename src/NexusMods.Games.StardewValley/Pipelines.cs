@@ -1,8 +1,8 @@
 using System.Reactive;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.Loadouts;
 using NexusMods.Sdk.Resources;
-using NexusMods.Games.StardewValley.Models;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.FileStore;
@@ -16,7 +16,7 @@ internal static class Pipelines
 
     public static IServiceCollection AddPipelines(this IServiceCollection serviceCollection)
     {
-        return serviceCollection.AddKeyedSingleton<IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest>>(
+        return serviceCollection.AddKeyedSingleton<IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest>>(
             serviceKey: ManifestPipelineKey,
             implementationFactory: static (serviceProvider, _) => CreateManifestPipeline(
                 fileStore: serviceProvider.GetRequiredService<IFileStore>(),
@@ -25,12 +25,12 @@ internal static class Pipelines
         );
     }
 
-    public static IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest> GetManifestPipeline(IServiceProvider serviceProvider)
+    public static IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest> GetManifestPipeline(IServiceProvider serviceProvider)
     {
-        return serviceProvider.GetRequiredKeyedService<IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest>>(serviceKey: ManifestPipelineKey);
+        return serviceProvider.GetRequiredKeyedService<IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest>>(serviceKey: ManifestPipelineKey);
     }
 
-    private static IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest> CreateManifestPipeline(IFileStore fileStore, IConnection connection)
+    private static IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest> CreateManifestPipeline(IFileStore fileStore, IConnection connection)
     {
         var pipeline = new FileStoreStreamLoader(fileStore)
             .ThenDo(Unit.Default, static (_, _, resource, _) =>
@@ -43,10 +43,10 @@ internal static class Pipelines
 
                 return ValueTask.FromResult(resource.WithData(manifest));
             })
-            .StoreInMemory<SMAPIManifestLoadoutFile.ReadOnly, Hash, SMAPIManifest>(
-                selector: static manifest => manifest.AsLoadoutFile().Hash,
+            .StoreInMemory<LoadoutFile.ReadOnly, Hash, SMAPIManifest>(
+                selector: static manifest => manifest.Hash,
                 keyComparer: EqualityComparer<Hash>.Default,
-                shouldDeleteKey: (tuple, _) => ValueTask.FromResult(!SMAPIManifestLoadoutFile.Load(connection.Db, tuple.Item2.Id).IsValid())
+                shouldDeleteKey: (tuple, _) => ValueTask.FromResult(!LoadoutFile.Load(connection.Db, tuple.Item2.Id).IsValid())
             );
 
         return pipeline;

@@ -238,7 +238,7 @@ OR
 1. Download SMAPI version {NewestSupportedSMAPIVersionForCurrentGameVersion} from {SMAPINexusModsLink}
 
 ### Technical Details
-Stardew Valley version {SMAPIVersion} is listed as requiring Stardew Valley {MinimumGameVersion} or newer in the compatibility data on {GitHubData}.
+SMAPI version {SMAPIVersion} is listed as requiring Stardew Valley {MinimumGameVersion} or newer in the compatibility data on {GitHubData}.
 
 """)
         .WithMessageData(messageBuilder => messageBuilder
@@ -323,7 +323,7 @@ The mod **{SMAPIMod}** requires the Stardew Modding API (SMAPI) version {Minimum
 The current SMAPI version is {CurrentSMAPIVersion}.
 
 ### How to Resolve
-1. Download the latest version of SMAPI ({CurrentSMAPIVersion}) from {SMAPINexusModsLink}
+1. Download the latest version of SMAPI from {SMAPINexusModsLink}
 
 OR
 
@@ -399,6 +399,34 @@ XNB mods have a lot of limitations. They often conflict with each other, usually
             .AddValue<string>("GroupName")
             .AddValue<NamedLink>("SMAPIWikiLink")
             .AddValue<NamedLink>("SMAPIWikiTableLink")
+        )
+        .Finish();
+
+    [DiagnosticTemplate]
+    [UsedImplicitly]
+    internal static IDiagnosticTemplate InvalidManifestTemplate = DiagnosticTemplateBuilder
+        .Start()
+        .WithId(new DiagnosticId(Source, number: 14))
+        .WithTitle("Invalid Mod Manifest")
+        .WithSeverity(DiagnosticSeverity.Warning)
+        .WithSummary("SMAPI can't load '{SMAPIMod}' because its manifest is invalid")
+        .WithDetails("""
+SMAPI will skip a mod of **{SMAPIMod}**, because its {Reason}
+
+### How to Resolve
+1. Check the mod page of **{SMAPIMod}** for a fixed version
+
+OR
+
+1. Remove **{SMAPIMod}** from the loadout
+
+### Technical Details
+The invalid file is `{ManifestPath}`.
+""")
+        .WithMessageData(messageBuilder => messageBuilder
+            .AddDataReference<LoadoutItemGroupReference>("SMAPIMod")
+            .AddValue<string>("ManifestPath")
+            .AddValue<string>("Reason")
         )
         .Finish();
 }

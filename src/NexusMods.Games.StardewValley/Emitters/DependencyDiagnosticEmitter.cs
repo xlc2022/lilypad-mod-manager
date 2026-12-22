@@ -25,7 +25,7 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
     private readonly ILogger _logger;
     private readonly IOSInformation _os;
     private readonly ISMAPIWebApi _smapiWebApi;
-    private readonly IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
+    private readonly IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
     private readonly IGameDomainToGameIdMappingCache _mappingCache;
 
     public DependencyDiagnosticEmitter(
@@ -55,13 +55,23 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
 
         var loadoutItemIdToManifest = (await Helpers
             .GetAllManifestsAsync(_logger, loadout.Db, loadout, onlyEnabled: false, _manifestPipeline, cancellationToken))
-            .ToDictionary(static tuple => tuple.Item1.SMAPIManifestLoadoutFileId, static tuple => tuple.Item2);
+            .ToDictionary(static tuple => tuple.Item1.LoadoutFileId, static tuple => tuple.Item2);
 
         var uniqueIdToLoadoutItemId = loadoutItemIdToManifest
             .GroupBy(kv => kv.Value.UniqueID, StringComparer.OrdinalIgnoreCase)
                 .Select(g => SelectUniqueIdWinner(loadout, g))
             .Select(kv => (UniqueId: kv.Value.UniqueID, LoaodutItemId: kv.Key))
             .ToImmutableDictionary(kv => kv.UniqueId, kv => kv.LoaodutItemId, StringComparer.OrdinalIgnoreCase);
+
+        var invalidManifests = await Helpers.GetInvalidManifestsAsync(_logger, loadout.Db, loadout, _manifestPipeline, cancellationToken);
+        foreach (var (file, reason) in invalidManifests)
+        {
+            yield return Diagnostics.CreateInvalidManifest(
+                SMAPIMod: file.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
+                ManifestPath: file.AsLoadoutItemWithTargetPath().TargetPath.Item3.ToString(),
+                Reason: reason
+            );
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -76,9 +86,9 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
         }
     }
 
-    private static KeyValuePair<SMAPIManifestLoadoutFileId, SMAPIManifest> SelectUniqueIdWinner(
+    private static KeyValuePair<LoadoutFileId, SMAPIManifest> SelectUniqueIdWinner(
         Loadout.ReadOnly loadout, 
-        IGrouping<string, KeyValuePair<SMAPIManifestLoadoutFileId, SMAPIManifest>> g)
+        IGrouping<string, KeyValuePair<LoadoutFileId, SMAPIManifest>> g)
     {
         // TODO: select winner based on synchronizer winner
         // For now prefer enabled mods over disabled ones, newer versions over older ones
@@ -89,8 +99,8 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
 
     private static IEnumerable<Diagnostic> DiagnoseDisabledDependencies(
         Loadout.ReadOnly loadout,
-        Dictionary<SMAPIManifestLoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
-        ImmutableDictionary<string, SMAPIManifestLoadoutFileId> uniqueIdToLoadoutItemId)
+        Dictionary<LoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
+        ImmutableDictionary<string, LoadoutFileId> uniqueIdToLoadoutItemId)
     {
         var collect = loadoutItemIdToManifest
             .Where(kv =>
@@ -108,10 +118,10 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
                 // ReSharper disable once SuggestVarOrType_Elsewhere
                 LoadoutItemGroup.ReadOnly[] disabledDependencies = requiredDependencies
                     .Select(uniqueIdToLoadoutItemId.GetValueOrDefault)
-                    .Where(id => id != default(SMAPIManifestLoadoutFileId))
-                    .Select(id => SMAPIManifestLoadoutFile.Load(loadout.Db, id))
-                    .Where(loadoutItem => loadoutItem.IsValid() && !loadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().IsEnabled())
-                    .Select(loadoutItem => loadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent)
+                    .Where(id => id != default(LoadoutFileId))
+                    .Select(id => LoadoutFile.Load(loadout.Db, id))
+                    .Where(loadoutItem => loadoutItem.IsValid() && !loadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().IsEnabled())
+                    .Select(loadoutItem => loadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent)
                     .ToArray();
 
                 return (Id: loadoutItemId, DisabledDependencies: disabledDependencies);
@@ -134,8 +144,8 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
         Loadout.ReadOnly loadout,
         ISemanticVersion gameVersion,
         ISemanticVersion smapiVersion,
-        Dictionary<SMAPIManifestLoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
-        ImmutableDictionary<string, SMAPIManifestLoadoutFileId> uniqueIdToLoadoutItemId,
+        Dictionary<LoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
+        ImmutableDictionary<string, LoadoutFileId> uniqueIdToLoadoutItemId,
         CancellationToken cancellationToken)
     {
         var collect = loadoutItemIdToManifest
@@ -197,8 +207,8 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
         Loadout.ReadOnly loadout,
         ISemanticVersion gameVersion,
         ISemanticVersion smapiVersion,
-        Dictionary<SMAPIManifestLoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
-        ImmutableDictionary<string, SMAPIManifestLoadoutFileId> uniqueIdToLoadoutItemId,
+        Dictionary<LoadoutFileId, SMAPIManifest> loadoutItemIdToManifest,
+        ImmutableDictionary<string, LoadoutFileId> uniqueIdToLoadoutItemId,
         CancellationToken cancellationToken)
     {
         var uniqueIdToVersion = loadoutItemIdToManifest
@@ -208,8 +218,8 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
                 return LoadoutItem.Load(loadout.Db, loadoutItemId).IsEnabled();
             })
             .Select(kv => (kv.Value.UniqueID, kv.Value.Version))
-            .DistinctBy(kv => kv.UniqueID)
-            .ToImmutableDictionary(kv => kv.UniqueID, kv => kv.Version);
+            .DistinctBy(kv => kv.UniqueID, StringComparer.OrdinalIgnoreCase)
+            .ToImmutableDictionary(kv => kv.UniqueID, kv => kv.Version, StringComparer.OrdinalIgnoreCase);
 
         var collect = loadoutItemIdToManifest
             .Where(kv =>
