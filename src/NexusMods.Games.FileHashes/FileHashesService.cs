@@ -23,6 +23,7 @@ using NexusMods.Sdk.Jobs;
 using NexusMods.Sdk.NexusModsApi;
 using BuildId = NexusMods.Abstractions.GOG.Values.BuildId;
 using Connection = NexusMods.MnemonicDB.Connection;
+using OperatingSystem = NexusMods.Abstractions.Games.FileHashes.Values.OperatingSystem;
 
 namespace NexusMods.Games.FileHashes;
 
@@ -35,7 +36,7 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     private readonly IFileSystem _fileSystem;
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonSerializerOptions;
-    private readonly Dictionary<AbsolutePath, ConnectedDb> _databases;
+    private readonly List<ConnectedDb> _databases = [];
     private readonly IServiceProvider _provider;
     private readonly AbsolutePath _hashDatabaseLocation;
 
@@ -47,7 +48,7 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     private readonly ILogger<FileHashesService> _logger;
     private readonly IQueryEngine _queryEngine;
 
-    private record ConnectedDb(IDb Db, DatomStore Store, DatabaseInfo DatabaseInfo);
+    private record ConnectedDb(IDb Db, Connection Connection, DatomStore Store, DatabaseInfo DatabaseInfo);
 
     /// <summary>
     /// Name of the database file in each hashes database folder. Folders without it (RocksDB databases of
@@ -68,7 +69,6 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
         _jsonSerializerOptions = jsonSerializerOptions;
         _fileSystem = fileSystem;
         _settings = settingsManager.Get<FileHashesServiceSettings>();
-        _databases = new Dictionary<AbsolutePath, ConnectedDb>();
         _provider = provider;
         _queryEngine = provider.GetRequiredService<IQueryEngine>();
 
@@ -76,13 +76,24 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
         _hashDatabaseLocation.CreateDirectory();
     }
 
+    /// <summary>
+    /// Makes the given database the current one, for lookups through this service and for SQL queries.
+    /// </summary>
+    private void UseDb(DatabaseInfo databaseInfo)
+    {
+        if (_currentDb?.DatabaseInfo.Path == databaseInfo.Path) return;
+        var opened = OpenDb(databaseInfo);
+
+        // SQL queries find the database by name, so the old one has to give it up. Its file stays open until the
+        // service is disposed: something may still be reading from it.
+        _currentDb?.Connection.Dispose();
+        _currentDb = opened;
+    }
+
     private ConnectedDb OpenDb(DatabaseInfo databaseInfo)
     {
         try
         {
-            if (_databases.TryGetValue(databaseInfo.Path, out var existing))
-                return existing;
-
             _logger.LogInformation("Opening hash database at {Path} for {Timestamp}", databaseInfo.Path, databaseInfo.CreationTime);
             var settings = new DatomStoreSettings
             {
@@ -91,9 +102,9 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
 
             var store = new DatomStore(_provider.GetRequiredService<ILogger<DatomStore>>(), settings);
             var connection = new Connection(_provider.GetRequiredService<ILogger<Connection>>(), store, _provider, [], readOnlyMode: true, prefix: "hashes", queryEngine: _queryEngine);
-            var connectedDb = new ConnectedDb(connection.Db, store, databaseInfo);
+            var connectedDb = new ConnectedDb(connection.Db, connection, store, databaseInfo);
 
-            _databases[databaseInfo.Path] = connectedDb;
+            _databases.Add(connectedDb);
             return connectedDb;
         }
         catch (Exception ex)
@@ -162,14 +173,15 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
 
         if (!shouldCheckForUpdate && existingDatabases.TryGetFirst(out var latestDatabase))
         {
-            _currentDb = OpenDb(latestDatabase);
+            UseDb(latestDatabase);
             return;
         }
 
         Manifest? latestReleaseManifest = null;
+        byte[] manifestContents = [];
         if (shouldCheckForUpdate)
         {
-            latestReleaseManifest = await FetchLatestReleaseManifest(GameHashesReleaseFileName, cancellationToken: cancellationToken);
+            (latestReleaseManifest, manifestContents) = await FetchLatestReleaseManifest(cancellationToken: cancellationToken);
         }
 
         if (existingDatabases.Length == 0)
@@ -184,7 +196,7 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
                 }
 
                 _logger.LogWarning("Failed to fetch latest release manifest, defaulting to embedded game hashes database which may be out-of-date");
-                _currentDb = OpenDb(embeddedDatabaseInfo.Value);
+                UseDb(embeddedDatabaseInfo.Value);
                 return;
             }
 
@@ -204,7 +216,8 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
 
         if (existingDatabases.Length > 0 && (latestReleaseManifest is null || existingDatabases[0].CreationTime.ToUnixTimeSeconds() >= latestReleaseManifest.CreatedAt.ToUnixTimeSeconds()))
         {
-            _currentDb = OpenDb(existingDatabases[0]);
+            UseDb(existingDatabases[0]);
+            if (latestReleaseManifest is not null) await RememberUpdateCheck();
             return;
         }
 
@@ -216,12 +229,24 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
 
         _logger.LogInformation("Fetching latest games hashes database");
         var releaseDatabaseInfo = await AddReleaseDatabase(latestReleaseManifest, cancellationToken);
-        if (!releaseDatabaseInfo.HasValue) return;
+        if (!releaseDatabaseInfo.HasValue)
+        {
+            if (existingDatabases.Length == 0) return;
 
-        _currentDb = OpenDb(releaseDatabaseInfo.Value);
+            _logger.LogWarning("Failed to update the game hashes database, the one from {Timestamp} is used", existingDatabases[0].CreationTime);
+            UseDb(existingDatabases[0]);
+            return;
+        }
+
+        UseDb(releaseDatabaseInfo.Value);
+        await RememberUpdateCheck();
+        return;
+
+        // The time of this file is the time of the last check, so a check that failed must not write it
+        Task RememberUpdateCheck() => GameHashesReleaseFileName.WriteAllBytesAsync(manifestContents);
     }
 
-    private async ValueTask<Manifest?> FetchLatestReleaseManifest(AbsolutePath storagePath, CancellationToken cancellationToken)
+    private async ValueTask<(Manifest? Manifest, byte[] Contents)> FetchLatestReleaseManifest(CancellationToken cancellationToken)
     {
         const int defaultTimeout = 15;
 
@@ -230,19 +255,13 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
 
         try
         {
-            await using var fileStream = storagePath.Create();
-            await using (var httpStream = await _httpClient.GetStreamAsync(_settings.GithubManifestUrl, cancellationToken: cts.Token))
-            {
-                await httpStream.CopyToAsync(fileStream, cancellationToken: cts.Token);
-            }
-
-            fileStream.Position = 0;
-            return await JsonSerializer.DeserializeAsync<Manifest>(fileStream, _jsonSerializerOptions, cancellationToken: cts.Token);
+            var contents = await _httpClient.GetByteArrayAsync(_settings.GithubManifestUrl, cancellationToken: cts.Token);
+            return (JsonSerializer.Deserialize<Manifest>(contents, _jsonSerializerOptions), contents);
         }
         catch (Exception e)
         {
             _logger.LogError(e, "Failed to fetch latest release manifest from `{Url}`", _settings.GithubManifestUrl);
-            return null;
+            return (null, []);
         }
     }
 
@@ -625,16 +644,21 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     }
 
     /// <inheritdoc />
-    public bool TryGetLocatorIdsForVanityVersion(GameStore gameStore, VanityVersion version, out LocatorId[] commonIds)
+    public IReadOnlyList<LocatorId[]> GetLocatorIdsForVanityVersion(GameInstallation installation, VanityVersion version)
     {
-        if (!VersionDefinition.FindByName(Current, version.Value).TryGetFirst(out var versionDef))
-        {
-            commonIds = [];
-            return false;
-        }
+        // Games such as Stardew Valley use the same version names on every system
+        var operatingSystem = installation.LocatorResult.TargetOS.MatchPlatform(
+            onWindows: () => OperatingSystem.Windows,
+            onLinux: () => OperatingSystem.Linux,
+            onOSX: () => OperatingSystem.MacOS
+        );
 
-        commonIds = GetLocatorIdsForVersionDefinition(gameStore, versionDef);
-        return true;
+        return VersionDefinition.FindByName(Current, version.Value)
+            .Where(definition => definition.GameId == installation.Game.NexusModsGameId && definition.OperatingSystem == operatingSystem)
+            .Select(definition => GetLocatorIdsForVersionDefinition(installation.LocatorResult.Store, definition))
+            .Where(static ids => ids.Length != 0)
+            .DistinctBy(static ids => string.Join(',', ids.Select(static id => id.Value).Order(StringComparer.Ordinal)))
+            .ToArray();
     }
 
     public LocatorId[] GetLocatorIdsForVersionDefinition(GameStore gameStore, VersionDefinition.ReadOnly versionDefinition)
@@ -685,7 +709,7 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
     /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var connection in _databases.Values)
+        foreach (var connection in _databases)
         {
             connection.Store.Dispose();
         }
@@ -706,7 +730,8 @@ internal sealed class FileHashesService : IFileHashesService, IDisposable, IHost
         {
             if (existingDatabases.TryGetFirst(out var latestDatabase))
             {
-                _currentDb = OpenDb(latestDatabase);
+                using var _ = await _lock.LockAsync();
+                UseDb(latestDatabase);
             }
         }
         catch (Exception e)
