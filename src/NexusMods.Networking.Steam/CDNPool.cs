@@ -1,15 +1,17 @@
 using System.Collections.Concurrent;
-using NexusMods.Abstractions.Steam.DTOs;
 using NexusMods.Abstractions.Steam.Values;
-using SteamKit2;
 using SteamKit2.CDN;
 
 namespace NexusMods.Networking.Steam;
 
-public class CDNPool
+/// <summary>
+/// Picks the servers that game data is downloaded from.
+/// </summary>
+internal class CDNPool
 {
-    private readonly Session _session;
-    
+    private readonly Func<CancellationToken, Task<IReadOnlyCollection<Server>>> _getServers;
+    private readonly Func<AppId, DepotId, string, CancellationToken, Task<(string Token, DateTime Expiration)>> _getAuthToken;
+
     /// <summary>
     /// CDN servers that we can use to download content.
     /// </summary>
@@ -19,19 +21,43 @@ public class CDNPool
     /// <summary>
     /// Cached auth tokens for CDN servers.
     /// </summary>
-    private ConcurrentDictionary<(string Host, DepotId DepotId), string> _authTokens = new();
+    private ConcurrentDictionary<(string Host, DepotId DepotId), (string Token, DateTime Expiration)> _authTokens = new();
 
-    public CDNPool(Session session)
+    public CDNPool(
+        Func<CancellationToken, Task<IReadOnlyCollection<Server>>> getServers,
+        Func<AppId, DepotId, string, CancellationToken, Task<(string Token, DateTime Expiration)>> getAuthToken)
     {
-        _session = session;
+        _getServers = getServers;
+        _getAuthToken = getAuthToken;
     }
 
-    internal async ValueTask<Server> GetServer()
+    /// <summary>
+    /// Runs a download from the current server. When it fails, the next download uses another server and a new auth token.
+    /// </summary>
+    public async Task<T> Download<T>(AppId appId, DepotId depotId, Func<Server, string?, Task<T>> download, CancellationToken token)
+    {
+        var server = await GetServer(token);
+        try
+        {
+            var cdnAuthToken = server.Type == "CDN" ? await GetCDNAuthTokenAsync(appId, depotId, server, token) : null;
+            // SteamKit's downloads can't be cancelled, so a server that doesn't answer is left behind
+            return await download(server, cdnAuthToken).WaitAsync(token);
+        }
+        catch (Exception)
+        {
+            Interlocked.CompareExchange(ref _currentServer, null, server);
+            _authTokens.TryRemove((server.Host!, depotId), out _);
+            throw;
+        }
+    }
+
+    public void ForgetAuthTokens() => _authTokens.Clear();
+
+    private async ValueTask<Server> GetServer(CancellationToken token)
     {
         if (_servers.IsEmpty)
         {
-            var servers = await _session.Content.GetServersForSteamPipe();
-            servers = servers
+            var servers = (await _getServers(token))
                 .Where(c => c.Type is ("CDN" or "SteamCache"))
                 .OrderBy(c => c.Type == "CDN" ? 1 : 0)
                 .ThenBy(c => c.WeightedLoad)
@@ -43,53 +69,26 @@ public class CDNPool
         }
 
         var newServer = _currentServer;
-        if (_currentServer == null)
+        if (newServer == null)
         {
             if (!_servers.TryDequeue(out newServer))
                 throw new Exception("No servers available");
             _currentServer = newServer;
         }
-        return newServer!;
+        return newServer;
     }
-    
-    internal void FailServer()
-    {
-        _currentServer = null;
-    }
-    
-    
 
     /// <summary>
     /// Get a CDN auth token for a given depot on a given server.
     /// </summary>
-    internal async Task<string> GetCDNAuthTokenAsync(AppId appId, DepotId depotId, Server server)
+    private async Task<string> GetCDNAuthTokenAsync(AppId appId, DepotId depotId, Server server, CancellationToken token)
     {
         // Check if we already have an auth token for this server
-        if (_authTokens.TryGetValue((server.Host!, depotId), out var token))
-            return token;
-        
-        var key = await _session.Content.GetCDNAuthToken(appId.Value, depotId.Value, server.Host!);
-        if (key.Result != EResult.OK)
-            throw new Exception($"Failed to get CDN auth token for depot {depotId.Value}");
-        
-        _authTokens.TryAdd((server.Host!, depotId), key.Token);
-        return key.Token;
-    }
+        if (_authTokens.TryGetValue((server.Host!, depotId), out var known) && known.Expiration > DateTime.UtcNow.AddMinutes(1))
+            return known.Token;
 
-    public async Task<Manifest> GetManifestContents(AppId appId, DepotId depotId, ManifestId manifestId, string branch, CancellationToken token)
-    {
-        var requestCode = await _session.GetManifestRequestCodeAsync(appId, depotId, manifestId, branch, token);
-        var depotKey = await _session.GetDepotKey(appId, depotId, token);
-        var server = await GetServer();
-        
-        string? cdnAuthToken = null;
-        if (server.Type == "CDN")
-        {
-            cdnAuthToken = await GetCDNAuthTokenAsync(appId, depotId, server);
-        }
-
-        var manifest = await _session.CDNClient.DownloadManifestAsync(depotId.Value, manifestId.Value, requestCode, server, depotKey, cdnAuthToken: cdnAuthToken);
-        var parsed = ManifestParser.Parse(manifest);
-        return parsed;
+        var answer = await _getAuthToken(appId, depotId, server.Host!, token);
+        _authTokens[(server.Host!, depotId)] = answer;
+        return answer.Token;
     }
 }
