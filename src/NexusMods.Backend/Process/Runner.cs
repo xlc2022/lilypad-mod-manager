@@ -27,6 +27,32 @@ internal class ProcessRunner : IProcessRunner
         _logger.LogInformation("Using process log folder at {Path}", _processLogsFolder);
 
         _processLogsFolder.CreateDirectory();
+
+        var retention = settingsManager.Get<LoggingSettings>().ProcessLogRetentionSpan;
+        _ = Task.Run(() => DeleteOldProcessLogs(_logger, _processLogsFolder, deleteBefore: DateTime.UtcNow - retention));
+    }
+
+    /// <summary>
+    /// Deletes the process logs that were last written before the given time.
+    /// </summary>
+    internal static void DeleteOldProcessLogs(ILogger logger, AbsolutePath folder, DateTime deleteBefore)
+    {
+        try
+        {
+            var deleted = 0;
+            foreach (var file in folder.EnumerateFiles("*.log", recursive: false).ToArray())
+            {
+                if (file.FileInfo.LastWriteTimeUtc >= deleteBefore) continue;
+                file.Delete();
+                deleted++;
+            }
+
+            if (deleted > 0) logger.LogInformation("Deleted {Count} old process logs", deleted);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Failed to delete old process logs in {Path}", folder);
+        }
     }
 
     private string GetFileName(Command command)

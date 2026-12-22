@@ -232,12 +232,17 @@ internal sealed class DesktopPortalConnectionManagerWrapper : IAsyncDisposable
 
     private async ValueTask<DesktopPortalConnectionManager> InitAsync()
     {
-        await _semaphoreSlim.WaitAsync(timeout: TimeSpan.FromSeconds(10));
+        if (!await _semaphoreSlim.WaitAsync(timeout: TimeSpan.FromSeconds(10)))
+            throw new TimeoutException("Timed out waiting for the connection to the desktop portal");
 
-        var manager = await DesktopPortalConnectionManager.ConnectAsync();
-        _instance = manager;
-
-        return manager;
+        try
+        {
+            return _instance ??= await DesktopPortalConnectionManager.ConnectAsync();
+        }
+        finally
+        {
+            _semaphoreSlim.Release();
+        }
     }
 
     public ValueTask<DesktopPortalConnectionManager> GetInstance()

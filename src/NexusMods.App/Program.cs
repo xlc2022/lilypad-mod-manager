@@ -48,15 +48,46 @@ public class Program
         LoggingSettings loggingSettings;
         ExperimentalSettings experimentalSettings;
         GameLocatorSettings gameLocatorSettings;
+        SyncFile syncFile;
+        int? closedProcessId;
+
+        var startupMode = StartupMode.Parse(args);
         using (var settingsHost = BuildSettingsHost())
         {
             var settingsManager = settingsHost.Services.GetRequiredService<ISettingsManager>();
             loggingSettings = settingsManager.Get<LoggingSettings>();
             experimentalSettings = settingsManager.Get<ExperimentalSettings>();
             gameLocatorSettings = settingsManager.Get<GameLocatorSettings>();
+
+            // Has to come before anything that the main process owns: its log file and the database
+            syncFile = settingsHost.Services.GetRequiredService<SyncFile>();
+            var singleInstance = settingsHost.Services.GetRequiredService<SingleInstance>();
+            var otherCopy = (startupMode.RunAsMain ? singleInstance.TryBecomeMain() : singleInstance.CheckRunningCopy()).GetAwaiter().GetResult();
+            if (otherCopy is RunningCopyState.Stuck || (startupMode.RunAsMain && otherCopy is RunningCopyState.Ready))
+                return singleInstance.HandOver(startupMode, otherCopy).GetAwaiter().GetResult();
+
+            closedProcessId = singleInstance.ClosedProcessId;
         }
 
-        var startupMode = StartupMode.Parse(args);
+        try
+        {
+            return Run(args, startupMode, loggingSettings, experimentalSettings, gameLocatorSettings, closedProcessId);
+        }
+        finally
+        {
+            // Only now is the database closed
+            if (startupMode.RunAsMain) syncFile.ClearMain();
+        }
+    }
+
+    private static int Run(
+        string[] args,
+        StartupMode startupMode,
+        LoggingSettings loggingSettings,
+        ExperimentalSettings experimentalSettings,
+        GameLocatorSettings gameLocatorSettings,
+        int? closedProcessId)
+    {
         using var host = BuildHost(
             startupMode,
             loggingSettings,
@@ -83,8 +114,8 @@ public class Program
             }
         };
 
-        // NOTE(erri120): has to come before host startup
-        CleanupUnresponsiveProcesses(services).Wait(timeout: TimeSpan.FromSeconds(10));
+        if (closedProcessId is not null)
+            _logger.LogWarning("Closed an earlier copy of the app that didn't respond (process {PID})", closedProcessId);
 
         // Okay to do wait here, as we are in the main process thread.
         host.StartAsync().Wait(timeout: TimeSpan.FromMinutes(5));
@@ -181,60 +212,13 @@ public class Program
         }
     }
 
-    private static async Task CleanupUnresponsiveProcesses(IServiceProvider serviceProvider)
-    {
-        // NOTE(erri120): this is a hack, see https://github.com/Nexus-Mods/NexusMods.App/issues/3633
-        var logger = serviceProvider.GetRequiredService<ILogger<Program>>();
-        var syncFile = serviceProvider.GetRequiredService<SyncFile>();
-
-        var (process, port) = syncFile.GetSyncInfo();
-        if (process is null) return;
-
-        var pid = process.Id;
-        var canConnect = await CanConnectToProcess(logger, port, timeout: TimeSpan.FromSeconds(6), services: serviceProvider);
-        if (canConnect) return;
-
-        logger.LogWarning("Unable to connect to old process with PID `{PID}` on port `{Port}`, force closing process", pid, port);
-
-        try
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        catch (Exception e)
-        {
-            logger.LogWarning(e, "Exception killing old process `{PID}`", pid);
-        }
-    }
-
-    private static async Task<bool> CanConnectToProcess(ILogger logger, int port, TimeSpan timeout, IServiceProvider services)
-    {
-        var client = services.GetRequiredService<CliClient>();
-        var cts = new CancellationTokenSource(delay: timeout);
-
-        try
-        {
-            // Run the heartbeat command to check if the process is responsive
-            var commandTask = client.ExecuteCommand([StatusVerbs.HeartbeatCommand], AnsiConsole.Console);
-            
-            // Wait for the command to complete or the timeout to expire
-            await commandTask.WaitAsync(cts.Token);
-            return true;
-        }
-        catch (Exception e)
-        {
-            logger.LogWarning(e, "Exception connecting to process on `{Port}`", port);
-            return false;
-        }
-    }
-
     private static async Task<int> RunCliTaskRemotely(IServiceProvider services, StartupMode startupMode)
     {
         var client = services.GetRequiredService<CliClient>();
         var syncFile = services.GetRequiredService<SyncFile>();
         try
         {
-            await client.ExecuteCommand(startupMode.Args, AnsiConsole.Console);
-            return 0;
+            return await client.ExecuteCommand(startupMode.Args, AnsiConsole.Console);
         }
         catch (NoMainProcessStarted _)
         {
@@ -269,8 +253,7 @@ public class Program
                 }
             }
 
-            await client.ExecuteCommand(startupMode.Args, AnsiConsole.Console);
-            return 0;
+            return await client.ExecuteCommand(startupMode.Args, AnsiConsole.Console);
         }
     }
 
@@ -297,11 +280,15 @@ public class Program
                 .AddSettings<LoggingSettings>()
                 .AddSettings<ExperimentalSettings>()
                 .AddSettings<GameLocatorSettings>()
+                .AddDefaultRenderers()
+                .AddSingleProcess(Mode.Client)
+                .AddSingleton<SingleInstance>()
             )
             .ConfigureLogging((_, builder) => builder
                 .ClearProviders()
                 .AddSimpleConsole()
                 .SetMinimumLevel(LogLevel.Trace)
+                .AddFilter("NexusMods.SingleProcess", LogLevel.Warning)
             )
             .Build();
 

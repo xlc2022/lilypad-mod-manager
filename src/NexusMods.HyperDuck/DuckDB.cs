@@ -9,6 +9,8 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using JetBrains.Annotations;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NexusMods.HyperDuck.Adaptor;
 using NexusMods.HyperDuck.Adaptor.Impls;
 using NexusMods.HyperDuck.Exceptions;
@@ -27,7 +29,8 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
     private readonly ConcurrentDictionary<object, ushort> _globalIds = new();
     private readonly ConcurrentDictionary<ushort, object> _globalObjects = new();
     
-    internal readonly Lazy<LiveQueryUpdater> LiveQueryUpdater =  new(static () => new LiveQueryUpdater());
+    internal readonly ILogger Logger;
+    internal readonly Lazy<LiveQueryUpdater> LiveQueryUpdater;
     internal readonly ConcurrentDictionary<string, TableRevision> TableFunctions = new();
     private readonly TimeSpan _delay;
     private bool _disposed;
@@ -35,9 +38,11 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
 
     private static byte[] ReferencedFunctionsPrefix = "EXPLAIN (FORMAT JSON) "u8.ToArray();
 
-    private DuckDB(IRegistry registry, IEnumerable<ATableFunction> tableFunctions, IEnumerable<AScalarFunction> scalarFunctions)
+    private DuckDB(IRegistry registry, IEnumerable<ATableFunction> tableFunctions, IEnumerable<AScalarFunction> scalarFunctions, ILogger logger)
     {
         _disposed = false;
+        Logger = logger;
+        LiveQueryUpdater = new Lazy<LiveQueryUpdater>(() => new LiveQueryUpdater(logger));
         _registry = registry;
         _db = Database.OpenInMemory();
         
@@ -66,17 +71,17 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
 
     public static DuckDB Open()
     {
-        return new DuckDB(new Registry([], [], [], [], []), [], []);
+        return new DuckDB(new Registry([], [], [], [], []), [], [], NullLogger.Instance);
     }
 
     public static DuckDB Open(IRegistry registry)
     {
-        return new DuckDB(registry, [], []);
+        return new DuckDB(registry, [], [], NullLogger.Instance);
     }
     
-    public static DuckDB Open(IRegistry registry, IEnumerable<ATableFunction> tableFunctions, IEnumerable<AScalarFunction> scalarFunctions)
+    public static DuckDB Open(IRegistry registry, IEnumerable<ATableFunction> tableFunctions, IEnumerable<AScalarFunction> scalarFunctions, ILogger logger)
     {
-        return new DuckDB(registry, tableFunctions, scalarFunctions);
+        return new DuckDB(registry, tableFunctions, scalarFunctions, logger);
     }
 
     public IRegistry Registry => _registry;
@@ -104,9 +109,10 @@ public class DuckDB : IAsyncDisposable, IQueryMixin
         if (_disposed)
             return;
         
-        _disposed = true;
+        // The updater may be in the middle of a query: stop it while the connections still work
         if (LiveQueryUpdater.IsValueCreated)
             await LiveQueryUpdater.Value.DisposeAsync().ConfigureAwait(false);
+        _disposed = true;
         
         while (_allConnections.TryTake(out var connection))
         {

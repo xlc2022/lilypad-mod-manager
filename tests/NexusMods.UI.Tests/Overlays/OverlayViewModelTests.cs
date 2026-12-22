@@ -1,10 +1,13 @@
-﻿using FluentAssertions;
+﻿using Avalonia.Threading;
+using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using NexusMods.App.UI.Overlays;
+using NexusMods.UI.Tests.Framework;
 using ReactiveUI.Fody.Helpers;
 
 namespace NexusMods.UI.Tests.Overlays;
 
-public class OverlayViewModelTests
+public class OverlayViewModelTests(IServiceProvider provider)
 {
     [Fact]
     [Trait("FlakeyTest", "True")]
@@ -116,6 +119,27 @@ public class OverlayViewModelTests
         await sub;
     }
     
+    [Fact]
+    public async Task TwoThreadsCanEnqueueAtTheSameTime()
+    {
+        _ = provider.GetRequiredService<AvaloniaApp>();
+        var controller = new OverlayController();
+        var first = new MockOverlayViewModel();
+        var second = new MockOverlayViewModel();
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            // The other thread now waits for this one to announce its overlay
+            _ = Task.Run(() => controller.Enqueue(first));
+            SpinWait.SpinUntil(() => first.Status == Status.Visible, TimeSpan.FromSeconds(10)).Should().BeTrue();
+            Thread.Sleep(100);
+
+            controller.Enqueue(second);
+        }).GetTask().WaitAsync(TimeSpan.FromSeconds(20));
+
+        controller.CurrentOverlay.Should().Be(first);
+    }
+
     public class MockOverlayViewModel : AOverlayViewModel<IOverlayViewModel>
     {
     }

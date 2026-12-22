@@ -25,15 +25,4 @@ public partial class ApiKey : IModelDefinition
         var id = All(db).FirstOrDefault();
         return !id.IsValid() ? null : id.Key;
     }
-
-    /// <summary>
-    /// Set the key
-    /// </summary>
-    public static async Task Set(IConnection conn, string key)
-    {
-        using var tx = conn.BeginTransaction();
-        var oldId = All(conn.Db).Select(ent => ent.Id).FirstOrDefault(tx.TempId());
-        tx.Add(oldId, Key, key);
-        await tx.Commit();
-    }
 }

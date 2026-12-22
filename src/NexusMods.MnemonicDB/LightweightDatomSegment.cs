@@ -75,8 +75,9 @@ internal sealed class LightweightDatomSegment<TEnumerator, TDescriptor> : ILight
 
     public void Dispose()
     {
-        if (_state != State.Finished) 
+        if (_state == State.Finished)
             return;
+        _state = State.Finished;
         _enumerator.Dispose();
     }
 }

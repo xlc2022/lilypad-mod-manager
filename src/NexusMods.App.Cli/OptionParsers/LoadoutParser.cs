@@ -29,9 +29,9 @@ internal class LoadoutParser(IConnection conn, IOptionParser<IGame> gameParser) 
         }
         
         // An id in the format of: LoadoutId:00000000000000000000000000
-        if (input.StartsWith("LoadoutId:") && input.Length == 25)
+        if (input.StartsWith("LoadoutId:") && input.Length == 25 && ulong.TryParse(input[10..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var loadoutId))
         {
-            var loadout = Loadout.Load(db, EntityId.From(ulong.Parse(input[10..], NumberStyles.HexNumber)));
+            var loadout = Loadout.Load(db, EntityId.From(loadoutId));
             if (loadout.IsValid())
             {
                 value = loadout;
@@ -63,14 +63,16 @@ internal class LoadoutParser(IConnection conn, IOptionParser<IGame> gameParser) 
         switch (found.Length)
         {
             case 0:
-                throw new Exception($"No loadout found with name or id {input}");
+                value = default;
+                error = $"No loadout found with name or id `{input}`";
+                return false;
             case > 1:
-                throw new Exception($"Multiple loadouts found with name {input}");
-            case 1:
+                value = default;
+                error = $"Multiple loadouts found with name `{input}`";
+                return false;
+            default:
                 value = found[0];
                 return true;
-            default:
-                throw new Exception($"No loadout found with name {input}");
         }
     }
 }

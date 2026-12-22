@@ -12,6 +12,7 @@ using DynamicData;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NexusMods.HyperDuck;
+using NexusMods.HyperDuck.Internals;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.DatomIterators;
 using NexusMods.MnemonicDB.EventTypes;
@@ -70,6 +71,7 @@ public sealed class Connection : IConnection
         _logger = logger;
         _store = (DatomStore)store;
         _dbStream = new DbStream();
+        Revisions = new IsolatedObservable<IDb>(_dbStream, logger);
         _analyzers = analyzers.ToArray();
         _prefix = prefix ?? "default";
         ReadOnlyMode = readOnlyMode;
@@ -216,9 +218,20 @@ public sealed class Connection : IConnection
                 _logger.LogError(ex, "Failed to analyze db");
             }
 
-            _dbStream.OnNext(newRevisionEvent.Db);
-            ProcessObservers(newRevisionEvent.Db);
-            newRevisionEvent.OnFinished.Set();
+            try
+            {
+                _dbStream.OnNext(newRevisionEvent.Db);
+                ProcessObservers(newRevisionEvent.Db);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to notify the observers of transaction {TxId}", newRevisionEvent.Db.BasisTxId);
+            }
+            finally
+            {
+                // The transaction thread waits for this
+                newRevisionEvent.OnFinished.Set();
+            }
         }
     }
 
@@ -232,8 +245,8 @@ public sealed class Connection : IConnection
                 var observeDatomsEvent = events[i] as IObserveDatomsEvent;
                 Debug.Assert(observeDatomsEvent is not null);
 
-                var (from, to, observer) = observeDatomsEvent.Prime(Db);
-                AddObserver(from, to, observer);
+                if (TryPrime(observeDatomsEvent, out var primed))
+                    AddObserver(primed.From, primed.To, primed.Observer);
             }
         }
         else
@@ -245,8 +258,8 @@ public sealed class Connection : IConnection
                 var observeDatomsEvent = events[i] as IObserveDatomsEvent;
                 Debug.Assert(observeDatomsEvent is not null);
 
-                var (from, to, observer) = observeDatomsEvent.Prime(Db);
-                _pendingObservers.Add((from, to, observer));
+                if (TryPrime(observeDatomsEvent, out var primed))
+                    _pendingObservers.Add(primed);
             });
 
             foreach (var (from, to, observer) in _pendingObservers)
@@ -255,6 +268,25 @@ public sealed class Connection : IConnection
             }
 
             _pendingObservers.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Sends an observer its first data. An observer whose data can't be loaded gets the error, and isn't added.
+    /// </summary>
+    private bool TryPrime(IObserveDatomsEvent observeDatomsEvent, out (Datom From, Datom To, IObserver<DatomChangeSet> Observer) primed)
+    {
+        try
+        {
+            primed = observeDatomsEvent.Prime(Db);
+            return true;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to load the first data of an observer");
+            observeDatomsEvent.Observer.OnError(e);
+            primed = default;
+            return false;
         }
     }
 
@@ -492,7 +524,7 @@ public sealed class Connection : IConnection
     public IObservable<DatomChangeSet> ObserveDatoms<TDescriptor>(TDescriptor descriptor) 
         where TDescriptor : ISliceDescriptor
     {
-        return Observable.Create<DatomChangeSet>(observer =>
+        var observable = Observable.Create<DatomChangeSet>(observer =>
         {
             if (_isDisposed) return Disposable.Empty;
 
@@ -529,6 +561,8 @@ public sealed class Connection : IConnection
                 }
             });
         });
+
+        return new IsolatedObservable<DatomChangeSet>(observable, _logger);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -538,7 +572,7 @@ public sealed class Connection : IConnection
     }
 
     /// <inheritdoc />
-    public IObservable<IDb> Revisions => _dbStream;
+    public IObservable<IDb> Revisions { get; }
     
     internal async Task<ICommitResult> Transact(IInternalTxFunction fn)
     {
@@ -578,7 +612,9 @@ public sealed class Connection : IConnection
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to add missing attributes");
+            _logger.LogError(ex, "Failed to prepare the database");
+            Dispose();
+            throw;
         }
     }
     

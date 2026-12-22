@@ -61,12 +61,17 @@ public class FileExtractor : IFileExtractor
     public async Task ExtractAllAsync(IStreamFactory sFn, AbsolutePath dest, CancellationToken token = default)
     {
         var extractors = await FindExtractors(sFn);
+        var failures = new List<Exception>();
         foreach (var extractor in extractors)
         {
             try
             {
                 await extractor.ExtractAllAsync(sFn, dest, token);
                 return;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
             }
             catch (PathException e)
             {
@@ -76,10 +81,17 @@ public class FileExtractor : IFileExtractor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "While extracting via {Extractor}", extractor);
+                failures.Add(ex);
             }
         }
 
-        throw new FileExtractionException($"No Extractors found for file {sFn.FileName}");
+        if (failures.Count == 0)
+            throw new FileExtractionException($"No Extractors found for file {sFn.FileName}");
+
+        throw new FileExtractionException(
+            $"Failed to extract {sFn.FileName}: {string.Join(" / ", failures.Select(ex => ex.Message).Distinct())}",
+            failures.Count == 1 ? failures[0] : new AggregateException(failures)
+        );
     }
 
     /// <inheritdoc/>

@@ -106,11 +106,12 @@ public class Query<T> : IQuery, IEnumerable<T> where T : notnull
             DuckDBQueryEngine.LiveQueryUpdater.Value.Add(live);
             return Disposable.Create(() =>
             {
+                live.Dispose();
                 observerDisposable.Dispose();
                 sourceCache.Dispose();
             });
         });
 
-        return observable;
+        return new IsolatedObservable<IChangeSet<T, TKey>>(observable, DuckDBQueryEngine.Logger);
     }
 }

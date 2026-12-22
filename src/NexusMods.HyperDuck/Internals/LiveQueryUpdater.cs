@@ -3,11 +3,13 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace NexusMods.HyperDuck.Internals;
 
 public class LiveQueryUpdater : IAsyncDisposable
 {
+    private readonly ILogger _logger;
     private readonly TimeSpan _delay;
     private readonly CancellationTokenSource _cancelationToken;
     private readonly ConcurrentDictionary<ulong, ILiveQuery> _liveQueries = [];
@@ -15,8 +17,9 @@ public class LiveQueryUpdater : IAsyncDisposable
     private Task? _task;
     
 
-    public LiveQueryUpdater()
+    public LiveQueryUpdater(ILogger logger)
     {
+        _logger = logger;
         _delay = TimeSpan.FromSeconds(0.25);
         _cancelationToken = new CancellationTokenSource();
         StartUpdater();
@@ -51,7 +54,15 @@ public class LiveQueryUpdater : IAsyncDisposable
         var flushes = Interlocked.Exchange(ref _pendingFlushes, ImmutableStack<TaskCompletionSource>.Empty);
         foreach (var liveQuery in _liveQueries.Values)
         {
-            liveQuery.Update();
+            try
+            {
+                liveQuery.Update();
+            }
+            catch (Exception e)
+            {
+                // It runs again after the next change
+                _logger.LogError(e, "Live query {Id} failed", liveQuery.Id);
+            }
         }
         // The adaptor will mutate the collections it targets, which may
         // be on other threads or have parts of their data cached in various
@@ -75,6 +86,11 @@ public class LiveQueryUpdater : IAsyncDisposable
         _liveQueries.Clear();
         _pendingFlushes = ImmutableStack<TaskCompletionSource>.Empty;
     }
+
+    /// <summary>
+    /// The number of queries that run on every change.
+    /// </summary>
+    public int Count => _liveQueries.Count;
 
     public void Remove(ILiveQuery liveQuery)
     {

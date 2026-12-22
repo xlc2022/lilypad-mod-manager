@@ -46,8 +46,9 @@ public class LiveQuery<T> : ILiveQuery where T : notnull
         if (hash == _lastHash)
             return;
         
-        Query.QueryInto(ref Output);
+        // Set first, so that a query that fails runs again only after the next change
         _lastHash = hash;
+        Query.QueryInto(ref Output);
     }
 
 

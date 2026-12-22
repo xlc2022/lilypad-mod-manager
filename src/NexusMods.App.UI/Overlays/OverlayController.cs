@@ -14,13 +14,16 @@ public class OverlayController : ReactiveObject, IOverlayController
     private Queue<IOverlayViewModel> _queue = new();
     public void Enqueue(IOverlayViewModel overlayViewModel)
     {
+        bool changed;
         lock (_lockObject)
         {
             overlayViewModel.Controller = this;
             _queue.Enqueue(overlayViewModel);
-            
-            ProcessNext();
+
+            changed = ProcessNext();
         }
+
+        if (changed) NotifyCurrentOverlayChanged();
     }
 
     public async Task<TResult?> EnqueueAndWait<TResult>(IOverlayViewModel<TResult> overlayViewModel)
@@ -30,22 +33,26 @@ public class OverlayController : ReactiveObject, IOverlayController
         return overlayViewModel.Result;
     }
 
-    private void ProcessNext()
+    /// <summary>
+    /// Makes the next overlay the current one if there is none. Returns whether the current overlay changed.
+    /// </summary>
+    private bool ProcessNext()
     {
         if (CurrentOverlay != null)
         {
-            return;
+            return false;
         }
         if (_queue.Count == 0)
         {
-            return;
+            return false;
         }
         
         CurrentOverlay = _queue.Dequeue();
         CurrentOverlay.Status = Status.Visible;
-        NotifyCurrentOverlayChanged();
+        return true;
     }
 
+    // This waits for the UI thread, so never call it while holding the lock: the UI thread may be waiting for the lock.
     private void NotifyCurrentOverlayChanged()
     {
         Dispatcher.UIThread.Invoke(() =>
@@ -57,6 +64,7 @@ public class OverlayController : ReactiveObject, IOverlayController
 
     public void Remove(IOverlayViewModel model)
     {
+        var changed = false;
         lock (_lockObject)
         {
             if (CurrentOverlay == model)
@@ -64,8 +72,8 @@ public class OverlayController : ReactiveObject, IOverlayController
                 var oldOverlay = CurrentOverlay;
                 oldOverlay.Status = Status.Closed;
                 CurrentOverlay = null;
-                NotifyCurrentOverlayChanged();
                 ProcessNext();
+                changed = true;
             }
             else
             {
@@ -79,5 +87,7 @@ public class OverlayController : ReactiveObject, IOverlayController
                 }
             }
         }
+
+        if (changed) NotifyCurrentOverlayChanged();
     }
 }
