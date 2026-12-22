@@ -45,6 +45,7 @@ public static class Services
         coll.AddSynchronizerSql();
         coll.AddSingleton<ATableFunction, IntrinsicFiles>();
         coll.AddSingleton<AScalarFunction, FNV1aHashScalar>();
+        coll.AddSingleton<AScalarFunction, PathKeyScalar>();
         coll.AddValueAdaptor<ushort, LocationId>(LocationId.From);
 
         // Settings

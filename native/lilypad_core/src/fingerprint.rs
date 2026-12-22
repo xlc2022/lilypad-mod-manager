@@ -3,6 +3,7 @@
 //!
 //! The app compares manifests to *warn* about differences; nothing here ever blocks a launch or an import.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::Read;
@@ -15,11 +16,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
+use crate::sync_plan::path_key;
+
 /// Version of the manifest format written by [`scan`].
 pub const FORMAT_VERSION: u32 = 1;
 
 /// Domain prefix mixed into the fingerprint, so a format change can never produce an equal value by accident.
-const FINGERPRINT_DOMAIN: &[u8] = b"lilypad-fingerprint-v1\0";
+const FINGERPRINT_DOMAIN: &[u8] = b"lilypad-fingerprint-v2\0";
 
 /// .NET `DateTime` ticks (100 ns since 0001-01-01) at the Unix epoch.
 const DOTNET_TICKS_AT_UNIX_EPOCH: i64 = 621_355_968_000_000_000;
@@ -69,7 +72,7 @@ pub struct CacheEntry {
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub format_version: u32,
-    /// xxHash3-64 over the sorted file list, as 16 lowercase hex digits.
+    /// xxHash3-64 over the file list, as 16 lowercase hex digits. The case of the paths makes no difference.
     pub fingerprint: String,
     pub file_count: u64,
     pub total_size: u64,
@@ -246,14 +249,34 @@ pub(crate) fn hash_file(
     Ok(hasher.digest())
 }
 
-/// Computes the fingerprint of a sorted file list.
+/// Files by root and path, matched the way the app matches paths ([`path_key`]): the spelling of a folder depends on
+/// which mod was applied first on that machine. A case-sensitive disk can still hold two files with one key; the number
+/// keeps them apart.
+type FilesByKey<'a> = BTreeMap<(&'a str, Cow<'a, str>, usize), &'a FileEntry>;
+
+fn by_key(files: &[FileEntry]) -> FilesByKey<'_> {
+    let mut sorted: Vec<&FileEntry> = files.iter().collect();
+    sorted.sort_by(|a, b| (&a.root, &a.path).cmp(&(&b.root, &b.path)));
+
+    let mut result = FilesByKey::new();
+    for file in sorted {
+        let mut key = (file.root.as_str(), path_key(&file.path), 0);
+        while result.contains_key(&key) {
+            key.2 += 1;
+        }
+        result.insert(key, file);
+    }
+    result
+}
+
+/// Computes the fingerprint of a file list.
 pub fn fingerprint_of(files: &[FileEntry]) -> String {
     let mut hasher = Xxh3::new();
     hasher.update(FINGERPRINT_DOMAIN);
-    for file in files {
-        hasher.update(file.root.as_bytes());
+    for ((root, key, _), file) in by_key(files) {
+        hasher.update(root.as_bytes());
         hasher.update(&[0]);
-        hasher.update(file.path.as_bytes());
+        hasher.update(key.as_bytes());
         hasher.update(&[0]);
         hasher.update(&file.size.to_le_bytes());
         hasher.update(&parse_hex(&file.hash).unwrap_or(0).to_le_bytes());
@@ -453,20 +476,14 @@ pub fn scan(
 
 /// Lists the differences between `expected` and `actual`.
 pub fn compare(expected: &Manifest, actual: &Manifest) -> Comparison {
-    let index = |m: &Manifest| -> BTreeMap<(String, String), FileEntry> {
-        m.files
-            .iter()
-            .map(|f| ((f.root.clone(), f.path.clone()), f.clone()))
-            .collect()
-    };
-    let expected_files = index(expected);
-    let actual_files = index(actual);
+    let expected_files = by_key(&expected.files);
+    let actual_files = by_key(&actual.files);
 
     let mut missing = Vec::new();
     let mut changed = Vec::new();
     for (key, e) in &expected_files {
         match actual_files.get(key) {
-            None => missing.push(e.clone()),
+            None => missing.push((*e).clone()),
             Some(a) if a.size != e.size || a.hash != e.hash => changed.push(ChangedEntry {
                 root: e.root.clone(),
                 path: e.path.clone(),
@@ -481,7 +498,7 @@ pub fn compare(expected: &Manifest, actual: &Manifest) -> Comparison {
     let extra = actual_files
         .iter()
         .filter(|(key, _)| !expected_files.contains_key(*key))
-        .map(|(_, a)| a.clone())
+        .map(|(_, a)| (*a).clone())
         .collect();
 
     // Recompute rather than trust the stored value, so an edited manifest can't claim to match.
@@ -529,6 +546,45 @@ mod tests {
 
     fn scan_ok(req: &ScanRequest) -> Manifest {
         scan(req, &AtomicBool::new(false), &no_report).unwrap()
+    }
+
+    #[test]
+    fn the_case_of_a_path_makes_no_difference() {
+        let file = |path: &str, hash: &str| FileEntry {
+            root: "game".into(),
+            path: path.into(),
+            size: 3,
+            hash: hash.into(),
+        };
+        let manifest = |files: Vec<FileEntry>| Manifest {
+            format_version: FORMAT_VERSION,
+            fingerprint: fingerprint_of(&files),
+            file_count: files.len() as u64,
+            total_size: 3 * files.len() as u64,
+            skipped: Vec::new(),
+            files,
+        };
+
+        let first = manifest(vec![
+            file("r6/Scripts/b.reds", "0000000000000002"),
+            file("r6/scripts/a.reds", "0000000000000001"),
+        ]);
+        let second = manifest(vec![
+            file("r6/scripts/a.reds", "0000000000000001"),
+            file("r6/scripts/B.reds", "0000000000000002"),
+        ]);
+        assert_eq!(first.fingerprint, second.fingerprint);
+        let comparison = compare(&first, &second);
+        assert!(comparison.same);
+        assert!(comparison.missing.is_empty() && comparison.extra.is_empty());
+
+        // A case-sensitive disk can hold both spellings: each is a file of its own
+        let both = manifest(vec![
+            file("r6/Scripts/a.reds", "0000000000000001"),
+            file("r6/scripts/a.reds", "0000000000000001"),
+        ]);
+        assert_eq!(compare(&both, &second).missing.len(), 1);
+        assert_ne!(both.fingerprint, second.fingerprint);
     }
 
     #[test]

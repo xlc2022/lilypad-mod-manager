@@ -35,20 +35,36 @@ FROM
   LEFT JOIN MDB_LOADOUTFILE (Db => db) loadout_file on loadout_item.Id = loadout_file.Id;
 
 -- All winning leaf loadout items with a target path
+-- One file per path, ignoring case (path_key). Within a mod, the file that was added last wins.
 CREATE OR REPLACE MACRO synchronizer.WinningLeafLoadoutItem (db) AS TABLE
 SELECT
-  loadout_item.Loadout,
-  arg_max(loadout_item.Id, coalesce(group_priority.Priority, 0)) AS Id,
-  arg_max(loadout_item.Parent, coalesce(group_priority.Priority, 0)) AS Parent,
-  arg_max(loadout_item.TargetPath, coalesce(group_priority.Priority, 0)) AS TargetPath,
-  arg_max(loadout_item.Hash, coalesce(group_priority.Priority, 0)) AS Hash,
-  arg_max(loadout_item.Size, coalesce(group_priority.Priority, 0)) AS Size,
-  arg_max(loadout_item.IsDeleted, coalesce(group_priority.Priority, 0)) AS IsDeleted
-FROM
-  synchronizer.LeafLoadoutItems (db) loadout_item
-  LEFT JOIN MDB_LOADOUTITEMGROUPPRIORITY(DB => db) group_priority ON loadout_item.Parent = group_priority.Target
-WHERE loadout_item.IsEnabled
-GROUP BY loadout_item.Loadout, loadout_item.TargetPath.Item2, loadout_item.TargetPath.Item3;
+  Loadout,
+  Winner.Id AS Id,
+  Winner.Parent AS Parent,
+  Winner.TargetPath AS TargetPath,
+  Winner.Hash AS Hash,
+  Winner.Size AS Size,
+  Winner.IsDeleted AS IsDeleted
+FROM (
+  SELECT
+    loadout_item.Loadout AS Loadout,
+    arg_max(
+      struct_pack(
+        Id := loadout_item.Id,
+        Parent := loadout_item.Parent,
+        TargetPath := loadout_item.TargetPath,
+        Hash := loadout_item.Hash,
+        Size := loadout_item.Size,
+        IsDeleted := loadout_item.IsDeleted
+      ),
+      struct_pack(Priority := coalesce(group_priority.Priority, 0), Id := loadout_item.Id)
+    ) AS Winner
+  FROM
+    synchronizer.LeafLoadoutItems (db) loadout_item
+    LEFT JOIN MDB_LOADOUTITEMGROUPPRIORITY(DB => db) group_priority ON loadout_item.Parent = group_priority.Target
+  WHERE loadout_item.IsEnabled
+  GROUP BY loadout_item.Loadout, loadout_item.TargetPath.Item2, path_key(loadout_item.TargetPath.Item3)
+);
 
 -- All the files in the overrides group
 CREATE OR REPLACE MACRO synchronizer.OverrideFiles (db) AS TABLE
@@ -129,9 +145,9 @@ SELECT
   arg_max(Size, Layer) Size,
   arg_max(ItemType, Layer) ItemType,
   Loadout,
-  Path
+  arg_max(Path, Layer) Path
 FROM all_files
-GROUP BY Loadout, Path;
+GROUP BY Loadout, Path.Location, path_key(Path.Path);
 
 -- Highest loadout item group priority
 CREATE OR REPLACE MACRO synchronizer.MaxPriority (db) AS TABLE
@@ -142,11 +158,11 @@ FROM
   MDB_LOADOUTITEMGROUPPRIORITY (Db => db) item_group
 GROUP BY item_group.Loadout;
 
--- Gets all conflicting paths
+-- Gets all paths, ignoring case (path_key), that several mods have different files for
 CREATE OR REPLACE MACRO synchronizer.ConflictingPaths(db) AS TABLE
 SELECT
   loadout_item.Loadout AS Loadout,
-  {LocationId: loadout_item.TargetPath.Item2, Path: loadout_item.TargetPath.Item3} AS Path,
+  first({LocationId: loadout_item.TargetPath.Item2, Path: loadout_item.TargetPath.Item3} ORDER BY priority.Priority DESC) AS Path,
   list(struct_pack(PriorityId := priority.Id, LoadoutItemId := loadout_item.Id) ORDER BY priority.Priority) AS Conflicts,
   first(struct_pack(PriorityId := priority.Id, LoadoutItemId := loadout_item.Id) ORDER BY priority.Priority DESC) AS Winner,
   list_slice(list(struct_pack(PriorityId := priority.Id, LoadoutItemId := loadout_item.Id) ORDER BY priority.Priority), 1, -2) AS Losers,
@@ -155,8 +171,8 @@ FROM
   LEFT JOIN MDB_LOADOUTITEMGROUPPRIORITY (Db => db) priority ON priority.Target = loadout_item.Parent
 WHERE
   priority.Id IS NOT NULL AND loadout_item.IsEnabled
-GROUP BY loadout_item.Loadout, loadout_item.TargetPath.Item2, loadout_item.TargetPath.Item3
-HAVING count(DISTINCT loadout_item.Hash) > 1;
+GROUP BY loadout_item.Loadout, loadout_item.TargetPath.Item2, path_key(loadout_item.TargetPath.Item3)
+HAVING count(DISTINCT loadout_item.Hash) > 1 AND count(DISTINCT loadout_item.Parent) > 1;
 
 -- Returns all priority groups with additional per-loadout data
 CREATE OR REPLACE MACRO synchronizer.PriorityGroups (db) AS TABLE

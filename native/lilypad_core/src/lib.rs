@@ -95,6 +95,27 @@ pub unsafe extern "C" fn lp_xxh3_64(data: *const u8, len: usize) -> u64 {
     fingerprint::xxh3(slice(data, len))
 }
 
+/// Writes the key that the UTF-8 path of `len` bytes at `path` matches by (see `sync_plan::path_key`) to `out` and
+/// returns its length. Writes nothing if that is more than `capacity`.
+///
+/// # Safety
+/// `path` must point to `len` readable bytes and `out` to `capacity` writable ones (each may be null when its length
+/// is 0).
+#[no_mangle]
+pub unsafe extern "C" fn lp_path_key(
+    path: *const u8,
+    len: usize,
+    out: *mut u8,
+    capacity: usize,
+) -> usize {
+    let path = String::from_utf8_lossy(slice(path, len));
+    let key = sync_plan::path_key(&path);
+    if key.len() <= capacity && !key.is_empty() {
+        std::ptr::copy_nonoverlapping(key.as_ptr(), out, key.len());
+    }
+    key.len()
+}
+
 /// Frees a buffer returned by this library. Does nothing for an empty buffer.
 ///
 /// # Safety
