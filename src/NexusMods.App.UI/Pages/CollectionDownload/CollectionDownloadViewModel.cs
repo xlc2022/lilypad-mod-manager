@@ -1,6 +1,7 @@
 using System.Reactive.Linq;
 using Avalonia.Controls.Models.TreeDataGrid;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using DynamicData;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
@@ -476,7 +477,8 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
     private async ValueTask ShowOrderConflicts(IReadOnlyList<CollectionOrderConflict> conflicts)
     {
         if (conflicts.Count == 0) return;
-        await WindowManager.ShowDialog(CollectionDialogs.OrderConflictsDialog(conflicts), DialogWindowType.Modal);
+        // The install may have finished on another thread
+        await Dispatcher.UIThread.InvokeAsync(() => WindowManager.ShowDialog(CollectionDialogs.OrderConflictsDialog(conflicts), DialogWindowType.Modal));
     }
 
     private async ValueTask DownloadExternal(CollectionDownloader collectionDownloader, CollectionDownloadExternal.ReadOnly download, CancellationToken cancellationToken)
@@ -485,7 +487,11 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
         {
             await collectionDownloader.Download(download, cancellationToken);
         }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException e) when (e.InnerException is not TimeoutException)
+        {
+            // The user cancelled the download or left the page
+        }
+        catch (Exception e)
         {
             _serviceProvider.GetRequiredService<ILogger<CollectionDownloadViewModel>>().LogError(e, "Failed to download `{Uri}`", download.Uri);
             _notificationService.ShowToast(Language.ToastNotification_Download_failed__An_unknown_error_occurred, ToastNotificationVariant.Failure);
