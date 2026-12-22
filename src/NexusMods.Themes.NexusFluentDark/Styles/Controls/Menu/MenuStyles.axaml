@@ -254,6 +254,9 @@
         <Style Selector="^:disabled /template/ ContentControl#PART_IconPresenter">
             <Setter Property="Foreground" Value="{StaticResource MenuFlyoutSubItemChevronDisabled}" />
         </Style>
+        <Style Selector="^:disabled /template/ ContentPresenter#PART_HeaderPresenter">
+            <Setter Property="Foreground" Value="{StaticResource MenuFlyoutItemForegroundDisabled}" />
+        </Style>
     </Style>
 
 

@@ -25,7 +25,7 @@
             <Style Selector="^ TreeDataGridTemplateCell">
                 
                 <!-- collections download -> size cell -->
-                <Style Selector="^.LibraryColumns_ItemSize">
+                <Style Selector="^.SharedColumn__ItemSize">
                     <Setter Property="HorizontalAlignment" Value="Right" />
                 </Style>
                 

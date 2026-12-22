@@ -13,6 +13,8 @@ namespace NexusMods.App.UI.Controls.Trees.Files;
 
 public partial class FileTreeNodeView : ReactiveUserControl<IFileTreeNodeViewModel>
 {
+    private static readonly string[] ChangeClasses = ["Success", "Suggestion", "Critical"];
+
     private FileTreeNodeIconType _lastType = FileTreeNodeIconType.File;
     
     public FileTreeNodeView()
@@ -20,7 +22,7 @@ public partial class FileTreeNodeView : ReactiveUserControl<IFileTreeNodeViewMod
         InitializeComponent();
         this.WhenActivated(d =>
             {
-                ViewModel.WhenAnyValue(vm => vm.Icon)
+                this.WhenAnyValue(v => v.ViewModel!.Icon)
                     .Subscribe(iconType =>
                     {
                         EntryIcon.Classes.Remove(_lastType.GetIconClass());
@@ -40,11 +42,15 @@ public partial class FileTreeNodeView : ReactiveUserControl<IFileTreeNodeViewMod
     
     private void PopulateFromViewModel(IFileTreeNodeViewModel vm)
     {
-        FileNameTextBlock.Text = vm.Name;
-        if (vm.IsDeletion)
+        // the tree reuses this view for other rows, so clear what the previous row left behind
+        foreach (var changeClass in ChangeClasses)
         {
-            FileNameTextBlock.TextDecorations = TextDecorations.Strikethrough;
+            FileNameTextBlock.Classes.Remove(changeClass);
+            EntryIcon.Classes.Remove(changeClass);
         }
+
+        FileNameTextBlock.Text = vm.Name;
+        FileNameTextBlock.TextDecorations = vm.IsDeletion ? TextDecorations.Strikethrough : null;
 
         switch (vm.ChangeType)
         {

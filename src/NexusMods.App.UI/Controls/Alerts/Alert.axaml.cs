@@ -186,6 +186,13 @@ public class Alert : ContentControl
 
     private readonly SerialDisposable _serialDisposable = new();
 
+    private void FollowAlertSettings()
+    {
+        _serialDisposable.Disposable = AlertSettings?
+            .WhenAnyValue(x => x.IsDismissed)
+            .Subscribe(isDismissed => IsDismissed = isDismissed);
+    }
+
     /// <inheritdoc/>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -193,14 +200,7 @@ public class Alert : ContentControl
 
         if (change.Property == AlertSettingsProperty)
         {
-            _serialDisposable.Disposable = null;
-
-            if (change.NewValue is AlertSettingsWrapper alertSettings)
-            {
-                _serialDisposable.Disposable = alertSettings
-                    .WhenAnyValue(x => x.IsDismissed)
-                    .Subscribe(isDismissed => IsDismissed = isDismissed);
-            }
+            FollowAlertSettings();
         }
         else if (change.Property == IsDismissedProperty)
         {
@@ -242,6 +242,15 @@ public class Alert : ContentControl
             UpdateSeverity(Severity);
 
         base.OnApplyTemplate(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLoaded(RoutedEventArgs e)
+    {
+        base.OnLoaded(e);
+
+        // A tab control unloads this control and later shows it again with the same settings.
+        FollowAlertSettings();
     }
 
     /// <inheritdoc/>

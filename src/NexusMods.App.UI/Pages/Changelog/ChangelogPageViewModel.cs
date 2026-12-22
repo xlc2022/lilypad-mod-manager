@@ -68,7 +68,7 @@ public class ChangelogPageViewModel : APageViewModel<IChangelogPageViewModel>, I
 
                     var index = targetVersion is null ? 0 : parsedChangelog.Versions
                         .Select(kv => kv.Key)
-                        .IndexOf(targetVersion) + 1;
+                        .IndexOf(ParsedChangelog.NormalizeVersion(targetVersion)) + 1;
                     SelectedIndex = index;
                 })
                 .DisposeWith(disposables);
@@ -114,25 +114,17 @@ public record ParsedChangelog
         return new Range(startIndex, end);
     }
 
+    /// <summary>
+    /// Writes the version like the changelog does: the assembly version has a fourth number, which is 0 in releases.
+    /// </summary>
+    internal static Version NormalizeVersion(Version version)
+    {
+        return version.Revision == 0 ? new Version(version.Major, version.Minor, version.Build) : version;
+    }
+
     public string? GetVersionSection(Version version)
     {
-        if (version.Revision is 0 or -1)
-        {
-            version = new Version(
-                version.Major,
-                version.Minor,
-                version.Build
-            );
-        }
-        else
-        {
-            version = new Version(
-                version.Major,
-                version.Minor,
-                version.Build,
-                version.Revision
-            );
-        }
+        version = NormalizeVersion(version);
 
         foreach (var kv in Versions)
         {
