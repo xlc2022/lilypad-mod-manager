@@ -11,6 +11,7 @@ on:
       - ".github/workflows/build-linux-pupnet.yaml"
       - ".github/workflows/build-windows-pupnet.yaml"
       - "global.json"
+      - "native/**"
       - "src/**"
       - "tests/**"
       - "**.props"
