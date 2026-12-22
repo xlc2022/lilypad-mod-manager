@@ -26,6 +26,12 @@ Diagnostics are shown in the following situations and uses the SubModule.xml fil
 ### Selective Game Backup
 When managing Mount & Blade II: Bannerlord, the app will back up only the core game files (default) or the entire game folder. Backing up the whole game requires significantly more hard drive space. This option can be toggled in the :material-cog: Settings menu.
 
+### Saves and settings
+The save games and settings in `Documents/Mount and Blade II Bannerlord` are not part of a loadout. The app never moves or deletes them, not even when you remove the game.
+
+### Modules
+When started from the app, the game loads its own single player modules, the expansions you own and the enabled mods of the loadout. The optional Fast Mode module is left out; to play with it, start the game from its own launcher.
+
 ## Compatibility
 This game can be managed via the app on the following operating systems and platforms. The application will automatically detect valid installations from supported game stores if possible. 
 

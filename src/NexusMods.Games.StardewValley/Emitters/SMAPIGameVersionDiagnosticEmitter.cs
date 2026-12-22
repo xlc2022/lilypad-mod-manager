@@ -53,7 +53,7 @@ public class SMAPIGameVersionDiagnosticEmitter : ILoadoutDiagnosticEmitter
         {
             // NOTE(erri120): The MissingSMAPIEmitter will warn the user if SMAPI is required.
             // This emitter will suggest SMAPI if there are no SMAPI mods yet.
-            var smapiModCount = SMAPIManifestLoadoutFile.GetAllInLoadout(loadout.Db, loadout, onlyEnabled: true).Count();
+            var smapiModCount = Helpers.GetAllManifestFiles(loadout.Db, loadout, onlyEnabled: true).Count();
             if (smapiModCount != 0) yield break;
 
             var suggestion = SuggestSMAPI(gameToSMAPIMappings, gameVersion);

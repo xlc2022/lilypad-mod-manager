@@ -6,12 +6,15 @@ using NexusMods.Abstractions.Loadouts.Extensions;
 using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Sdk.Resources;
 using NexusMods.Games.StardewValley.Models;
+using NexusMods.Paths;
+using NexusMods.Sdk.Games;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.NexusModsApi;
 using StardewModdingAPI;
 using StardewModdingAPI.Toolkit;
+using StardewModdingAPI.Toolkit.Framework;
 using StardewModdingAPI.Toolkit.Serialization.Models;
 
 namespace NexusMods.Games.StardewValley.Emitters;
@@ -65,16 +68,93 @@ internal static class Helpers
         return foundSMAPI;
     }
 
-    public static async ValueTask<IReadOnlyList<ValueTuple<SMAPIManifestLoadoutFile.ReadOnly, Manifest>>> GetAllManifestsAsync(
+    /// <summary>
+    /// The manifests of the SMAPI mods in the loadout, found by path: it doesn't matter which installer put them there.
+    /// </summary>
+    /// <remarks>
+    /// Like SMAPI, this only looks in folders below the Mods folder, and not inside a mod for more mods.
+    /// </remarks>
+    public static IEnumerable<LoadoutFile.ReadOnly> GetAllManifestFiles(IDb db, LoadoutId loadoutId, bool onlyEnabled)
+    {
+        var modFolders = new HashSet<(EntityId Group, RelativePath Folder)>();
+
+        var manifestFiles = LoadoutItem.FindByLoadout(db, loadoutId)
+            .OfTypeLoadoutItemWithTargetPath()
+            .Where(static item =>
+            {
+                GamePath path = item.TargetPath;
+                return path.LocationId == LocationId.Game &&
+                       path.FileName == Constants.ManifestFile &&
+                       path.Path.TopParent == Constants.ModsFolder &&
+                       path.Path.Parent != Constants.ModsFolder;
+            })
+            .OfTypeLoadoutFile()
+            .Where(file => !onlyEnabled || file.AsLoadoutItemWithTargetPath().AsLoadoutItem().IsEnabled())
+            .OrderBy(static file => file.AsLoadoutItemWithTargetPath().TargetPath.Item3.Depth);
+
+        foreach (var file in manifestFiles)
+        {
+            var group = file.AsLoadoutItemWithTargetPath().AsLoadoutItem().ParentId.Value;
+            var folder = file.AsLoadoutItemWithTargetPath().TargetPath.Item3.Parent;
+
+            var isInsideMod = false;
+            for (var parent = folder.Parent; parent != RelativePath.Empty; parent = parent.Parent)
+            {
+                if (!modFolders.Contains((group, parent))) continue;
+                isInsideMod = true;
+                break;
+            }
+
+            if (isInsideMod) continue;
+            modFolders.Add((group, folder));
+            yield return file;
+        }
+    }
+
+    /// <summary>
+    /// All manifests with the fields SMAPI requires. See <see cref="GetInvalidManifestsAsync"/> for the others.
+    /// </summary>
+    public static async ValueTask<IReadOnlyList<ValueTuple<LoadoutFile.ReadOnly, Manifest>>> GetAllManifestsAsync(
         ILogger logger,
         IDb db,
         LoadoutId loadoutId,
         bool onlyEnabled,
-        IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, Manifest> pipeline,
+        IResourceLoader<LoadoutFile.ReadOnly, Manifest> pipeline,
         CancellationToken cancellationToken = default)
     {
-        var result = new List<ValueTuple<SMAPIManifestLoadoutFile.ReadOnly, Manifest>>();
-        var manifestLoadoutItems = SMAPIManifestLoadoutFile.GetAllInLoadout(db, loadoutId, onlyEnabled: onlyEnabled);
+        var manifests = await LoadManifestsAsync(logger, db, loadoutId, onlyEnabled, pipeline, cancellationToken);
+        return manifests.Where(static tuple => ManifestValidator.TryValidateFields(tuple.Item2, out _)).ToArray();
+    }
+
+    /// <summary>
+    /// Enabled manifests that SMAPI refuses because required fields are missing or wrong, with SMAPI's reason.
+    /// </summary>
+    public static async ValueTask<IReadOnlyList<(LoadoutFile.ReadOnly File, string Reason)>> GetInvalidManifestsAsync(
+        ILogger logger,
+        IDb db,
+        LoadoutId loadoutId,
+        IResourceLoader<LoadoutFile.ReadOnly, Manifest> pipeline,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new List<(LoadoutFile.ReadOnly, string)>();
+        foreach (var (file, manifest) in await LoadManifestsAsync(logger, db, loadoutId, onlyEnabled: true, pipeline, cancellationToken))
+        {
+            if (!ManifestValidator.TryValidateFields(manifest, out var reason)) result.Add((file, reason));
+        }
+
+        return result;
+    }
+
+    private static async ValueTask<List<ValueTuple<LoadoutFile.ReadOnly, Manifest>>> LoadManifestsAsync(
+        ILogger logger,
+        IDb db,
+        LoadoutId loadoutId,
+        bool onlyEnabled,
+        IResourceLoader<LoadoutFile.ReadOnly, Manifest> pipeline,
+        CancellationToken cancellationToken)
+    {
+        var result = new List<ValueTuple<LoadoutFile.ReadOnly, Manifest>>();
+        var manifestLoadoutItems = GetAllManifestFiles(db, loadoutId, onlyEnabled: onlyEnabled);
         foreach (var manifestLoadoutItem in manifestLoadoutItems)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -86,7 +166,7 @@ internal static class Helpers
             }
             catch (Exception e)
             {
-                logger.LogError(e, "Exception while loading manifest for `{GroupName}`", manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name);
+                logger.LogError(e, "Exception while loading manifest for `{GroupName}`", manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name);
             }
         }
 

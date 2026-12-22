@@ -1712,6 +1712,14 @@ fn is_info_json(p: &str) -> bool {
     path_eq(REDMOD_INFO, &basename(p))
 }
 
+/// The info file of the REDmod in `dir`, spelled as the archive spells it.
+fn info_json_in(tree: &FileTree, dir: &str) -> Step<String> {
+    tree.files_in(dir, &is_info_json)
+        .into_iter()
+        .next()
+        .ok_or_else(|| Stop::Refused(format!("{REDMOD}: there is no {REDMOD_INFO} in {dir}")))
+}
+
 fn has_redmod_subtype_dir(tree: &FileTree, dir: &str) -> bool {
     tree.subdir_names_in(dir)
         .iter()
@@ -1807,7 +1815,7 @@ fn move_all(from: &str, to: &str, files: &[String]) -> Vec<Instruction> {
 /// One REDmod (V2077's `singleModPipeline`); `Err` is the reason the REDmod is invalid.
 fn single_redmod(ctx: &Ctx, src: &str) -> Step<Result<Vec<Instruction>, String>> {
     let t = &ctx.tree;
-    let info_path = join(&[src, REDMOD_INFO]);
+    let info_path = info_json_in(t, src)?;
     let text = ctx.read_all(std::slice::from_ref(&info_path))?.remove(0);
     let info = match decode_redmod_info(&text, &info_path) {
         Ok(info) => info,
@@ -1888,7 +1896,7 @@ fn single_redmod(ctx: &Ctx, src: &str) -> Step<Result<Vec<Instruction>, String>>
     }
     i.extend(move_all(src, &dest, &tweaks));
 
-    i.extend(move_all(src, &dest, std::slice::from_ref(&info_path)));
+    i.push(Instruction::Copy(info_path, join(&[&dest, REDMOD_INFO])));
 
     let mut extras = t.files_in(src, &|p| !is_info_json(p));
     for sub in t
@@ -1948,7 +1956,10 @@ fn redmod_instructions(ctx: &Ctx, canon_only: bool) -> Step<Result<Vec<Instructi
         return Ok(Err(format!("{REDMOD}: No REDmod layout found! This shouldn't happen, we already tested we should handle this!")));
     };
     // Ask for every info.json at once rather than one per round.
-    let infos: Vec<String> = dirs.iter().map(|d| join(&[d, REDMOD_INFO])).collect();
+    let infos: Vec<String> = dirs
+        .iter()
+        .map(|d| info_json_in(t, d))
+        .collect::<Step<_>>()?;
     ctx.read_all(&infos)?;
     let mut all = Vec::new();
     for dir in &dirs {

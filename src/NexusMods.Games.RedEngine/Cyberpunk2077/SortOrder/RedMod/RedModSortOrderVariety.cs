@@ -25,6 +25,8 @@ public class RedModSortOrderVariety : ASortOrderVariety<
     public override SortOrderVarietyId SortOrderVarietyId => StaticVarietyId;
 
     public RedModSortOrderVariety(IServiceProvider serviceProvider) : base(serviceProvider) { }
+
+    public override IndexOverrideBehavior IndexOverrideBehavior => IndexOverrideBehavior.SmallerIndexWins;
     
     public override SortOrderUiMetadata SortOrderUiMetadata { get; } = new()
     {

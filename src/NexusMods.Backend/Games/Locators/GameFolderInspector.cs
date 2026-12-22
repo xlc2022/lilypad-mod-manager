@@ -213,8 +213,8 @@ internal sealed class GameFolderInspector
         public AbsolutePath WinePrefixDirectoryPath { get; } = winePrefixDirectoryPath;
 
         // The overrides are in the Steam launch options, which can't be read without the Steam installation.
-        public ValueTask<ImmutableArray<WineDllOverride>> GetWineDllOverrides(CancellationToken cancellationToken)
-            => new(ImmutableArray<WineDllOverride>.Empty);
+        public ValueTask<ImmutableArray<WineDllOverride>?> GetWineDllOverrides(CancellationToken cancellationToken)
+            => new((ImmutableArray<WineDllOverride>?)null);
 
         public ValueTask<ImmutableHashSet<string>> GetInstalledWinetricksComponents(CancellationToken cancellationToken)
         {

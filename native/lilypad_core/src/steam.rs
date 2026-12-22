@@ -345,11 +345,6 @@ pub fn launch_options(request: &LaunchOptionsRequest) -> Result<LaunchOptionsRes
         .join(account_id(request.owner).to_string())
         .join("config")
         .join("localconfig.vdf");
-    if !path.is_file() {
-        return Ok(LaunchOptionsResult {
-            launch_options: None,
-        });
-    }
     let document = read_vdf(&path).map_err(invalid)?;
     let options = document
         .get("UserLocalConfigStore")
@@ -640,6 +635,12 @@ mod tests {
             Some("WINEDLLOVERRIDES=\"winmm,version=n,b\" %command%")
         );
         assert_eq!(launch_options(&request(1)).unwrap().launch_options, None);
+        // Not knowing the options isn't the same as having none.
+        let unknown_account = LaunchOptionsRequest {
+            owner: owner + 1,
+            ..request(1091500)
+        };
+        assert!(launch_options(&unknown_account).is_err());
         assert_eq!(account_id(owner), 22202);
     }
 }

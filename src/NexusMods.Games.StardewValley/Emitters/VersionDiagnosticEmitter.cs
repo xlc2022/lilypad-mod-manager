@@ -22,7 +22,7 @@ public class VersionDiagnosticEmitter : ILoadoutDiagnosticEmitter
     private readonly ILogger _logger;
     private readonly IOSInformation _os;
     private readonly ISMAPIWebApi _smapiWebApi;
-    private readonly IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
+    private readonly IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
     private readonly IGameDomainToGameIdMappingCache _mappingCache;
 
     public VersionDiagnosticEmitter(
@@ -70,8 +70,8 @@ public class VersionDiagnosticEmitter : ILoadoutDiagnosticEmitter
             if (minimumApiVersion is not null && smapiVersion.IsOlderThan(minimumApiVersion))
             {
                 yield return Diagnostics.CreateSMAPIVersionOlderThanMinimumAPIVersion(
-                    SMAPIMod: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
-                    SMAPIModName: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
+                    SMAPIMod: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
+                    SMAPIModName: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
                     MinimumAPIVersion: minimumApiVersion.ToString(),
                     CurrentSMAPIVersion: smapiVersion.ToString(),
                     NexusModsLink: apiMods.GetLink(manifest.UniqueID, defaultValue: Helpers.GetNexusModsLink(_mappingCache)),
@@ -82,8 +82,8 @@ public class VersionDiagnosticEmitter : ILoadoutDiagnosticEmitter
             if (minimumGameVersion is not null && gameVersion.IsOlderThan(minimumGameVersion))
             {
                 yield return Diagnostics.CreateGameVersionOlderThanModMinimumGameVersion(
-                    SMAPIMod: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
-                    SMAPIModName: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
+                    SMAPIMod: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
+                    SMAPIModName: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
                     MinimumGameVersion: minimumGameVersion.ToString(),
                     CurrentGameVersion: gameVersion.ToString(),
                     NexusModsLink: apiMods.GetLink(manifest.UniqueID, defaultValue: Helpers.GetNexusModsLink(_mappingCache))

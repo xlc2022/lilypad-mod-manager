@@ -276,6 +276,48 @@ public static class LsxXmlFormat
         Name = "MainUI",
         Uuid = "630daa32-70f8-3da5-41b9-154fe8410236",
     },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "GustavX",
+        Uuid = "cb555efe-2d9e-131f-8195-a89329d218ea",
+    },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "DiceSet_05",
+        Uuid = "6efc8f44-cc2a-0273-d4b1-681d3faa411b",
+    },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "DiceSet_07",
+        Uuid = "bf19bab4-4908-ef39-9065-ced469c0f877",
+    },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "HonourX",
+        Uuid = "767d0062-d82c-279c-e16b-dfee7fe94cdd",
+    },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "CrossplayUI",
+        Uuid = "e1ce736b-52e6-e713-e9e7-e6abbb15a198",
+    },
+
+    new ()
+    {
+        // Vanilla pak file
+        Name = "PhotoMode",
+        Uuid = "55ef175c-59e3-b44b-3fb2-8f86acc5d550",
+    },
     ];
 
     /// <summary>

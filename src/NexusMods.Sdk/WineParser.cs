@@ -107,15 +107,26 @@ public static class WineParser
         foreach (var splitRange in typesEnumerator)
         {
             var typeSpan = typesSpan[splitRange];
-            if (typeSpan.Length != 1) continue;
+            if (typeSpan.Length == 0) continue;
 
-            var c = typeSpan[0];
+            // Wine only looks at the first letter: "native" is the same as "n"
+            var c = char.ToLowerInvariant(typeSpan[0]);
             if (c is 'n') overrideTypesSpan[typesIndex++] = WineDllOverrideType.Native;
             if (c is 'b') overrideTypesSpan[typesIndex++] = WineDllOverrideType.BuiltIn;
         }
 
         var sliced = overrideTypesSpan[..typesIndex];
         return [..sliced];
+    }
+
+    private static ReadOnlySpan<char> Unquote(ReadOnlySpan<char> span, char quote)
+    {
+        if (span.StartsWith(quote))
+            span = span[1..];
+        if (span.EndsWith(quote))
+            span = span[..^1];
+
+        return span;
     }
 
     /// <summary>
@@ -134,11 +145,6 @@ public static class WineParser
         if (whitespaceIndex != -1)
             span = span[..whitespaceIndex];
 
-        if (span.StartsWith('"'))
-            span = span[1..];
-        if (span.EndsWith('"'))
-            span = span[..^1];
-
-        return span;
+        return Unquote(Unquote(span, '"'), '\'');
     }
 }

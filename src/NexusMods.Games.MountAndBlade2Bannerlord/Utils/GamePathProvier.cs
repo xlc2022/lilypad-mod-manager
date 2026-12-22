@@ -9,7 +9,8 @@ public static class GamePathProvier
     // Note(Aragas, Sewer) https://github.com/Nexus-Mods/NexusMods.App/pull/2180#discussion_r1823624814
     // 'Xbox is only supported with BLSE', so skipping 'PrimaryXboxLauncherFile' here is correct behaviour.
     // BLSE requirement will be emitted as diagnostic.
-    private static RelativePath GetConfiguration(GameStore store) => LauncherManagerHandler.GetConfigurationByPlatform(LauncherManagerHandler.FromStore(Converter.ToGameStoreTW(store)));
+    // Only the Xbox copy has its own folder; a copy that names no store is laid out like the Steam one.
+    private static RelativePath GetConfiguration(GameStore store) => store == GameStore.XboxGamePass ? Constants.XboxConfiguration : Constants.Win64Configuration;
 
     private static RelativePath GetBinPath(GameStore store) => RelativePath.FromUnsanitizedInput("bin").Join(GetConfiguration(store));
 

@@ -27,6 +27,11 @@ public class LaunchButtonDesignViewModel : AViewModel<ILaunchButtonViewModel>, I
     [Reactive]
     public Percent? Progress { get; set; }
 
+    [Reactive]
+    public bool IsWaitingForGameToStart { get; set; }
+
+    public ReactiveCommand<Unit, Unit> StopWaitingCommand { get; } = ReactiveCommand.Create(() => { });
+
     public LaunchButtonDesignViewModel()
     {
         Command = ReactiveCommand.CreateFromTask(async () =>

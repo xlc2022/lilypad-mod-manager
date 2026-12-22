@@ -146,7 +146,7 @@ public class GameFolderTests : ACyberpunkIsolatedGameTest<GameFolderTests>
             compatibility!.WinePrefixDirectoryPath.Should().Be(prefix);
             installation.LocatorResult.Platform.Should().Be(OSPlatform.Windows, "a game with a Proton prefix is the Windows build");
             (await compatibility.GetInstalledWinetricksComponents(CancellationToken.None)).Should().BeEmpty();
-            (await compatibility.GetWineDllOverrides(CancellationToken.None)).Should().BeEmpty();
+            (await compatibility.GetWineDllOverrides(CancellationToken.None)).HasValue.Should().BeFalse("they are in the launch options of a Steam installation the app doesn't know");
         }
         else
         {
