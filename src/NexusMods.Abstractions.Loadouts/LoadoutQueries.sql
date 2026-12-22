@@ -7,6 +7,13 @@ SELECT Id FROM mdb_LoadoutItem(Db=>db) WHERE Loadout = loadoutId
 UNION ALL
 SELECT Id FROM mdb_Loadout(Db=>db) WHERE Id = loadoutId
 UNION ALL
+-- The game installation changes whenever its folder is scanned or synchronized
+SELECT Installation FROM mdb_Loadout(Db=>db) WHERE Id = loadoutId
+UNION ALL
+SELECT gameFile.Id FROM mdb_LocalGameFile(Db=>db) gameFile
+    JOIN mdb_Loadout(Db=>db) loadout ON gameFile.Game = loadout.Installation
+    WHERE loadout.Id = loadoutId
+UNION ALL
 SELECT Id FROM MDB_LOADOUTITEMGROUPPRIORITY(Db=>db) WHERE Loadout = loadoutId
 UNION ALL
 SELECT sortItem.Id FROM mdb_SortOrder(Db=>db) sortOrder

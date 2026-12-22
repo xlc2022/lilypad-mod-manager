@@ -97,6 +97,8 @@ public sealed class PersistedDbResourceLoader<TResourceIdentifier> : IResourceLo
     {
         var resource = await _innerLoader.LoadResourceAsync(resourceIdentifier.Item2, cancellationToken);
 
+        var hasPrevious = _referenceAttribute.TryGetValue(_connection.Db.Datoms(resourceIdentifier.Item1), out var previousId);
+
         using var tx = _connection.BeginTransaction();
         var tmpId = _partitionId.HasValue ? tx.TempId(_partitionId.Value) : tx.TempId();
 
@@ -110,6 +112,9 @@ public sealed class PersistedDbResourceLoader<TResourceIdentifier> : IResourceLo
 
         _referenceAttribute.Add(tx, resourceIdentifier.Item1, persisted);
         await tx.Commit();
+
+        // Nothing else uses the replaced resource: remove it with its history, or the database keeps its data for good
+        if (hasPrevious) await _connection.Excise([previousId]);
 
         return resource;
     }
