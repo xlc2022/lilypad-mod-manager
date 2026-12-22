@@ -19,6 +19,7 @@ using NexusMods.Sdk.Settings;
 using NexusMods.SingleProcess;
 using NexusMods.StandardGameLocators;
 using NexusMods.StandardGameLocators.TestHelpers;
+using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
 using Xunit.DependencyInjection.Logging;
 
 namespace NexusMods.CLI.Tests;
@@ -61,6 +62,7 @@ public class Startup
                 .AddSerializationAbstractions()
                 .AddGames()
                 .AddGameServices()
+                .AddGame<StubbedGame>()
                 .AddOSInterop()
                 .AddRuntimeDependencies()
                 .AddSettings<LoggingSettings>()

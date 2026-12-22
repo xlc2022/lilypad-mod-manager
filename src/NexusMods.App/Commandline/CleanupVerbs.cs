@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CliWrap;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.Cli;
@@ -10,6 +11,7 @@ using NexusMods.DataModel;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Paths;
 using NexusMods.Sdk.FileExtractor;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.ProxyConsole;
 
@@ -31,28 +33,19 @@ internal static class CleanupVerbs
         [Injected] IConnection conn,
         [Injected] ISettingsManager settingsManager,
         [Injected] IFileSystem fileSystem,
-        [Injected] ISynchronizerService syncService)
+        [Injected] ISynchronizerService syncService,
+        [Injected] IGameRegistry gameRegistry)
     {
         // Step 1: Revert the managed games to their original state
-        var db = conn.Db;
-        var managedInstallations = Loadout.All(db)
-            .Select(loadout => loadout.InstallationInstance)
-            .Distinct();
-
-        foreach (var installation in managedInstallations)
+        if (!await RevertGames(renderer, conn.Db, gameRegistry, syncService))
         {
-            try
-            {
-                await syncService.UnManage(installation, false);
-                await renderer.Text($"Reverted {installation.Game.DisplayName} to its original state");
-            }
-            catch (Exception ex)
-            {
-                await renderer.Error(ex, "Error reverting {0}: {1}", installation.Game.DisplayName, ex.Message);
-            }
+            // The backups and mods are still needed to revert the game
+            await renderer.Text("Lilypad was not uninstalled and none of its files were deleted. Fix the problem above (for example, close the game) and try again.");
+            return 1;
         }
 
         // Step 2: Delete application-specific directories
+        var exitCode = 1;
         try
         {
             /*
@@ -73,8 +66,8 @@ internal static class CleanupVerbs
                 loggingSettings.SlimProcessLogFilePath.ToPath(fileSystem),
             ];
 
-            var appDirectories = new[]
-            {
+            var appDirectories = (AbsolutePath[])
+            [
                 dataModelSettings.MnemonicDBPath.ToPath(fileSystem),
                 fileExtractorSettings.TempFolderLocation.ToPath(fileSystem),
                 LoggingSettings.GetLogBaseFolder(OSInformation.Shared, fileSystem),
@@ -84,58 +77,97 @@ internal static class CleanupVerbs
 
                 // Local Application Data (where all app files default to).
                 DataModelSettings.GetLocalApplicationDataDirectory(fileSystem),
-            }.Concat(dataModelSettings.ArchiveLocations.Select(path => path.ToPath(fileSystem)));
+            ];
 
+            var storageFolders = dataModelSettings.ArchiveLocations.Select(path => path.ToPath(fileSystem)).ToArray();
+            var files = appFiles.Concat(storageFolders.SelectMany(StorageFolder.FindOwnFiles)).ToArray();
+
+            var isDeleted = true;
             if (fileSystem.OS.IsUnix())
-                await DeleteRemainingFilesUnix(renderer, appFiles, appDirectories);
+                isDeleted = await DeleteRemainingFilesUnix(renderer, files, appDirectories, storageFolders);
             else
-                await DeleteRemainingFilesWindows(appFiles, appDirectories);
+                await DeleteRemainingFilesWindows(files, appDirectories, storageFolders);
 
-            await renderer.Text("Application uninstalled successfully");
-            return 0;
+            if (isDeleted)
+            {
+                await renderer.Text("Application uninstalled successfully");
+                exitCode = 0;
+            }
+            else
+            {
+                await renderer.Text("Your games were reverted, but some of Lilypad's files could not be deleted. Delete them yourself, they are listed above.");
+            }
         }
         catch (Exception ex)
         {
-            await renderer.Error(ex, $"Error deleting application directories: {ex.Message}");
-            return -1;
+            await renderer.Error(ex, "Error deleting application directories: {0}", ex.Message);
         }
-        finally
+
+        // The database is gone, so the app can't go on
+        Environment.Exit(exitCode);
+        return exitCode;
+    }
+
+    /// <summary>
+    /// Reverts every managed game that is still installed. Returns false if one of them couldn't be reverted.
+    /// </summary>
+    internal static async Task<bool> RevertGames(IRenderer renderer, IDb db, IGameRegistry gameRegistry, ISynchronizerService syncService)
+    {
+        var isReverted = true;
+        foreach (var loadout in Loadout.All(db).DistinctBy(static loadout => loadout.InstallationId).ToArray())
         {
-            Environment.Exit(0);
+            var name = loadout.Game.DisplayName;
+            if (!gameRegistry.TryGetGameInstallation(loadout, out var installation))
+            {
+                await renderer.Text("Skipped {0}: it is no longer installed at {1}, so there is nothing to revert", name, loadout.Installation.Path);
+                continue;
+            }
+
+            try
+            {
+                await syncService.UnManage(installation, false);
+                await renderer.Text("Reverted {0} to its original state", name);
+            }
+            catch (Exception ex)
+            {
+                isReverted = false;
+                await renderer.Error(ex, "Error reverting {0}: {1}", name, ex.Message);
+            }
         }
+
+        return isReverted;
     }
 
-    private static async Task DeleteRemainingFilesUnix(IRenderer renderer, AbsolutePath[] appFiles, IEnumerable<AbsolutePath> appDirectories)
+    internal static async Task<bool> DeleteRemainingFilesUnix(IRenderer renderer, AbsolutePath[] files, AbsolutePath[] folders, AbsolutePath[] foldersIfEmpty)
     {
-        await DeleteFilesUnix(renderer, appFiles);
-        await DeleteDirectoriesUnix(renderer, appDirectories);
+        var isDeleted = await DeleteFilesUnix(renderer, files);
+        isDeleted &= await DeleteDirectoriesUnix(renderer, folders);
+
+        var empty = foldersIfEmpty.Where(static folder => folder.DirectoryExists() && !Directory.EnumerateFileSystemEntries(folder.ToString()).Any()).ToArray();
+        return isDeleted & await DeleteDirectoriesUnix(renderer, empty);
     }
-    
-    private static async Task DeleteRemainingFilesWindows(AbsolutePath[] appFiles, IEnumerable<AbsolutePath> appDirectories)
+
+    private static async Task DeleteRemainingFilesWindows(AbsolutePath[] files, AbsolutePath[] folders, AbsolutePath[] foldersIfEmpty)
     {
-        var filesToDeletePath = Path.Combine(Path.GetTempPath(), "files_to_delete.txt");
-        await File.WriteAllLinesAsync(filesToDeletePath, appFiles.Select(f => f.ToString()));
+        var list = new
+        {
+            Files = files.Select(static path => path.ToString()),
+            Folders = folders.Select(static path => path.ToString()),
+            FoldersIfEmpty = foldersIfEmpty.Select(static path => path.ToString()),
+        };
+        var listPath = Path.Combine(Path.GetTempPath(), "lilypad-uninstall.json");
+        await File.WriteAllTextAsync(listPath, JsonSerializer.Serialize(list));
 
-        var directoriesToDeletePath = Path.Combine(Path.GetTempPath(), "directories_to_delete.txt");
-        await File.WriteAllLinesAsync(directoriesToDeletePath, appDirectories.Select(d => d.ToString()));
-
-        // uninstall-helper.ps1 is beside our current EXE.
+        // The script ends this process, so that no file is in use any more. It is beside our current EXE.
         var scriptPath = Path.Combine(AppContext.BaseDirectory, "uninstall-helper.ps1");
-
-        // Execute the PowerShell script
-        var args = $"-ExecutionPolicy Bypass -Command \"& \'{scriptPath}\' -FilesToDeletePath \'{filesToDeletePath}\' -DirectoriesToDeletePath \'{directoriesToDeletePath}\'\"";
         await Cli.Wrap("powershell")
-            .WithArguments(args)
+            .WithArguments(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-ListPath", listPath])
             .ExecuteAsync();
-
-        // Clean up the temporary files
-        // Note: This should never be executed in practice.
-        File.Delete(filesToDeletePath);
-        File.Delete(directoriesToDeletePath);
     }
 
-    private static async Task DeleteDirectoriesUnix(IRenderer renderer, IEnumerable<AbsolutePath> appDirectories)
+    private static async Task<bool> DeleteDirectoriesUnix(IRenderer renderer, IEnumerable<AbsolutePath> appDirectories)
     {
+        var isDeleted = true;
         foreach (var directory in appDirectories)
         {
             if (!directory.DirectoryExists())
@@ -148,13 +180,17 @@ internal static class CleanupVerbs
             }
             catch (Exception e)
             {
+                isDeleted = false;
                 await renderer.Error(e, "Failed to delete directory: {0}", directory); 
             }
         }
+
+        return isDeleted;
     }
 
-    private static async Task DeleteFilesUnix(IRenderer renderer, AbsolutePath[] appFiles)
+    private static async Task<bool> DeleteFilesUnix(IRenderer renderer, AbsolutePath[] appFiles)
     {
+        var isDeleted = true;
         foreach (var appFile in appFiles)
         {
             if (!appFile.FileExists)
@@ -167,8 +203,11 @@ internal static class CleanupVerbs
             }
             catch (Exception e)
             {
+                isDeleted = false;
                 await renderer.Error(e, "Failed to delete file: {0}", appFile); 
             }
         }
+
+        return isDeleted;
     }
 }

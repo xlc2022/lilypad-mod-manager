@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::apply;
 use crate::file_store::{FileStore, StoreError};
 use crate::fingerprint::{Progress, ScanError};
+use crate::folder_change;
 use crate::nx::NxStream;
 use crate::{
     guarded_raw as guarded, slice, LpBuffer, LpCancel, LpProgressCallback, LP_CANCELLED, LP_ERROR,
@@ -276,7 +277,7 @@ pub unsafe extern "C" fn lp_store_back_up_game_files(
 }
 
 /// Deletes and extracts files in the game folder. `request` is a UTF-8 JSON `apply::ApplyRequest`, the output a JSON
-/// `apply::Applied`. `progress` counts the deleted and then the extracted files, a few times a second. There is no
+/// `apply::Applied`. `progress` counts the extracted and then the deleted files, a few times a second. There is no
 /// cancel token: a half applied loadout is of no use.
 ///
 /// # Safety
@@ -296,6 +297,27 @@ pub unsafe extern "C" fn lp_store_apply(
     guarded(out, move || {
         let report = reporter(progress, context);
         json(&apply::apply(store, &parse(request)?, &report).map_err(scan_error)?)
+    })
+}
+
+/// Undoes changes of the game folders in `roots`, a UTF-8 JSON list of paths, that were cut off when the app was
+/// killed. Has to run before the folders are scanned.
+///
+/// # Safety
+/// `store` must be an open store; `roots` must point to `roots_len` readable bytes; `out` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn lp_store_recover_game_folder(
+    store: *const LpFileStore,
+    roots: *const u8,
+    roots_len: usize,
+    out: *mut LpBuffer,
+) -> i32 {
+    let store = &(*store).store;
+    let roots = slice(roots, roots_len);
+    guarded(out, move || {
+        let roots: Vec<String> = parse(roots)?;
+        folder_change::recover(store.folders(), &roots).map_err(scan_error)?;
+        Ok(Vec::new())
     })
 }
 

@@ -235,6 +235,9 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
         var src = RelativePath.FromUnsanitizedInput(instruction.source);
         var dest = RelativePath.FromUnsanitizedInput(instruction.destination);
 
+        if (dest.Parts.Contains(".."))
+            throw new InvalidOperationException($"The mod wasn't installed: it wants to put a file at `{dest}`, which is outside the game folder.");
+
         if (!fomodArchiveFiles.TryGetValue(src, out var libraryArchiveFile))
         {
             _logger.LogError("Didn't find source file `{Path}` in FOMOD archive", src);

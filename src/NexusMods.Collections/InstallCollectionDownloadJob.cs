@@ -353,6 +353,9 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
             if (!hashes.TryGetValue(pair.MD5, out var libraryItem))
                 throw new InvalidOperationException("The hash was not found in the archive.");
 
+            if (pair.Path.Parts.Contains(".."))
+                throw new InvalidOperationException($"The mod wasn't installed: the collection wants to put a file at `{pair.Path}`, which is outside the game folder.");
+
             // Map the file to the specific path
             _ = new LoadoutFile.New(tx, out var fileId)
             {

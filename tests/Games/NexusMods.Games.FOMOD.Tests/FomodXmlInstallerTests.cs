@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text;
 using System.Xml;
 using FluentAssertions;
 using FomodInstaller.Interface;
@@ -82,6 +83,28 @@ public class FomodXmlInstallerTests(ITestOutputHelper outputHelper) : ALibraryAr
     {
         var results = await GetResultsFromDirectory("SimpleInstaller");
         results.Children.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task RefusesFilesOutsideTheGameFolder()
+    {
+        const string config = """
+            <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
+              <moduleName>Test</moduleName>
+              <requiredInstallFiles><file source="file.txt" destination="..\..\outside.txt"/></requiredInstallFiles>
+            </config>
+            """;
+        await using var zip = await CreateTestArchive(new Dictionary<RelativePath, byte[]>
+        {
+            { "fomod/ModuleConfig.xml", Encoding.UTF8.GetBytes(config) },
+            { "file.txt", "text"u8.ToArray() },
+        });
+        var archive = await RegisterLocalArchive(zip.Path);
+        var installer = FomodXmlInstaller.Create(ServiceProvider, new GamePath(LocationId.Game, ""));
+        var loadout = await CreateLoadout();
+
+        var install = () => Install(installer, loadout, archive);
+        await install.Should().ThrowAsync<InvalidOperationException>().WithMessage("*outside the game folder*");
     }
 
     [Fact]

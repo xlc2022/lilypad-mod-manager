@@ -436,7 +436,18 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 
                 case Actions.WriteIntrinsic:
                     job?.SetStatus("Writing intrinsic files");
-                    await ActionWriteIntrinsics(syncTree, locations, tx, loadout, job);
+                    try
+                    {
+                        await ActionWriteIntrinsics(syncTree, locations, tx, loadout, job);
+                    }
+                    catch
+                    {
+                        // The game folder is already changed. Without its new state, undoing the change in the loadout
+                        // would take the files deleted above for ones the user deleted.
+                        RecordStateLeftByApp();
+                        await tx.Commit();
+                        throw;
+                    }
                     break;
 
                 case Actions.AddReifiedDelete:
@@ -459,9 +470,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
         job?.SetStatus("Recording changes");
         
-        tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastSyncedLoadout, loadout.Id);
-        tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastSyncedLoadoutTransaction, EntityId.From(tx.ThisTxId.Value));
-        tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastScannedDiskStateTransaction, EntityId.From(tx.ThisTxId.Value));
+        RecordStateLeftByApp();
         tx.Add(loadout.Id, Loadout.LastAppliedDateTime, DateTime.UtcNow);
         await tx.Commit();
 
@@ -476,6 +485,13 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
 
         return loadout;
+
+        void RecordStateLeftByApp()
+        {
+            tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastSyncedLoadout, loadout.Id);
+            tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastSyncedLoadoutTransaction, EntityId.From(tx.ThisTxId.Value));
+            tx.Add(gameMetadataId, Sdk.Games.GameInstallMetadata.LastScannedDiskStateTransaction, EntityId.From(tx.ThisTxId.Value));
+        }
     }
 
     private async Task ActionWriteIntrinsics(Dictionary<GamePath, SyncNode> syncTree, GameLocations gameLocations, IMainTransaction tx, Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job)
@@ -863,8 +879,8 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     }
 
     /// <summary>
-    /// Deletes and extracts files in one step, so that nothing is deleted when a file to extract isn't stored, and
-    /// records the new state of the files.
+    /// Deletes and extracts files in one step, so that either all of it happens or nothing, and records the new state of
+    /// the files.
     /// </summary>
     private async Task ActionDeleteAndExtract(
         Dictionary<GamePath, SyncNode> syncTree,
@@ -880,7 +896,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         Debug.Assert(toExtract.All(static kv => kv.Value.Loadout.Hash != Hash.Zero), "Loadout hash is zero, this should not happen");
 
         Logger.LogDebug("Deleting {Deleted} files from disk and extracting {Extracted}", toDelete.Length, toExtract.Length);
-        job?.SetStatus(toDelete.Length > 0 ? "Deleting files" : "Extracting files");
+        job?.SetStatus(toExtract.Length > 0 ? "Extracting files" : "Deleting files");
         var writeTimes = await Task.Run(() => GameFolderWriter.Apply(
             _nativeFileStore,
             toDelete.Select(kv => InGameFolder(kv.Key, gameLocations)),
@@ -928,9 +944,9 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         void UpdateStatus(NativeProgress progress)
         {
             var done = (int)progress.FilesDone;
-            job?.SetStatus(done < toDelete.Length
-                ? $"({done}/{toDelete.Length}) Deleting files"
-                : $"({done - toDelete.Length}/{toExtract.Length}) Extracting files");
+            job?.SetStatus(done < toExtract.Length
+                ? $"({done}/{toExtract.Length}) Extracting files"
+                : $"({done - toExtract.Length}/{toDelete.Length}) Deleting files");
         }
     }
 
@@ -1288,6 +1304,10 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     private async Task<bool> ReindexState(GameInstallMetadata.ReadOnly metadata, GameInstallation installation, ITransaction tx)
     {
         var previousState = GetDiskState(metadata);
+
+        // An apply that was cut off must not be taken for changes the user made
+        var locations = installation.Locations.GetTopLevelLocations().Select(static location => location.Value).ToArray();
+        await Task.Run(() => GameFolderWriter.Recover(_nativeFileStore, locations));
 
         var indexGameResult = await _gameLocationsService.IndexGame(
             installation: installation,

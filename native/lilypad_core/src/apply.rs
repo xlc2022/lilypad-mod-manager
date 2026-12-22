@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::disk_case::{self, PathToSpell, SpellRequest};
 use crate::file_store::{FileStore, StoreError};
 use crate::fingerprint::{to_dotnet_ticks, Progress, ScanError};
+use crate::folder_change::FolderChange;
 use crate::sync_plan::path_key;
 
 /// How often progress is reported, in milliseconds.
@@ -35,10 +36,11 @@ fn failed(what: &str, path: &Path, error: std::io::Error) -> ScanError {
     invalid(format!("couldn't {what} {}: {error}", path.display()))
 }
 
-/// Full paths of `paths` (root index and path in it) on disk.
+/// Full paths of `paths` (root index and path in it) on disk, as if the files in `gone` weren't there.
 fn on_disk<'a>(
     roots: &[String],
     paths: impl Iterator<Item = (usize, &'a str)>,
+    gone: &HashSet<PathBuf>,
 ) -> Result<Vec<PathBuf>, ScanError> {
     let request = SpellRequest {
         roots: roots.to_vec(),
@@ -49,7 +51,7 @@ fn on_disk<'a>(
             })
             .collect(),
     };
-    let spelled = disk_case::spell(&request)?;
+    let spelled = disk_case::spell_without(&request, gone)?;
     Ok(request
         .paths
         .iter()
@@ -98,7 +100,11 @@ pub fn back_up(store: &FileStore, request: &BackUpRequest) -> Result<BackedUp, S
     let total_size = new.iter().map(|file| file.3).sum();
     let too_large = total_size > request.size_limit;
     if !too_large {
-        let sources = on_disk(&request.roots, new.iter().map(|f| (f.0, f.1.as_str())))?;
+        let sources = on_disk(
+            &request.roots,
+            new.iter().map(|f| (f.0, f.1.as_str())),
+            &HashSet::new(),
+        )?;
         let files: Vec<(u64, PathBuf)> = hashes.iter().copied().zip(sources).collect();
         store.add(&files, false, &AtomicBool::new(false))?;
     }
@@ -128,8 +134,8 @@ pub struct Applied {
     pub modified: Vec<i64>,
 }
 
-/// Deletes and then extracts files. Nothing is changed if a file to extract isn't in the store. Progress counts the
-/// deleted and the extracted files together.
+/// Deletes and extracts files. Either everything is changed or nothing, also when the app is killed half way: see
+/// [`crate::folder_change`]. Progress counts the extracted and then the deleted files.
 pub fn apply(
     store: &FileStore,
     request: &ApplyRequest,
@@ -170,47 +176,43 @@ pub fn apply(
     let to_delete = on_disk(
         &request.roots,
         request.delete.iter().map(|f| (f.0, f.1.as_str())),
+        &HashSet::new(),
     )?;
-    for (done, path) in to_delete.iter().enumerate() {
-        report(done as u64);
-        match std::fs::remove_file(path) {
-            Err(e) if e.kind() != ErrorKind::NotFound => return Err(failed("delete", path, e)),
-            _ => {}
-        }
-    }
-
-    // Only now, so that a replaced file gets the loadout's spelling
+    // Without the deleted files, so that a replaced file gets the loadout's spelling
     let targets = on_disk(
         &request.roots,
         request.extract.iter().map(|f| (f.0, f.1.as_str())),
+        &to_delete.iter().cloned().collect(),
     )?;
-    let files: Vec<(u64, PathBuf)> = request.extract.iter().map(|f| f.2).zip(targets).collect();
-    let deleted = to_delete.len() as u64;
+    let change = FolderChange::start(&store.folders()[0], &request.roots, &to_delete, &targets)?;
+    let hashes = request.extract.iter().map(|f| f.2);
+    let staged: Vec<(u64, PathBuf)> = hashes.zip(change.staged().map(PathBuf::from)).collect();
     store
-        .extract(&files, &AtomicBool::new(false), &|p| {
-            report(deleted + p.files_done)
-        })
+        .extract(&staged, &AtomicBool::new(false), &|p| report(p.files_done))
         .map_err(|e| match e {
             StoreError::Failed(error) => error,
             missing => invalid(missing.to_string()),
         })?;
-
-    let modified = files
+    let modified = staged
         .par_iter()
-        .map(|(_, path)| finish(path))
+        .zip(&targets)
+        .map(|((_, path), target)| finish(path, target))
         .collect::<Result<_, _>>()?;
+    change.finish()?;
     Ok(Applied { modified })
 }
 
-/// Makes an extracted file executable if it looks like a program, and returns its last write time.
-fn finish(path: &Path) -> Result<i64, ScanError> {
+/// Makes the extracted file at `path` executable if its final name, `target`, looks like a program's. Returns its last
+/// write time.
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn finish(path: &Path, target: &Path) -> Result<i64, ScanError> {
     let metadata = std::fs::metadata(path).map_err(|e| failed("read", path, e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mut permissions = metadata.permissions();
         let mode = permissions.mode();
-        if is_executable(path) && mode & 0o111 != 0o111 {
+        if is_executable(target) && mode & 0o111 != 0o111 {
             permissions.set_mode(mode | 0o111);
             std::fs::set_permissions(path, permissions)
                 .map_err(|e| failed("make executable:", path, e))?;
@@ -268,7 +270,7 @@ pub fn tidy(request: &TidyRequest) -> Result<(), ScanError> {
         }
     }
 
-    for path in on_disk(&request.roots, unused.into_iter())? {
+    for path in on_disk(&request.roots, unused.into_iter(), &HashSet::new())? {
         match std::fs::remove_dir_all(&path) {
             Err(e) if e.kind() != ErrorKind::NotFound => {
                 return Err(failed("delete the folder", &path, e))
@@ -458,6 +460,33 @@ mod tests {
         })
         .unwrap();
         assert_eq!(totals.lock().unwrap()[0], (0, 2));
+    }
+
+    #[test]
+    fn puts_everything_back_when_a_file_cannot_be_written() {
+        let f = Fixture::new(&["new"]);
+        f.write("old.txt", "old");
+        f.write("folder/file", "in the way");
+        let error = f.apply(&["old.txt"], &[("old.txt", "new"), ("folder", "new")]);
+        assert!(error.is_err());
+        assert_eq!(f.read("old.txt"), "old");
+        assert_eq!(f.read("folder/file"), "in the way");
+    }
+
+    #[test]
+    fn nothing_leaves_the_game_folder() {
+        let f = Fixture::new(&["new"]);
+        f.write("old.txt", "old");
+        std::fs::write(f.dir.path().join("mine"), "mine").unwrap();
+        for request in [
+            f.apply(&["old.txt"], &[("../evil", "new")]),
+            f.apply(&["a/../../mine"], &[]),
+        ] {
+            assert!(request.is_err());
+        }
+        assert!(!f.dir.path().join("evil").exists());
+        assert!(f.dir.path().join("mine").exists());
+        assert_eq!(f.read("old.txt"), "old");
     }
 
     #[test]

@@ -15,6 +15,8 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::{xxh3_64, Xxh3};
 
+use crate::folder_change::is_temporary;
+
 /// Version of the manifest format written by [`scan`].
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -323,7 +325,8 @@ pub fn scan(
                     continue;
                 }
             };
-            if !entry.file_type().is_file() {
+            if !entry.file_type().is_file() || entry.file_name().to_str().is_some_and(is_temporary)
+            {
                 continue;
             }
             let rel = match relative_path(root_path, entry.path()) {

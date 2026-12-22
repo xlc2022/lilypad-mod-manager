@@ -441,6 +441,7 @@ dependencies = [
  "csbindgen",
  "flate2",
  "globset",
+ "libc",
  "lilypad_db",
  "lz4_flex",
  "md-5",

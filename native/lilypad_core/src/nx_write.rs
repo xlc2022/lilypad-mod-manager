@@ -18,6 +18,9 @@ use xxhash_rust::xxh3::Xxh3;
 use crate::fingerprint::ScanError;
 use crate::nx::{self, NxHeader, COPY, ZSTD};
 
+/// Behind the name of an archive until it is complete.
+pub const UNFINISHED: &str = ".writing";
+
 const PAGE: u64 = 4096;
 const VERSION: u32 = 1;
 /// The .NET packer's defaults (`PackerSettings`).
@@ -429,7 +432,7 @@ fn write_planned(
 
     let temp = {
         let mut name = output.file_name().unwrap_or_default().to_os_string();
-        name.push(".writing");
+        name.push(UNFINISHED);
         output.with_file_name(name)
     };
     let result = write_blocks(&temp, plan, header_size, cancel).and_then(|block_headers| {
