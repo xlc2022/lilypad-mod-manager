@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.Collections;
@@ -23,6 +24,7 @@ using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Loadouts;
+using NexusMods.Sdk.NexusModsApi;
 using NexusMods.StandardGameLocators.TestHelpers;
 using OneOf;
 using Xunit.Abstractions;
@@ -368,6 +370,226 @@ public class LoadoutPortabilityTests(ITestOutputHelper helper) : ACyberpunkIsola
         var mod = FindItem(result.Loadout, CollectionModName);
         NexusCollectionItemLoadoutGroup.Load(db, mod).IsValid().Should().BeFalse();
         LoadoutItem.Load(db, mod).ParentId.Value.Should().Be(group.Id, "the mod stays in its collection");
+    }
+
+    [Fact]
+    public async Task Import_KeepsTheNexusModsLinkOfModsStoredInTheFile()
+    {
+        var (loadout, item) = await CreateLoadoutWithNexusMod();
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { EmbedAllFiles = true, IncludeFingerprint = false });
+
+        // Another machine that knows nothing about the mod
+        await RemoveNexusMod(item, removeMetadata: true);
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        result.Warnings.Should().NotContain(w => w.Contains("link"));
+        var imported = NexusModsLibraryItem.All(Connection.Db).Single();
+        imported.FileMetadata.Uid.Should().Be(NexusFile);
+        imported.FileMetadata.Name.Should().Be("Nexus file");
+        imported.ModPageMetadata.Uid.Should().Be(NexusPage);
+        imported.ModPageMetadata.Name.Should().Be("Nexus page");
+        imported.FileMetadata.ModPageId.Should().Be(imported.ModPageMetadataId);
+
+        // A machine that knows the mod keeps its own information about it
+        await RemoveNexusMod(imported, removeMetadata: false);
+        await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported again" });
+
+        NexusModsLibraryItem.All(Connection.Db).Single().FileMetadataId.Should().Be(imported.FileMetadataId);
+        NexusModsFileMetadata.All(Connection.Db).Should().ContainSingle();
+        NexusModsModPageMetadata.All(Connection.Db).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Import_ReadsFormatVersion3AndWarnsAboutLostLinks()
+    {
+        var (loadout, item) = await CreateLoadoutWithNexusMod();
+        var expected = Describe(loadout);
+        var name = item.AsLibraryItem().Name;
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout, package.Path, new LoadoutExportOptions { EmbedAllFiles = true, IncludeFingerprint = false });
+
+        // Version 3 is the same without the related records. The mod files are still stored on this machine.
+        var manifest = JsonNode.Parse(NativePackage.Read(package.Path.ToString()).Manifest)!.AsObject();
+        manifest.Remove("relatedRecords").Should().BeTrue();
+        manifest["formatVersion"] = 3;
+        manifest["blobs"] = new JsonArray();
+        await using var older = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        NativePackage.Write(older.Path.ToString(), manifest.ToJsonString(), null, []);
+
+        await RemoveNexusMod(item, removeMetadata: true);
+        var result = await new LoadoutImporter(ServiceProvider).Import(older.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        Describe(result.Loadout).Should().BeEquivalentTo(expected);
+        NexusModsLibraryItem.All(Connection.Db).Should().BeEmpty();
+        result.Warnings.Should().Contain(w => w.Contains(name) && w.Contains("lost their link"));
+    }
+
+    [Fact]
+    public async Task Import_KeepsTheLinkOfACollectionSharedFromTheApp()
+    {
+        _ = InitAndGetSortOrderManager();
+        var loadout = await CreateLoadout();
+        EntityId user, collection;
+        using (var tx = Connection.BeginTransaction())
+        {
+            user = tx.TempId();
+            tx.Add(user, User.Name, "me");
+            tx.Add(user, User.NexusId, 42UL);
+
+            collection = tx.TempId();
+            tx.Add(collection, CollectionMetadata.CollectionId, CollectionId.From(7));
+            tx.Add(collection, CollectionMetadata.Slug, CollectionSlug.From(CollectionSlugValue));
+            tx.Add(collection, CollectionMetadata.Name, CollectionName);
+            tx.Add(collection, CollectionMetadata.GameId, GameInstallation.Game.NexusModsGameId.Value);
+            tx.Add(collection, CollectionMetadata.Author, user);
+
+            var group = tx.TempId();
+            tx.Add(group, LoadoutItem.Name, CollectionName);
+            tx.Add(group, LoadoutItem.Loadout, loadout.Id);
+            tx.Add(group, LoadoutItemGroup.Group, Null.Instance);
+            tx.Add(group, CollectionGroup.IsReadOnly, false);
+            tx.Add(group, ManagedCollectionLoadoutGroup.Collection, collection);
+            tx.Add(group, ManagedCollectionLoadoutGroup.CurrentRevisionNumber, RevisionNumber.From(2));
+            tx.Add(group, ManagedCollectionLoadoutGroup.LastUploadDate, DateTimeOffset.UnixEpoch);
+
+            var commit = await tx.Commit();
+            (user, collection) = (commit[user], commit[collection]);
+        }
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout.Rebase(), package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        // Another machine that never saw the collection
+        await LoadoutManager.DeleteLoadout(loadout.LoadoutId);
+        using (var tx = Connection.BeginTransaction())
+        {
+            tx.Delete(collection, recursive: false);
+            tx.Delete(user, recursive: false);
+            await tx.Commit();
+        }
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        result.Warnings.Should().NotContain(w => w.Contains(CollectionName));
+        var shared = ManagedCollectionLoadoutGroup.Load(Connection.Db, FindCollection(result.Loadout, CollectionName).Id);
+        shared.IsValid().Should().BeTrue("sharing it again has to add a revision to the same collection");
+        shared.CurrentRevisionNumber.Should().Be(RevisionNumber.From(2));
+        shared.Collection.CollectionId.Should().Be(CollectionId.From(7));
+        shared.Collection.Slug.Should().Be(CollectionSlug.From(CollectionSlugValue));
+        shared.Collection.Author.Name.Should().Be("me");
+    }
+
+    [Fact]
+    public async Task Import_DoesNotMixUpArchivesMadeByTheApp()
+    {
+        _ = InitAndGetSortOrderManager();
+        var loadout = await CreateLoadout();
+        using (var tx = Connection.BeginTransaction())
+        {
+            await AddModAsync(tx, [(RelativePath)"r6/scripts/bundled.reds"], loadout, "Bundled mod");
+            await tx.Commit();
+        }
+
+        var mod = FindItem(loadout.Rebase(), "Bundled mod");
+        var file = LoadoutItem.FindByLoadout(Connection.Db, loadout).OfTypeLoadoutItemWithTargetPath().OfTypeLoadoutFile().Single(x => x.AsLoadoutItemWithTargetPath().AsLoadoutItem().ParentId.Value == mod);
+        var archive = await AddBundledFilesArchive("Bundled Files - this one", file.Hash, file.Size);
+        var other = await AddBundledFilesArchive("Bundled Files - another one", file.Hash, file.Size);
+        using (var tx = Connection.BeginTransaction())
+        {
+            tx.Add(mod, LibraryLinkedLoadoutItem.LibraryItemId, LibraryItemId.From(archive));
+            await tx.Commit();
+        }
+
+        await using var package = TemporaryFileManager.CreateFile(new Extension(LoadoutPackage.Extension));
+        await new LoadoutExporter(ServiceProvider).Export(loadout.Rebase(), package.Path, new LoadoutExportOptions { IncludeFingerprint = false });
+
+        // Another machine that has only the other archive
+        await LoadoutManager.DeleteLoadout(loadout.LoadoutId);
+        await LibraryService.RemoveLibraryItems([LibraryItem.Load(Connection.Db, archive)], GarbageCollectorRunMode.DoNotRun);
+
+        var result = await new LoadoutImporter(ServiceProvider).Import(package.Path, GameInstallation, new LoadoutImportOptions { Name = "Imported" });
+
+        var linked = LibraryLinkedLoadoutItem.Load(Connection.Db, FindItem(result.Loadout, "Bundled mod")).LibraryItem;
+        linked.Id.Should().NotBe(other);
+        linked.Name.Should().Be("Bundled Files - this one");
+        ManuallyCreatedArchive.All(Connection.Db).Should().HaveCount(2);
+    }
+
+    private async Task<EntityId> AddBundledFilesArchive(string name, Hash fileHash, Size fileSize)
+    {
+        using var tx = Connection.BeginTransaction();
+        var archive = tx.TempId();
+        tx.Add(archive, LibraryItem.Name, name);
+        tx.Add(archive, LibraryFile.FileName, (RelativePath)name);
+        tx.Add(archive, LibraryFile.Hash, Hash.Zero);
+        tx.Add(archive, LibraryFile.Size, fileSize);
+        tx.Add(archive, LibraryArchive.Archive, Null.Instance);
+        tx.Add(archive, ManuallyCreatedArchive.Source, ManuallyCreatedArchive.CreationSource.CollectionBundled);
+
+        var file = tx.TempId();
+        tx.Add(file, LibraryItem.Name, "file");
+        tx.Add(file, LibraryFile.FileName, (RelativePath)"file");
+        tx.Add(file, LibraryFile.Hash, fileHash);
+        tx.Add(file, LibraryFile.Size, fileSize);
+        tx.Add(file, LibraryArchiveFileEntry.Path, (RelativePath)"file");
+        tx.Add(file, LibraryArchiveFileEntry.Parent, archive);
+
+        return (await tx.Commit())[archive];
+    }
+
+    private FileUid NexusFile => new(FileId.From(5678), GameInstallation.Game.NexusModsGameId.Value);
+    private ModUid NexusPage => new(ModId.From(1234), GameInstallation.Game.NexusModsGameId.Value);
+
+    /// <summary>
+    /// A loadout where one of the mods was downloaded from Nexus Mods.
+    /// </summary>
+    private async Task<(Loadout.ReadOnly Loadout, NexusModsLibraryItem.ReadOnly Item)> CreateLoadoutWithNexusMod()
+    {
+        var loadout = await CreateModdedLoadout();
+        var item = LibraryLinkedLoadoutItem.All(Connection.Db)
+            .First(x => x.AsLoadoutItemGroup().AsLoadoutItem().LoadoutId == loadout.LoadoutId)
+            .LibraryItem;
+
+        using var tx = Connection.BeginTransaction();
+        var page = new NexusModsModPageMetadata.New(tx)
+        {
+            Uid = NexusPage,
+            Name = "Nexus page",
+            GameDomain = GameDomain.From("cyberpunk2077"),
+            UpdatedAt = DateTimeOffset.UnixEpoch,
+            DataUpdatedAt = DateTimeOffset.UnixEpoch,
+        };
+        var file = new NexusModsFileMetadata.New(tx)
+        {
+            Uid = NexusFile,
+            Name = "Nexus file",
+            Version = "1.0",
+            UploadedAt = DateTimeOffset.UnixEpoch,
+            ModPageId = page,
+        };
+        tx.Add(item.Id, NexusModsLibraryItem.FileMetadata, file.Id);
+        tx.Add(item.Id, NexusModsLibraryItem.ModPageMetadata, page.Id);
+        await tx.Commit();
+
+        return (loadout.Rebase(), NexusModsLibraryItem.Load(Connection.Db, item.Id));
+    }
+
+    /// <summary>
+    /// Removes every loadout and the mod from the library, but not the stored files.
+    /// </summary>
+    private async Task RemoveNexusMod(NexusModsLibraryItem.ReadOnly item, bool removeMetadata)
+    {
+        foreach (var loadout in Loadout.All(Connection.Db).ToArray())
+            await LoadoutManager.DeleteLoadout(loadout.LoadoutId);
+
+        await LibraryService.RemoveLibraryItems([item.AsLibraryItem()], GarbageCollectorRunMode.DoNotRun);
+        if (!removeMetadata) return;
+
+        using var tx = Connection.BeginTransaction();
+        tx.Delete(item.FileMetadataId, recursive: false);
+        tx.Delete(item.ModPageMetadataId, recursive: false);
+        await tx.Commit();
     }
 
     private const string CollectionName = "Night City Essentials";
