@@ -1,21 +1,18 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
-using NexusMods.Sdk.Settings;
 using NexusMods.DataModel;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
 using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
-namespace NexusMods.App.GarbageCollection.DataModel.Tests;
+namespace NexusMods.DataModel.GarbageCollection.Tests;
 
-public class FullSystemTest(IServiceProvider serviceProvider, ISettingsManager settingsManager) : AGameTest<StubbedGame>(serviceProvider)
+public class FullSystemTest(IServiceProvider serviceProvider) : AGameTest<StubbedGame>(serviceProvider)
 {
     private readonly NxFileStore _fileStore = serviceProvider.GetRequiredService<NxFileStore>();
-    private readonly DataModelSettings _dataModelSettings = settingsManager.Get<DataModelSettings>();
-    private readonly ILogger _logger = serviceProvider.GetRequiredService<ILogger<FullSystemTest>>();
+    private readonly IGarbageCollectorRunner _garbageCollector = serviceProvider.GetRequiredService<IGarbageCollectorRunner>();
 
     [Fact]
     public async Task FullGarbageCollectionProcess_ShouldRemoveUnusedFiles()
@@ -49,7 +46,7 @@ public class FullSystemTest(IServiceProvider serviceProvider, ISettingsManager s
         Refresh(ref loadout2);
 
         // Act: All files are referenced.
-        RunGarbageCollector.Do(_logger, _dataModelSettings.ArchiveLocations, _fileStore, Connection);
+        _garbageCollector.Run();
 
         // Assert that all files exist after a GC where everything is used.
         foreach (var hash in loadout2ModHashes.Concat(loadout1ModHashes)

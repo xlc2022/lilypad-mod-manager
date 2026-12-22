@@ -1,5 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-namespace NexusMods.App.GarbageCollection.DataModel.Tests;
+namespace NexusMods.DataModel.GarbageCollection.Tests;
 
 public class Startup
 {

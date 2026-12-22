@@ -2,13 +2,11 @@ using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.App.GarbageCollection.Nx;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
 using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
-using static NexusMods.App.GarbageCollection.DataModel.Tests.FindUsedFiles.Helpers;
-namespace NexusMods.App.GarbageCollection.DataModel.Tests.FindUsedFiles;
+namespace NexusMods.DataModel.GarbageCollection.Tests.FindUsedFiles;
 
 public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameTest<StubbedGame>(serviceProvider)
 {
@@ -26,10 +24,9 @@ public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameT
         List<Hash> hashes;
 
         // Add files to the loadout
-        AbsolutePath archiveLocation;
         using (var tx = Connection.BeginTransaction())
         {
-            (archiveLocation, hashes) = await AddModAsync(tx, modFiles, loadout, "Infinite Worlds Collide at the Nexus");
+            (_, hashes) = await AddModAsync(tx, modFiles, loadout, "Infinite Worlds Collide at the Nexus");
             await tx.Commit();
         }
 
@@ -37,13 +34,11 @@ public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameT
         Refresh(ref loadout);
         
         // Act
-        var gc = new ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper>();
-        gc.AddArchive(archiveLocation, GetParsedNxHeader(archiveLocation));
-        DataStoreReferenceMarker.MarkUsedFiles(Connection, gc);
+        var used = UsedFiles.Find(Connection.Db);
 
         // Loadout is not removed, all files should be marked as used
         for (var x = 0; x < modFiles.Count; x++)
-            IsFileReferenced(gc, hashes[x]).Should().BeTrue($"File with hash {hashes[x]} should be marked as used");
+            used.Contains(hashes[x]).Should().BeTrue($"File with hash {hashes[x]} should be marked as used");
 
         // Verify that all LoadoutFiles in the loadout are marked as used
         foreach (var item in LoadoutItem.FindByLoadout(loadout.Db, loadout))
@@ -53,7 +48,7 @@ public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameT
             if (!hasTargetPath || !hasLoadoutFile)
                 continue;
             
-            IsFileReferenced(gc, loadoutFile.Hash).Should().BeTrue($"LoadoutFile with hash {loadoutFile.Hash} should be marked as used");
+            used.Contains(loadoutFile.Hash).Should().BeTrue($"LoadoutFile with hash {loadoutFile.Hash} should be marked as used");
         }
 
         // Delete the loadout
@@ -61,9 +56,7 @@ public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameT
         await DeleteLoadoutAsync(loadout.Id, GarbageCollectorRunMode.DoNotRun);
 
         // Mark used files again
-        gc = new ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper>();
-        gc.AddArchive(archiveLocation, GetParsedNxHeader(archiveLocation));
-        DataStoreReferenceMarker.MarkUsedFiles(Connection, gc);
+        used = UsedFiles.Find(Connection.Db);
 
         // Assert that no files are marked as used
         foreach (var item in LoadoutItem.FindByLoadout(loadout.Db, loadout))
@@ -73,7 +66,7 @@ public class MarkUsedLoadoutFilesTest(IServiceProvider serviceProvider) : AGameT
             if (!hasTargetPath || !hasLoadoutFile)
                 continue;
             
-            IsFileReferenced(gc, loadoutFile.Hash).Should().BeFalse($"LoadoutFile with hash {loadoutFile.Hash} should not be marked as used after deletion.");
+            used.Contains(loadoutFile.Hash).Should().BeFalse($"LoadoutFile with hash {loadoutFile.Hash} should not be marked as used after deletion.");
         }
     }
     

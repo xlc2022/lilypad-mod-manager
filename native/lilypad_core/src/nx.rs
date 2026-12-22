@@ -16,30 +16,28 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::Xxh3;
 
-use crate::fingerprint::{to_dotnet_ticks, Progress, ScanError};
+use crate::fingerprint::ScanError;
 
 const MAGIC: &[u8; 4] = b"NXUS";
 const PAGE: u64 = 4096;
 /// The newest archive version this reader understands (`NativeFileHeader.CurrentArchiveVersion`).
 const MAX_VERSION: u32 = 1;
-const COPY: u8 = 0;
-const ZSTD: u8 = 1;
-const LZ4: u8 = 2;
+pub const COPY: u8 = 0;
+pub const ZSTD: u8 = 1;
+pub const LZ4: u8 = 2;
 
 fn invalid(message: impl Into<String>) -> ScanError {
     ScanError::Invalid(message.into())
 }
 
 /// A file stored in an archive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NxEntry {
     /// xxHash3 of the file's contents.
     pub hash: u64,
@@ -50,8 +48,7 @@ pub struct NxEntry {
     pub first_block_index: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NxBlock {
     /// Start of the block in the archive.
     pub offset: u64,
@@ -61,8 +58,7 @@ pub struct NxBlock {
 }
 
 /// An archive's header and table of contents.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone)]
 pub struct NxHeader {
     pub version: u32,
     pub chunk_size: u64,
@@ -73,13 +69,13 @@ pub struct NxHeader {
 }
 
 impl NxHeader {
-    fn chunk_count(&self, entry: &NxEntry) -> u64 {
+    pub fn chunk_count(&self, entry: &NxEntry) -> u64 {
         entry.decompressed_size.div_ceil(self.chunk_size)
     }
 
     /// The decompressed size of every block, from all the entries that use it. LZ4 blocks can only be
     /// decompressed whole, so this is what their buffers need.
-    fn block_sizes(&self) -> Vec<usize> {
+    pub fn block_sizes(&self) -> Vec<usize> {
         let mut sizes = vec![0usize; self.blocks.len()];
         for entry in &self.entries {
             let chunks = self.chunk_count(entry);
@@ -235,81 +231,7 @@ fn read_u64(bytes: &[u8], position: &mut usize) -> Option<u64> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Index: what the file store needs to know about every archive
-// ---------------------------------------------------------------------------------------------------------------
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexRequest {
-    pub archives: Vec<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexedArchive {
-    pub path: String,
-    pub size: u64,
-    /// Last write time, .NET ticks (UTC).
-    pub modified: i64,
-    pub entries: Vec<NxEntry>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexFailure {
-    pub path: String,
-    pub error: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IndexResult {
-    pub archives: Vec<IndexedArchive>,
-    pub errors: Vec<IndexFailure>,
-}
-
-/// Reads the table of contents of many archives in parallel. An unreadable archive is reported, not fatal.
-pub fn index(request: &IndexRequest, cancel: &AtomicBool) -> Result<IndexResult, ScanError> {
-    let results: Vec<Result<IndexedArchive, IndexFailure>> = request
-        .archives
-        .par_iter()
-        .map(|path| {
-            let fail = |error: String| IndexFailure {
-                path: path.clone(),
-                error,
-            };
-            if cancel.load(Ordering::Relaxed) {
-                return Err(fail("cancelled".into()));
-            }
-            let mut file = File::open(path).map_err(|e| fail(e.to_string()))?;
-            let metadata = file.metadata().map_err(|e| fail(e.to_string()))?;
-            let header =
-                read_header(&mut file, Path::new(path)).map_err(|e| fail(e.to_string()))?;
-            Ok(IndexedArchive {
-                path: path.clone(),
-                size: metadata.len(),
-                modified: metadata.modified().map(to_dotnet_ticks).unwrap_or(0),
-                entries: header.entries,
-            })
-        })
-        .collect();
-    if cancel.load(Ordering::Relaxed) {
-        return Err(ScanError::Cancelled);
-    }
-
-    let mut archives = Vec::new();
-    let mut errors = Vec::new();
-    for result in results {
-        match result {
-            Ok(archive) => archives.push(archive),
-            Err(error) => errors.push(error),
-        }
-    }
-    Ok(IndexResult { archives, errors })
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Extraction
+// Reading files
 // ---------------------------------------------------------------------------------------------------------------
 
 /// Receives each decompressed piece of a requested file.
@@ -383,17 +305,23 @@ fn plan(
     Ok(plan)
 }
 
+/// Reads a block as it is stored.
+pub fn read_block(file: &mut File, block: &NxBlock) -> Result<Vec<u8>, String> {
+    let mut stored = vec![0u8; block.compressed_size as usize];
+    file.seek(SeekFrom::Start(block.offset))
+        .and_then(|_| file.read_exact(&mut stored))
+        .map_err(|e| format!("couldn't read a block: {e}"))?;
+    Ok(stored)
+}
+
 /// Reads and decompresses the first `size` bytes of a block whose whole decompressed size is `full_size`.
-fn decompress_block(
+pub fn decompress_block(
     file: &mut File,
     block: &NxBlock,
     size: usize,
     full_size: usize,
 ) -> Result<Vec<u8>, String> {
-    let mut compressed = vec![0u8; block.compressed_size as usize];
-    file.seek(SeekFrom::Start(block.offset))
-        .and_then(|_| file.read_exact(&mut compressed))
-        .map_err(|e| format!("couldn't read a block: {e}"))?;
+    let mut compressed = read_block(file, block)?;
     match block.compression {
         COPY => {
             if compressed.len() < size {
@@ -431,20 +359,9 @@ fn run(
     header: &NxHeader,
     plan: &[(usize, usize, Vec<Piece>)],
     cancel: &AtomicBool,
-    report: &(dyn Fn(Progress) + Sync),
-    files_total: u64,
     sink: Sink<'_>,
 ) -> Result<(), ScanError> {
-    let bytes_total: u64 = plan.iter().map(|(_, size, _)| *size as u64).sum();
-    let bytes_done = AtomicU64::new(0);
     let full_sizes = header.block_sizes();
-    report(Progress {
-        files_done: 0,
-        files_total,
-        bytes_done: 0,
-        bytes_total,
-    });
-
     plan.par_iter()
         .map_init(
             || File::open(path),
@@ -466,13 +383,6 @@ fn run(
                         })?;
                     sink(piece, bytes).map_err(invalid)?;
                 }
-                let done = bytes_done.fetch_add(*size as u64, Ordering::Relaxed) + *size as u64;
-                report(Progress {
-                    files_done: 0,
-                    files_total,
-                    bytes_done: done,
-                    bytes_total,
-                });
                 Ok(())
             },
         )
@@ -483,21 +393,6 @@ fn run(
     Ok(())
 }
 
-fn find_entries(header: &NxHeader, hashes: &[u64], path: &Path) -> Result<Vec<NxEntry>, ScanError> {
-    let by_hash: HashMap<u64, &NxEntry> = header.entries.iter().map(|e| (e.hash, e)).collect();
-    hashes
-        .iter()
-        .map(|hash| {
-            by_hash.get(hash).map(|e| **e).ok_or_else(|| {
-                invalid(format!(
-                    "{} doesn't contain file {hash:016x}",
-                    path.display()
-                ))
-            })
-        })
-        .collect()
-}
-
 fn hash_mismatch(path: &Path, expected: u64, actual: u64) -> ScanError {
     invalid(format!(
         "{} is damaged: file {expected:016x} came out as {actual:016x}",
@@ -505,109 +400,110 @@ fn hash_mismatch(path: &Path, expected: u64, actual: u64) -> ScanError {
     ))
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExtractTarget {
-    /// xxHash3 as 16 hex digits.
-    pub hash: String,
-    pub destination: String,
+/// Where a file being extracted is written to.
+enum Output {
+    /// Its contents arrive in one piece, so it is created when they do. This keeps an archive with thousands of small
+    /// files from having them all open at once.
+    Whole(AtomicBool),
+    /// Created at its final size up front, so that its chunks can be written in any order.
+    Chunked(Mutex<File>),
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExtractRequest {
-    pub archive: String,
-    pub files: Vec<ExtractTarget>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ExtractResult {
-    pub extracted: u64,
-    pub bytes: u64,
-}
-
-fn parse_hash(hex: &str) -> Result<u64, ScanError> {
-    u64::from_str_radix(hex, 16).map_err(|_| invalid(format!("bad hash `{hex}`")))
-}
-
-/// Extracts files from one archive to disk. Each destination's folder must exist. Every file is checked against
-/// its hash; on any failure the files written so far are left for the caller to clean up.
+/// Extracts files from the archive at `path` to disk. Each destination's folder must exist. Every file is checked
+/// against its hash. When anything fails, every file this call wrote is removed again, so that a cut-off or damaged
+/// file is never left behind. `on_file` is called, from any thread, as each file is written.
 pub fn extract(
-    request: &ExtractRequest,
+    path: &Path,
+    header: &NxHeader,
+    files: &[(NxEntry, PathBuf)],
     cancel: &AtomicBool,
-    report: &(dyn Fn(Progress) + Sync),
-) -> Result<ExtractResult, ScanError> {
-    let path = PathBuf::from(&request.archive);
-    let mut file =
-        File::open(&path).map_err(|e| invalid(format!("couldn't open {}: {e}", path.display())))?;
-    let header = read_header(&mut file, &path)?;
-    drop(file);
+    on_file: &(dyn Fn() + Sync),
+) -> Result<(), ScanError> {
+    let entries: Vec<NxEntry> = files.iter().map(|(entry, _)| *entry).collect();
+    let plan = plan(header, &entries)?;
+    let cant_write =
+        |to: &Path, e: std::io::Error| invalid(format!("couldn't write {}: {e}", to.display()));
 
-    let hashes = request
-        .files
+    let mut outputs = Vec::with_capacity(files.len());
+    let mut result = Ok(());
+    for (entry, destination) in files {
+        if header.chunk_count(entry) == 1 {
+            outputs.push(Output::Whole(AtomicBool::new(false)));
+            continue;
+        }
+        match File::create(destination) {
+            Ok(file) => {
+                let sized = file.set_len(entry.decompressed_size);
+                outputs.push(Output::Chunked(Mutex::new(file)));
+                if let Err(e) = sized {
+                    result = Err(cant_write(destination, e));
+                    break;
+                }
+            }
+            Err(e) => {
+                result = Err(cant_write(destination, e));
+                break;
+            }
+        }
+    }
+
+    let missing: Vec<AtomicUsize> = files
         .iter()
-        .map(|f| parse_hash(&f.hash))
-        .collect::<Result<Vec<_>, _>>()?;
-    let entries = find_entries(&header, &hashes, &path)?;
-    let plan = plan(&header, &entries)?;
-
-    // Create every output at its final size first, so chunks can be written in any order.
-    let outputs = request
-        .files
-        .iter()
-        .zip(&entries)
-        .map(|(target, entry)| {
-            let output = File::create(&target.destination).and_then(|f| {
-                f.set_len(entry.decompressed_size)?;
-                Ok(f)
-            });
-            output
-                .map(Mutex::new)
-                .map_err(|e| invalid(format!("couldn't write {}: {e}", target.destination)))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    run(
-        &path,
-        &header,
-        &plan,
-        cancel,
-        report,
-        entries.len() as u64,
-        &|piece, bytes| {
-            let mut output = outputs[piece.output].lock().unwrap();
-            output
-                .seek(SeekFrom::Start(piece.target))
-                .and_then(|_| output.write_all(bytes))
-                .map_err(|e| {
-                    format!(
-                        "couldn't write {}: {e}",
-                        request.files[piece.output].destination
-                    )
-                })
-        },
-    )?;
-    drop(outputs);
-
-    // Check every written file against the hash the archive stores for it.
-    request
-        .files
-        .par_iter()
-        .zip(entries.par_iter())
-        .try_for_each(|(target, entry)| -> Result<(), ScanError> {
-            let actual = hash_file(Path::new(&target.destination))
-                .map_err(|e| invalid(format!("couldn't read {}: {e}", target.destination)))?;
-            if actual != entry.hash {
-                return Err(hash_mismatch(&path, entry.hash, actual));
+        .map(|(entry, _)| AtomicUsize::new(header.chunk_count(entry) as usize))
+        .collect();
+    if result.is_ok() {
+        result = run(path, header, &plan, cancel, &|piece, bytes| {
+            let destination = &files[piece.output].1;
+            match &outputs[piece.output] {
+                Output::Whole(created) => File::create(destination).and_then(|mut file| {
+                    created.store(true, Ordering::Relaxed);
+                    file.write_all(bytes)
+                }),
+                Output::Chunked(file) => {
+                    let mut file = file.lock().unwrap();
+                    file.seek(SeekFrom::Start(piece.target))
+                        .and_then(|_| file.write_all(bytes))
+                }
+            }
+            .map_err(|e| format!("couldn't write {}: {e}", destination.display()))?;
+            if missing[piece.output].fetch_sub(1, Ordering::Relaxed) == 1 {
+                on_file();
             }
             Ok(())
-        })?;
+        });
+    }
 
-    Ok(ExtractResult {
-        extracted: entries.len() as u64,
-        bytes: entries.iter().map(|e| e.decompressed_size).sum(),
-    })
+    // Closes the files, and keeps which ones exist because of this call.
+    let created: Vec<bool> = outputs
+        .into_iter()
+        .map(|output| match output {
+            Output::Whole(created) => created.into_inner(),
+            Output::Chunked(_) => true,
+        })
+        .collect();
+
+    // Check every written file against the hash the archive stores for it.
+    if result.is_ok() {
+        result = files.par_iter().try_for_each(|(entry, destination)| {
+            let actual = hash_file(destination)
+                .map_err(|e| invalid(format!("couldn't read {}: {e}", destination.display())))?;
+            if actual != entry.hash {
+                return Err(hash_mismatch(path, entry.hash, actual));
+            }
+            Ok(())
+        });
+    }
+
+    let Err(error) = result else { return Ok(()) };
+    for ((_, destination), _) in files.iter().zip(created).filter(|(_, created)| *created) {
+        if let Err(e) = std::fs::remove_file(destination) {
+            return Err(invalid(format!(
+                "{error}; the incomplete file {} couldn't be removed: {e}",
+                destination.display()
+            )));
+        }
+    }
+    Err(error)
 }
 
 fn hash_file(path: &Path) -> std::io::Result<u64> {
@@ -624,65 +520,110 @@ fn hash_file(path: &Path) -> std::io::Result<u64> {
     Ok(hasher.digest())
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadRequest {
-    pub archive: String,
-    /// xxHash3s as 16 hex digits.
-    pub hashes: Vec<String>,
+/// Reads files from the archive at `path` into memory, checked against their hashes, in the order of `entries`.
+pub fn read(
+    path: &Path,
+    header: &NxHeader,
+    entries: &[NxEntry],
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<u8>>, ScanError> {
+    let plan = plan(header, entries)?;
+    let outputs: Vec<Mutex<Vec<u8>>> = entries
+        .iter()
+        .map(|entry| Mutex::new(vec![0u8; entry.decompressed_size as usize]))
+        .collect();
+    run(path, header, &plan, cancel, &|piece, bytes| {
+        let start = piece.target as usize;
+        outputs[piece.output].lock().unwrap()[start..start + bytes.len()].copy_from_slice(bytes);
+        Ok(())
+    })?;
+
+    outputs
+        .into_iter()
+        .zip(entries)
+        .map(|(output, entry)| {
+            let output = output.into_inner().unwrap();
+            let actual = xxhash_rust::xxh3::xxh3_64(&output);
+            if actual != entry.hash {
+                return Err(hash_mismatch(path, entry.hash, actual));
+            }
+            Ok(output)
+        })
+        .collect()
 }
 
-/// Reads files from one archive into memory, checked against their hashes. Returns the files' contents one after
-/// the other, in the order asked; the caller knows each size from the index.
-pub fn read(request: &ReadRequest, cancel: &AtomicBool) -> Result<Vec<u8>, ScanError> {
-    let path = PathBuf::from(&request.archive);
-    let mut file =
-        File::open(&path).map_err(|e| invalid(format!("couldn't open {}: {e}", path.display())))?;
-    let header = read_header(&mut file, &path)?;
-    drop(file);
+/// How many decompressed chunks a stream keeps.
+const STREAM_CACHE: usize = 4;
 
-    let hashes = request
-        .hashes
-        .iter()
-        .map(|h| parse_hash(h))
-        .collect::<Result<Vec<_>, _>>()?;
-    let entries = find_entries(&header, &hashes, &path)?;
-    let plan = plan(&header, &entries)?;
+/// Reads one file of an archive from any position, a chunk at a time. Keeps the archive open, so the archive can be
+/// deleted while the file is being read. The contents can't be checked against the file's hash, because they may
+/// never be read as a whole.
+pub struct NxStream {
+    file: File,
+    path: PathBuf,
+    entry: NxEntry,
+    chunk_size: u64,
+    /// The file's own blocks, with their whole decompressed size.
+    blocks: Vec<(NxBlock, usize)>,
+    /// Newest last.
+    cache: Vec<(u64, Vec<u8>)>,
+}
 
-    let mut starts = Vec::with_capacity(entries.len());
-    let mut total = 0u64;
-    for entry in &entries {
-        starts.push(total as usize);
-        total += entry.decompressed_size;
+impl NxStream {
+    pub fn open(path: &Path, header: &NxHeader, entry: &NxEntry) -> Result<NxStream, ScanError> {
+        let file = File::open(path)
+            .map_err(|e| invalid(format!("couldn't open {}: {e}", path.display())))?;
+        let sizes = header.block_sizes();
+        let first = entry.first_block_index as usize;
+        let blocks = (first..first + header.chunk_count(entry) as usize)
+            .map(|block| (header.blocks[block], sizes[block]))
+            .collect();
+        Ok(NxStream {
+            file,
+            path: path.to_path_buf(),
+            entry: *entry,
+            chunk_size: header.chunk_size,
+            blocks,
+            cache: Vec::new(),
+        })
     }
-    if total > isize::MAX as u64 {
-        return Err(invalid("too much to read at once"));
-    }
-    let output = Mutex::new(vec![0u8; total as usize]);
-    let no_report = |_: Progress| {};
-    run(
-        &path,
-        &header,
-        &plan,
-        cancel,
-        &no_report,
-        entries.len() as u64,
-        &|piece, bytes| {
-            let start = starts[piece.output] + piece.target as usize;
-            output.lock().unwrap()[start..start + bytes.len()].copy_from_slice(bytes);
-            Ok(())
-        },
-    )?;
-    let output = output.into_inner().unwrap();
 
-    for (entry, start) in entries.iter().zip(&starts) {
-        let actual =
-            xxhash_rust::xxh3::xxh3_64(&output[*start..*start + entry.decompressed_size as usize]);
-        if actual != entry.hash {
-            return Err(hash_mismatch(&path, entry.hash, actual));
+    pub fn size(&self) -> u64 {
+        self.entry.decompressed_size
+    }
+
+    /// Fills `buffer` from `position`; returns fewer bytes only at the end of the file.
+    pub fn read_at(&mut self, position: u64, buffer: &mut [u8]) -> Result<usize, ScanError> {
+        let mut done = 0;
+        while done < buffer.len() && position + (done as u64) < self.size() {
+            let at = position + done as u64;
+            let (index, offset) = (at / self.chunk_size, at % self.chunk_size);
+            let rest = &self.chunk(index)?[offset as usize..];
+            let length = rest.len().min(buffer.len() - done);
+            buffer[done..done + length].copy_from_slice(&rest[..length]);
+            done += length;
         }
+        Ok(done)
     }
-    Ok(output)
+
+    fn chunk(&mut self, index: u64) -> Result<&[u8], ScanError> {
+        if let Some(cached) = self.cache.iter().position(|(i, _)| *i == index) {
+            let cached = self.cache.remove(cached);
+            self.cache.push(cached);
+        } else {
+            let (block, full_size) = self.blocks[index as usize];
+            let offset = self.entry.decompressed_block_offset as usize;
+            let length = (self.size() - index * self.chunk_size).min(self.chunk_size) as usize;
+            let mut data = decompress_block(&mut self.file, &block, offset + length, full_size)
+                .map_err(|e| invalid(format!("{} is damaged: {e}", self.path.display())))?;
+            data.drain(..offset);
+            if self.cache.len() == STREAM_CACHE {
+                self.cache.remove(0);
+            }
+            self.cache.push((index, data));
+        }
+        Ok(&self.cache.last().unwrap().1)
+    }
 }
 
 #[cfg(test)]
@@ -700,8 +641,6 @@ mod tests {
     fn text(length: usize) -> Vec<u8> {
         (0..length).map(|i| b'a' + (i * 7 % 13) as u8).collect()
     }
-
-    fn no_report(_: Progress) {}
 
     #[test]
     fn reads_the_header_like_the_dotnet_library() {
@@ -775,83 +714,92 @@ mod tests {
         }
     }
 
+    fn open(path: &Path) -> NxHeader {
+        read_header(&mut File::open(path).unwrap(), path).unwrap()
+    }
+
+    fn entry(header: &NxHeader, hash: u64) -> NxEntry {
+        *header.entries.iter().find(|e| e.hash == hash).unwrap()
+    }
+
+    const TEXT_50001: u64 = 0x98c88b3f769ac2e5;
+    const NOISE_40000: u64 = 0x2d7df61349f60527;
+    const TEXT_100: u64 = 0x059af33e8da1c8d0;
+    const TEXT_3000: u64 = 0x549a7b1fc8753868;
+
     #[test]
-    fn extracts_every_kind_of_block_to_disk_and_memory() {
+    fn extracts_every_kind_of_block_to_disk_memory_and_streams() {
         for name in ["zstd.nx", "lz4.nx"] {
             let path = fixture(name);
+            let header = open(&path);
             let dir = tempfile::tempdir().unwrap();
-            let all = [
-                "98c88b3f769ac2e5",
-                "2d7df61349f60527",
-                "059af33e8da1c8d0",
-                "549a7b1fc8753868",
-                "e24faeaeccaab96f",
-            ];
-            let request = ExtractRequest {
-                archive: path.to_string_lossy().into_owned(),
-                files: all
-                    .iter()
-                    .map(|h| ExtractTarget {
-                        hash: h.to_string(),
-                        destination: dir.path().join(h).to_string_lossy().into_owned(),
-                    })
-                    .collect(),
-            };
-            let result = extract(&request, &AtomicBool::new(false), &no_report).unwrap();
-            assert_eq!(result.extracted, 5);
-            assert_eq!(
-                std::fs::read(dir.path().join(all[0])).unwrap(),
-                text(50_001)
-            );
-            assert_eq!(std::fs::read(dir.path().join(all[2])).unwrap(), text(100));
-            assert_eq!(std::fs::read(dir.path().join(all[3])).unwrap(), text(3000));
-            assert_eq!(
-                std::fs::metadata(dir.path().join(all[1])).unwrap().len(),
-                40_000
-            );
+            let files: Vec<(NxEntry, PathBuf)> = header
+                .entries
+                .iter()
+                .map(|e| (*e, dir.path().join(format!("{:016x}", e.hash))))
+                .collect();
+            let written = AtomicUsize::new(0);
+            extract(&path, &header, &files, &AtomicBool::new(false), &|| {
+                written.fetch_add(1, Ordering::Relaxed);
+            })
+            .unwrap();
+            assert_eq!(written.into_inner(), 5);
+            let on_disk =
+                |hash: u64| std::fs::read(dir.path().join(format!("{hash:016x}"))).unwrap();
+            assert_eq!(on_disk(TEXT_50001), text(50_001));
+            assert_eq!(on_disk(TEXT_100), text(100));
+            assert_eq!(on_disk(TEXT_3000), text(3000));
+            assert_eq!(on_disk(NOISE_40000).len(), 40_000);
 
-            let bytes = read(
-                &ReadRequest {
-                    archive: path.to_string_lossy().into_owned(),
-                    hashes: vec![all[3].into(), all[0].into()],
-                },
+            let contents = read(
+                &path,
+                &header,
+                &[entry(&header, TEXT_3000), entry(&header, TEXT_50001)],
                 &AtomicBool::new(false),
             )
             .unwrap();
-            assert_eq!(bytes.len(), 3000 + 50_001);
-            assert_eq!(&bytes[..3000], &text(3000)[..]);
-            assert_eq!(&bytes[3000..], &text(50_001)[..]);
+            assert_eq!(contents, [text(3000), text(50_001)]);
+
+            for (entry, _) in &files {
+                let expected = on_disk(entry.hash);
+                let mut stream = NxStream::open(&path, &header, entry).unwrap();
+                assert_eq!(stream.size(), expected.len() as u64);
+                let mut whole = vec![0; expected.len() + 10];
+                assert_eq!(stream.read_at(0, &mut whole).unwrap(), expected.len());
+                assert_eq!(whole[..expected.len()], expected);
+                // Across a chunk border, backwards, and past the end
+                for start in (0..expected.len()).rev().step_by(777) {
+                    let mut part = [0; 50];
+                    let read = stream.read_at(start as u64, &mut part).unwrap();
+                    assert_eq!(read, (expected.len() - start).min(50));
+                    assert_eq!(part[..read], expected[start..start + read]);
+                }
+                assert_eq!(stream.read_at(stream.size(), &mut whole).unwrap(), 0);
+            }
         }
     }
 
     #[test]
-    fn reports_damage_instead_of_returning_bad_data() {
+    fn reports_damage_and_leaves_no_damaged_files() {
         let dir = tempfile::tempdir().unwrap();
         let copy = dir.path().join("damaged.nx");
         let mut bytes = std::fs::read(fixture("zstd.nx")).unwrap();
         // Flip a byte inside the stored (uncompressed) chunk of the 40000-byte file.
         bytes[20480 + 100] ^= 0xFF;
         std::fs::write(&copy, &bytes).unwrap();
+        let header = open(&copy);
+        let never = AtomicBool::new(false);
 
-        let error = read(
-            &ReadRequest {
-                archive: copy.to_string_lossy().into_owned(),
-                hashes: vec!["2d7df61349f60527".into()],
-            },
-            &AtomicBool::new(false),
-        )
-        .unwrap_err();
+        let error = read(&copy, &header, &[entry(&header, NOISE_40000)], &never).unwrap_err();
         assert!(error.to_string().contains("damaged"), "{error}");
 
-        let missing = read(
-            &ReadRequest {
-                archive: copy.to_string_lossy().into_owned(),
-                hashes: vec!["0000000000000001".into()],
-            },
-            &AtomicBool::new(false),
-        )
-        .unwrap_err();
-        assert!(missing.to_string().contains("doesn't contain"), "{missing}");
+        let files = [
+            (entry(&header, NOISE_40000), dir.path().join("noise")),
+            (entry(&header, TEXT_100), dir.path().join("text")),
+        ];
+        let error = extract(&copy, &header, &files, &never, &|| {}).unwrap_err();
+        assert!(error.to_string().contains("damaged"), "{error}");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 
         std::fs::write(&copy, b"NXUS").unwrap();
         assert!(read_header(&mut File::open(&copy).unwrap(), &copy).is_err());
@@ -860,25 +808,17 @@ mod tests {
     }
 
     #[test]
-    fn indexes_many_archives_and_reports_bad_ones() {
+    fn a_file_that_cant_be_written_stays_and_the_others_are_removed() {
+        let path = fixture("zstd.nx");
+        let header = open(&path);
         let dir = tempfile::tempdir().unwrap();
-        let bad = dir.path().join("bad.nx");
-        std::fs::write(&bad, b"nope").unwrap();
-        let result = index(
-            &IndexRequest {
-                archives: vec![
-                    fixture("zstd.nx").to_string_lossy().into_owned(),
-                    bad.to_string_lossy().into_owned(),
-                    fixture("lz4.nx").to_string_lossy().into_owned(),
-                ],
-            },
-            &AtomicBool::new(false),
-        )
-        .unwrap();
-        assert_eq!(result.archives.len(), 2);
-        assert_eq!(result.archives[0].entries.len(), 5);
-        assert_eq!(result.archives[0].size, 65536);
-        assert_eq!(result.errors.len(), 1);
-        assert_eq!(result.errors[0].path, bad.to_string_lossy());
+        std::fs::create_dir(dir.path().join("in-the-way")).unwrap();
+        let files = [
+            (entry(&header, TEXT_50001), dir.path().join("big")),
+            (entry(&header, TEXT_100), dir.path().join("in-the-way")),
+        ];
+        extract(&path, &header, &files, &AtomicBool::new(false), &|| {}).unwrap_err();
+        assert!(dir.path().join("in-the-way").is_dir());
+        assert!(!dir.path().join("big").exists());
     }
 }

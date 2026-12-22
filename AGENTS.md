@@ -137,12 +137,14 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   app manifest doesn't list is an error. The
   Steam session's retries (`Session._pipeline`) cover network and CDN errors only; a refusal from Steam
   (`SteamRefusedException`: no request code, no depot key) is never retried.
-- The file store (`NxFileStore`) lists, reads and writes its Nx archives through the Rust library
-  (`native/lilypad_core/src/nx.rs`, `nx_write.rs`), which checks every file against its hash. `GetFileStream`, the
-  header check of each new archive, and garbage-collection repacking still use `NexusMods.Archives.Nx` (no Rust
-  equivalent yet). Archives already on users' machines were written by the .NET library and must keep reading, and
-  the .NET library must read what Rust writes: never change either side without the tests in
-  `NxFileStoreNativeTests`, which write archives with both.
+- The file store is in the Rust library (`native/lilypad_core/src/file_store.rs`, on top of `nx.rs` and `nx_write.rs`;
+  wrapped by `NativeFileStore`): which archive holds which file, storing, extracting, streams, and removing unused
+  files. Every file is checked against its hash, except when read as a stream. `NxFileStore` only passes it streams and
+  turns its errors into .NET exceptions. The cleanup gets the hashes in use from `UsedFiles` (C#, it reads the
+  database): a new kind of record that keeps a stored file must be added there, or its files are deleted. An archive
+  that can't be read or repacked is logged as an error and left alone. Archives already on users' machines were
+  written by `NexusMods.Archives.Nx`, which now only the tests use; `NxFileStoreNativeTests` checks that both read each
+  other's archives.
 - Turn an `AbsolutePath` into a path for the Rust library with `NexusMods.Native.FileSystems.RealDisk.PathOf(path)`,
   never `ToNativeSeparators` or `ToString`: it maps Wine prefix overlay paths (`C:/...`) to where they really are,
   and throws for in-memory file systems instead of handing Rust a path that means something else on disk.

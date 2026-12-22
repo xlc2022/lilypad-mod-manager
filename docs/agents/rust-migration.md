@@ -1,6 +1,6 @@
 # Stepwise Rust migration plan
 
-Status (last reviewed 2026-12-08):
+Status (last reviewed 2026-12-22):
 
 | Step | State |
 | --- | --- |
@@ -9,13 +9,13 @@ Status (last reviewed 2026-12-08):
 | 3 `.lpd` setup files | Done, #22 (format 2); import planning and Nexus collection re-link matching added in #33 (format 3) |
 | 4 Archive extraction | **Dropped** by the owner on 2026-12-07: "We can continue to rely on 7z for extraction." Extraction stays on the bundled `7zz`. |
 | 5 Steam library detection | Done, #26 |
-| 6 Nx file store | Done: reading #27, writing #29 |
+| 6 Nx file store | Done: reading #27, writing #29; the rest (index, streams, cleanup of unused files) #126 |
 | Steam and GOG sign-in | Done, #34 (saved Steam sign-in in Rust; SteamKit2 still connects), #35 (GOG all Rust) |
-| Loadout engine decisions (sync rule table, tree building) | Done, #41. The acting half (`RunActions`) is still C#; moving it needs the owner's go-ahead. |
+| Loadout engine decisions (sync rule table, tree building) | Done, #41. The acting half (`RunActions`) is next; the owner approved it on 2026-12-22. |
 | Database (MnemonicDB) | Done, #43 to #48: full port to Rust on `redb`. See [`mnemonicdb-port.md`](mnemonicdb-port.md). |
 | Cyberpunk 2077 install layouts | Done (this PR): port of Vortex's Cyberpunk extension installers, `cyberpunk_layout`. The four C# Cyberpunk installers were deleted. |
 
-Nothing else is planned. New logic goes in Rust wherever practical (owner's preference, 2026-12-06); moving
+Nothing else is planned after that. New logic goes in Rust wherever practical (owner's preference, 2026-12-06); moving
 more existing C# needs the owner to pick it.
 
 The owner wants to move Lilypad Mod Manager to Rust gradually: one part at a time, with the app working and
@@ -40,8 +40,8 @@ When the plan was written (2026-12-06), about 125k lines of C# in `src/`. The bi
 
 External pieces worth knowing: hashing uses `System.IO.Hashing.XxHash3` (vectorised, already fast); 7z/rar/zip
 extraction shells out to a bundled `7zz` binary (`src/NexusMods.Backend/runtimes/*/native`); mod files are stored
-in Nx archives (`NexusMods.Archives.Nx`); Steam game detection used the `GameFinder` package (as of 2026-12-06;
-steps 5 and 6 have since moved Steam detection and most Nx reading and writing to Rust).
+in Nx archives (then by `NexusMods.Archives.Nx`); Steam game detection used the `GameFinder` package (as of 2026-12-06;
+steps 5 and 6 have since moved Steam detection and the file store to Rust).
 
 Honest expectation: hashing and extraction are mostly limited by disk speed, and the C# versions are already
 well optimised. Rust will not make a Cyberpunk folder rebuild dramatically faster. The real gains are smaller

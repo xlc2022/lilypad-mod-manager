@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using JetBrains.Annotations;
+using NexusMods.Native.FileStore;
 
 namespace NexusMods.Native;
 
@@ -25,6 +26,7 @@ public static unsafe class LilypadCore
     private const int Error = 1;
     private const int Cancelled = 2;
     private const int Panic = 3;
+    private const int StoreMissing = 5;
 
     /// <summary>
     /// Version of the loaded native library.
@@ -75,30 +77,6 @@ public static unsafe class LilypadCore
     /// <exception cref="NativeCallException">The request was invalid.</exception>
     public static byte[] HashFiles(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
         => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_hash_files);
-
-    /// <summary>
-    /// Reads Nx archive tables of contents. See <c>nx::IndexRequest</c> and <c>nx::IndexResult</c>.
-    /// </summary>
-    public static byte[] NxIndex(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
-        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_nx_index);
-
-    /// <summary>
-    /// Extracts files from an Nx archive to disk. See <c>nx::ExtractRequest</c>.
-    /// </summary>
-    public static byte[] NxExtract(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
-        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_nx_extract);
-
-    /// <summary>
-    /// Writes an Nx archive. See <c>nx_write::WriteRequest</c>.
-    /// </summary>
-    public static byte[] NxWrite(ReadOnlySpan<byte> requestJson, Action<NativeProgress>? progress, CancellationToken cancellationToken)
-        => Invoke(requestJson, progress, cancellationToken, &NativeMethods.lp_nx_write);
-
-    /// <summary>
-    /// Reads files from an Nx archive into memory; returns their raw contents one after the other. See <c>nx::ReadRequest</c>.
-    /// </summary>
-    public static byte[] NxRead(ReadOnlySpan<byte> requestJson, CancellationToken cancellationToken)
-        => Invoke(requestJson, null, cancellationToken, &NativeMethods.lp_nx_read);
 
     /// <summary>
     /// Finds Steam and its games. See <c>steam::FindRequest</c> and <c>steam::FindResult</c>.
@@ -296,6 +274,35 @@ public static unsafe class LilypadCore
         CancellationToken cancellationToken,
         delegate*<byte*, nuint, LpCancel*, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void>, void*, LpBuffer*, int> function)
     {
+        fixed (byte* request = requestJson)
+        {
+            var pointer = request;
+            var length = (nuint)requestJson.Length;
+            return Run((cancel, onProgress, context, output) => function(pointer, length, cancel, onProgress, context, output), progress, cancellationToken, ToArray);
+        }
+    }
+
+    /// <summary>
+    /// A native call with a cancel token, a progress callback with its context, and an output buffer.
+    /// </summary>
+    internal delegate int CancellableCall(
+        LpCancel* cancel,
+        delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress,
+        void* context,
+        LpBuffer* output);
+
+    /// <summary>
+    /// Reads the output of a successful call. The memory is freed afterwards.
+    /// </summary>
+    internal delegate T OutputReader<out T>(byte* output, nuint length);
+
+    internal static byte[] ToArray(byte* output, nuint length) => new ReadOnlySpan<byte>(output, checked((int)length)).ToArray();
+
+    /// <summary>
+    /// Makes a native call that can be cancelled and reports progress.
+    /// </summary>
+    internal static T Run<T>(CancellableCall call, Action<NativeProgress>? progress, CancellationToken cancellationToken, OutputReader<T> read)
+    {
         cancellationToken.ThrowIfCancellationRequested();
 
         var cancel = NativeMethods.lp_cancel_new();
@@ -306,19 +313,14 @@ public static unsafe class LilypadCore
             LpBuffer output;
             using (cancellationToken.Register(static state => NativeMethods.lp_cancel_set((LpCancel*)(nint)state!), (nint)cancel))
             {
-                fixed (byte* request = requestJson)
-                {
-                    code = function(
-                        request,
-                        (nuint)requestJson.Length,
-                        cancel,
-                        progress is null ? null : &OnProgress,
-                        progress is null ? null : (void*)GCHandle.ToIntPtr(progressHandle),
-                        &output);
-                }
+                code = call(
+                    cancel,
+                    progress is null ? null : &OnProgress,
+                    progress is null ? null : (void*)GCHandle.ToIntPtr(progressHandle),
+                    &output);
             }
 
-            return TakeResult(code, output, cancellationToken);
+            return TakeResult(code, output, cancellationToken, read);
         }
         finally
         {
@@ -360,25 +362,28 @@ public static unsafe class LilypadCore
         }
     }
 
-    private static byte[] TakeResult(int code, LpBuffer output, CancellationToken cancellationToken)
+    private static byte[] TakeResult(int code, LpBuffer output, CancellationToken cancellationToken) => TakeResult(code, output, cancellationToken, ToArray);
+
+    /// <summary>
+    /// Reads and frees the output of a call, or throws its error.
+    /// </summary>
+    internal static T TakeResult<T>(int code, LpBuffer output, CancellationToken cancellationToken, OutputReader<T> read)
     {
-        byte[] bytes;
         try
         {
-            bytes = output.ptr is null ? [] : new ReadOnlySpan<byte>(output.ptr, checked((int)output.len)).ToArray();
+            return code switch
+            {
+                Ok => read(output.ptr, output.len),
+                Cancelled => throw new OperationCanceledException(cancellationToken),
+                StoreMissing => throw new FileNotStoredException(BitConverter.ToUInt64(ToArray(output.ptr, output.len))),
+                Error => throw new NativeCallException(Encoding.UTF8.GetString(ToArray(output.ptr, output.len))),
+                Panic => throw new NativeCallException(Encoding.UTF8.GetString(ToArray(output.ptr, output.len))),
+                _ => throw new NativeCallException($"native call returned unknown status {code}"),
+            };
         }
         finally
         {
             NativeMethods.lp_buffer_free(output);
         }
-
-        return code switch
-        {
-            Ok => bytes,
-            Cancelled => throw new OperationCanceledException(cancellationToken),
-            Error => throw new NativeCallException(Encoding.UTF8.GetString(bytes)),
-            Panic => throw new NativeCallException(Encoding.UTF8.GetString(bytes)),
-            _ => throw new NativeCallException($"native call returned unknown status {code}"),
-        };
     }
 }

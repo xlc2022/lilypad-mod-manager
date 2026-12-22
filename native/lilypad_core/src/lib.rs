@@ -14,6 +14,8 @@ pub mod cyberpunk_layout;
 mod cyberpunk_version;
 pub mod db;
 pub mod disk_case;
+pub mod file_store;
+pub mod file_store_ffi;
 pub mod fingerprint;
 pub mod game_folder;
 pub mod gog_account;
@@ -799,111 +801,6 @@ pub unsafe extern "C" fn lp_sync_plan(
         progress_context,
         out,
         |r: sync_plan::PlanRequest, _, _| sync_plan::plan(&r),
-    )
-}
-
-/// Reads the tables of contents of Nx archives (the file store). `request` is a UTF-8 JSON `nx::IndexRequest`; the
-/// result is a JSON `nx::IndexResult`. `progress` is ignored.
-///
-/// # Safety
-/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-#[no_mangle]
-pub unsafe extern "C" fn lp_nx_index(
-    request: *const u8,
-    request_len: usize,
-    cancel: *const LpCancel,
-    progress: Option<LpProgressCallback>,
-    progress_context: *mut c_void,
-    out: *mut LpBuffer,
-) -> i32 {
-    json_job(
-        request,
-        request_len,
-        cancel,
-        progress,
-        progress_context,
-        out,
-        |r: nx::IndexRequest, flag, _| nx::index(&r, flag),
-    )
-}
-
-/// Extracts files from an Nx archive to disk, checking each against its hash. `request` is a UTF-8 JSON
-/// `nx::ExtractRequest`; the result is a JSON `nx::ExtractResult`.
-///
-/// # Safety
-/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-#[no_mangle]
-pub unsafe extern "C" fn lp_nx_extract(
-    request: *const u8,
-    request_len: usize,
-    cancel: *const LpCancel,
-    progress: Option<LpProgressCallback>,
-    progress_context: *mut c_void,
-    out: *mut LpBuffer,
-) -> i32 {
-    json_job(
-        request,
-        request_len,
-        cancel,
-        progress,
-        progress_context,
-        out,
-        |r: nx::ExtractRequest, flag, report| nx::extract(&r, flag, report),
-    )
-}
-
-/// Reads files from an Nx archive into memory, checking each against its hash. `request` is a UTF-8 JSON
-/// `nx::ReadRequest`. Unlike the other calls, the result is **raw bytes**: the files' contents one after the other,
-/// in the order asked. `progress` is ignored.
-///
-/// # Safety
-/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-#[no_mangle]
-pub unsafe extern "C" fn lp_nx_read(
-    request: *const u8,
-    request_len: usize,
-    cancel: *const LpCancel,
-    _progress: Option<LpProgressCallback>,
-    _progress_context: *mut c_void,
-    out: *mut LpBuffer,
-) -> i32 {
-    let request = slice(request, request_len);
-    let cancel = cancel.as_ref();
-    guarded(out, move || {
-        let request: nx::ReadRequest =
-            serde_json::from_slice(request).map_err(|e| (LP_ERROR, format!("bad request: {e}")))?;
-        let never = AtomicBool::new(false);
-        let flag = cancel.map(|c| &c.flag).unwrap_or(&never);
-        match nx::read(&request, flag) {
-            Ok(bytes) => Ok(bytes),
-            Err(fingerprint::ScanError::Cancelled) => Err((LP_CANCELLED, String::new())),
-            Err(e) => Err((LP_ERROR, e.to_string())),
-        }
-    })
-}
-
-/// Writes an Nx archive (for the file store). `request` is a UTF-8 JSON `nx_write::WriteRequest`; the result is a
-/// JSON `nx_write::WriteResult`.
-///
-/// # Safety
-/// `request` must point to `request_len` readable bytes; `cancel` must be null or a live token; `out` must be writable.
-#[no_mangle]
-pub unsafe extern "C" fn lp_nx_write(
-    request: *const u8,
-    request_len: usize,
-    cancel: *const LpCancel,
-    progress: Option<LpProgressCallback>,
-    progress_context: *mut c_void,
-    out: *mut LpBuffer,
-) -> i32 {
-    json_job(
-        request,
-        request_len,
-        cancel,
-        progress,
-        progress_context,
-        out,
-        |r: nx_write::WriteRequest, flag, report| nx_write::write(&r, flag, report),
     )
 }
 

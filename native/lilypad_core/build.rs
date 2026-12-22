@@ -8,6 +8,7 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-changed=src/lib.rs");
     println!("cargo:rerun-if-changed=src/db.rs");
+    println!("cargo:rerun-if-changed=src/file_store_ffi.rs");
     println!("cargo:rerun-if-changed=src/query.rs");
 
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
@@ -16,6 +17,7 @@ fn main() {
     csbindgen::Builder::default()
         .input_extern_file("src/lib.rs")
         .input_extern_file("src/db.rs")
+        .input_extern_file("src/file_store_ffi.rs")
         .input_extern_file("src/query.rs")
         .csharp_dll_name("lilypad_core")
         .csharp_namespace("NexusMods.Native")

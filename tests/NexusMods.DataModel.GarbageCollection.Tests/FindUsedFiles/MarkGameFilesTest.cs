@@ -1,8 +1,8 @@
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.GC;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
-using NexusMods.App.GarbageCollection.Nx;
 using NexusMods.Backend;
 using NexusMods.CrossPlatform;
 using NexusMods.Games.Generic;
@@ -17,7 +17,7 @@ using NexusMods.StandardGameLocators.TestHelpers;
 using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
 using Xunit.Abstractions;
 
-namespace NexusMods.App.GarbageCollection.DataModel.Tests.FindUsedFiles;
+namespace NexusMods.DataModel.GarbageCollection.Tests.FindUsedFiles;
 
 /// <summary>
 /// This ensures that 'game files' are marked as roots when performing the GC action.
@@ -37,8 +37,7 @@ public class MarkGameTestFilesTest(ITestOutputHelper testOutputHelper) : AGCStub
         (await FileStore.HaveFile(ExpectedHash)).Should().Be(true);
         
         // Act: Run a GC.
-        var gc = CreateGC();
-        RunGarbageCollector(gc, out _);
+        ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().Run();
 
         // Assert: No game files should be deleted from FileStore, they are roots.
         (await FileStore.HaveFile(ExpectedHash)).Should().Be(true);
@@ -48,29 +47,6 @@ public class MarkGameTestFilesTest(ITestOutputHelper testOutputHelper) : AGCStub
         
         // The file should be gone, because we deleted/retracted all the roots.
         (await FileStore.HaveFile(ExpectedHash)).Should().Be(false);
-    }
-    
-    private AbsolutePath RunGarbageCollector(ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper> collector, out List<Hash> toDelete)
-    {
-        AbsolutePath newArchivePath = default;
-        List<Hash> toDel = null!;
-        collector.CollectGarbage(new Progress<double>(), (progress, toArchive, toRemove, archive) =>
-            {
-                toDel = toRemove;
-                NxRepacker.RepackArchive(progress, toArchive, toRemove, archive, true, out newArchivePath);
-            }
-        );
-
-        toDelete = toDel;
-        return newArchivePath;
-    }
-    
-    private ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper> CreateGC()
-    {
-        // Note: This ignores stubbed game files, we're not testing for those.
-        var gc = new ArchiveGarbageCollector<NxParsedHeaderState, FileEntryWrapper>();
-        DataStoreReferenceMarker.MarkUsedFiles(Connection, gc); // <= picks up our marker on GcRootFileName
-        return gc;
     }
 }
 

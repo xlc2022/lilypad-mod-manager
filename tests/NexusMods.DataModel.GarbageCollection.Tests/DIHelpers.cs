@@ -6,7 +6,7 @@ using NexusMods.Games.TestFramework;
 using NexusMods.StandardGameLocators.TestHelpers;
 using NexusMods.StandardGameLocators.TestHelpers.StubbedGames;
 
-namespace NexusMods.App.GarbageCollection.DataModel.Tests;
+namespace NexusMods.DataModel.GarbageCollection.Tests;
 
 public static class DIHelpers
 {

@@ -1,7 +1,7 @@
 # Move the file store and the applying of mods to Rust
 
 - **Branch:** `claude/project-thread-rxisp2` (reused for both PRs)
-- **PR:** the open draft PR of this branch
+- **PR:** #126 (file store), then a second one for applying
 - **Status item:** Housekeeping, "Rust migration"
 - **Last updated:** 2026-12-22
 
@@ -20,14 +20,16 @@ folder (back up, delete, extract, tidy folders). The owner approved both on 2026
 
 ## State
 
-- Not started: everything.
-- Old C# code deleted: not yet.
+- Done and verified (Rust tests, and the DataModel, GarbageCollection, Synchronizer, Collections and RedEngine tests on
+  Linux): the file store, #126. The C# file store and garbage collector code is deleted.
+- Not started: applying.
 
 ## Next steps
 
-1. `native/lilypad_core/src/file_store.rs` and its wrapper; delete `NexusMods.App.GarbageCollection*`.
+1. `native/lilypad_core/src/apply.rs`: back up, delete, extract and tidy folders in Rust, using `FileStore` directly.
+   `ALoadoutSynchronizer.RunActions` keeps the database records, the intrinsic files and the status text.
 
 ## Files and areas touched
 
-`native/lilypad_core`, `src/NexusMods.Native`, `src/NexusMods.DataModel`, `src/NexusMods.App.GarbageCollection*`,
+`native/lilypad_core`, `src/NexusMods.Native`, `src/NexusMods.DataModel`,
 `src/NexusMods.Abstractions.Loadouts.Synchronizers`. Hot file: `NexusMods.App.sln`. No schema migration.

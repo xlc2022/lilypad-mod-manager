@@ -1,3 +1,6 @@
+!!! warning "Superseded in Lilypad"
+    The mark-and-sweep design still holds, but the code described here is gone. The Rust library sweeps (`native/lilypad_core/src/file_store.rs`), and the C# class `UsedFiles` marks by listing the hashes in use.
+
 # Context and Problem Statement
 
 !!! note "This is a design document"
