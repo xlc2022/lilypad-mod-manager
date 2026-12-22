@@ -122,7 +122,11 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
 - `GamePath` ignores case, but Linux file systems don't. Code that writes, deletes or backs up game files must spell a
   path the way the disk already does. `native/lilypad_core/src/disk_case.rs` does that; `apply.rs` uses it for every
   path, and C# reaches it through `DiskCasing.Resolve` (`ResolveOnDisk` in `ALoadoutSynchronizer`, for the files a game
-  extension writes itself).
+  extension writes itself). It refuses `..`, `.` and drive parts: paths come from mods, collections and setup files,
+  so whatever reads one from there has to refuse a path that leaves the game folder too.
+- Open a link that someone else wrote (a mod page, a collection's text) with `IOSInterop.OpenWebPage`, which opens only
+  http and https. The user picks the storage folders, so other files can be in them: delete only what
+  `StorageFolder.FindOwnFiles` returns.
 - The file store's cleanup (`IGarbageCollectorRunner`) deletes every stored file that no record uses, and every apply
   runs it. Code that stores files and saves the records that use them afterwards must hold it off until the commit:
   `await using var heldOffCleanup = await garbageCollectorRunner.HoldOffAsync();` before the transaction.
@@ -178,8 +182,11 @@ Good upstream reading before deep changes: `docs/developers/concepts/0000-immuta
   C# must keep the bit values of the Rust constants.
 - The actions on the game folder are carried out by `native/lilypad_core/src/apply.rs` (`GameFolderWriter`), straight
   from the file store: backing up, deleting and extracting in one call, and deleting folders that hold no known file
-  any more. An apply checks that every file to extract is stored before it deletes anything. `RunActions` in C# saves
-  the results in the database, and writes the intrinsic files (`IIntrinsicFile`), which game support generates.
+  any more. An apply changes everything or nothing (`folder_change.rs`): new files are written as `.lilypad-<number>-new`,
+  old ones are moved aside to `.lilypad-<number>-old`, and a journal in the first file store folder lets
+  `GameFolderWriter.Recover` undo an apply that was cut off. Call it before anything scans a game folder, and leave
+  those names out of scans. `RunActions` in C# saves the results in the database, and writes the intrinsic files
+  (`IIntrinsicFile`), which game support generates.
 - Cyberpunk 2077 archives that aren't FOMOD installers are placed by `native/lilypad_core/src/cyberpunk_layout`
   (`NativeCyberpunkLayout`, used by `CyberpunkLayoutInstaller`), a port of the installers of Vortex's Cyberpunk
   extension (V2077 0.13.3). Keep it identical to V2077, quirks included: Vortex-built collections depend on it. Every
