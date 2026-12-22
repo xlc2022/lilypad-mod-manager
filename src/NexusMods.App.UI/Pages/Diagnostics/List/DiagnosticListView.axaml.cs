@@ -42,6 +42,21 @@ public partial class DiagnosticListView : ReactiveUserControl<IDiagnosticListVie
                     )
                     .DisposeWith(disposable);
                 
+                // without problems: only say that all is well when every check ran
+                this.WhenAnyValue(
+                        view => view.ViewModel!.State,
+                        view => view.EmptyState.IsActive
+                    )
+                    .Subscribe(tuple =>
+                        {
+                            var (state, hasNoProblems) = tuple;
+                            PassedBorder.IsVisible = state == LoadoutDiagnosticsState.Completed;
+                            CheckingBorder.IsVisible = state == LoadoutDiagnosticsState.Checking && hasNoProblems;
+                            FailedBorder.IsVisible = state == LoadoutDiagnosticsState.Failed;
+                        }
+                    )
+                    .DisposeWith(disposable);
+
                 // // bind all DiagnosticEntries to the AllItemsControl
                 this.OneWayBind(ViewModel, vm => vm.DiagnosticEntries, view => view.HealthCheckItemsControl.ItemsSource)
                     .DisposeWith(disposable);

@@ -16,6 +16,11 @@ public interface IDiagnosticListViewModel : IPageViewModelInterface
 
     public IDiagnosticEntryViewModel[] DiagnosticEntries { get; }
 
+    /// <summary>
+    /// How far the check got: without problems, only a completed check means that all is well.
+    /// </summary>
+    public LoadoutDiagnosticsState State { get; }
+
     public int NumCritical { get; }
     public int NumWarnings { get; }
     public int NumSuggestions { get; }
