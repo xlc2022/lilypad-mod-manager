@@ -16,6 +16,11 @@ namespace NexusMods.DataModel.Synchronizer.Tests;
 
 public class GeneralLoadoutManagementTests(ITestOutputHelper helper) : ACyberpunkIsolatedGameTest<GeneralLoadoutManagementTests>(helper)
 {
+    [Fact]
+    public void GameThatWasNeverManagedHasNoLastAppliedLoadout()
+    {
+        SynchronizerService.TryGetLastAppliedLoadout(GameInstallation, out _).Should().BeFalse();
+    }
 
     [Fact]
     public async Task SynchronizerIntegrationTests()

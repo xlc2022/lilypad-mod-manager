@@ -161,9 +161,8 @@ public class SynchronizerService : ISynchronizerService
     /// <inheritdoc />
     public bool TryGetLastAppliedLoadout(GameInstallation gameInstallation, out Loadout.ReadOnly loadout)
     {
-        var metadata = _gameRegistry.ForceGetMetadata(gameInstallation);
-
-        if (GameInstallMetadata.LastSyncedLoadout.TryGetValue(metadata, out var lastId))
+        // A game that was never managed has no metadata
+        if (_gameRegistry.TryGetMetadata(gameInstallation, out var metadata) && GameInstallMetadata.LastSyncedLoadout.TryGetValue(metadata, out var lastId))
         {
             loadout = Loadout.Load(_conn.Db, lastId);
             return true;

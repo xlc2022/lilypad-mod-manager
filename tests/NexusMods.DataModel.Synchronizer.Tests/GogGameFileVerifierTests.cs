@@ -167,6 +167,17 @@ public class GogGameFileVerifierTests : AIsolatedGameTest<GogGameFileVerifierTes
         LocalGameFile.All(Connection.Db).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task FileInAFolderWithOtherCapitalsIsRead()
+    {
+        await Write(new GamePath(LocationId.Game, "Archive/PC/content/basegame_5_new.archive"), "archive v1");
+        _gog.Builds[Build(StubbedFileHasherService.UnknownVersionLocatorId)] = [File(NewArchive, "archive v1")];
+
+        var result = await Verifier.VerifyAndRecord(GameInstallation);
+
+        result.Should().Be(new StoreGameFileVerification(StoreFiles: 1, MatchingFiles: 1, DifferentFiles: 0));
+    }
+
     private class FakeFileLists : IGogFileListSource
     {
         public Dictionary<ulong, GogFile[]> Builds { get; } = new();

@@ -75,14 +75,15 @@ internal class SteamLocator : IGameLocator
             _logger.LogDebug("Found game '{GameName}' with store identifier '{StoreIdentifier}'", steamGame.Name, steamGame.AppId);
             if (!_registeredGames.TryGetValue(steamGame.AppId, out var game)) continue;
 
-            var linuxCompatibilityDataProvider = steamGame.ProtonPrefix is null
+            var path = _fileSystem.FromUnsanitizedFullPath(steamGame.Path);
+            var linuxCompatibilityDataProvider = steamGame.ProtonPrefix is null || GameFolderInspector.IsNativeLinuxBuild(game, path, _logger)
                 ? null
                 : new NativeLinuxCompatibilityDataProvider(_logger, found.SteamPath, steamGame.LastOwner, steamGame.AppId, _fileSystem.FromUnsanitizedFullPath(steamGame.ProtonPrefix));
 
             results.Add(new GameLocatorResult
             {
                 Game = game,
-                Path = _fileSystem.FromUnsanitizedFullPath(steamGame.Path),
+                Path = path,
                 LocatorIds = steamGame.InstalledDepots.Select(x => LocatorId.From(x.ManifestId.ToString())).ToImmutableArray(),
                 Platform = linuxCompatibilityDataProvider is null ? OSInformation.Shared.Platform : OSPlatform.Windows,
                 StoreIdentifier = steamGame.AppId.ToString(),
