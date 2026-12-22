@@ -245,6 +245,18 @@ public class FomodChoicesTests(ITestOutputHelper outputHelper) : ALibraryArchive
     }
 
     [Fact]
+    public async Task UsesTheDefaultOfAPageThatWasHiddenWhereTheChoicesWereSaved()
+    {
+        var archive = await AddMod(Steps(StepIf("S", "<fileDependency file=\"other.txt\" state=\"Missing\"/>",
+            Group("One", "SelectExactlyOne", Option("a"), Option("b", "Recommended")),
+            Group("Any", "SelectAny", Option("c", "Recommended"))
+        )), "a.txt", "b.txt", "c.txt");
+
+        var installed = await Install(await CreateLoadout(), archive, [SavedStep("S", SavedGroup("One"), SavedGroup("Any"))]);
+        installed.Should().Equal("b.txt");
+    }
+
+    [Fact]
     public async Task RefusesSavedChoicesOfAnotherInstaller()
     {
         var archive = await AddMod(Steps(Step("S", Group("G", "SelectAny", Option("a")))), "a.txt");

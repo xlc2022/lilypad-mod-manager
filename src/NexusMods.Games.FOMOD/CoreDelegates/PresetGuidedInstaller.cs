@@ -2,6 +2,7 @@ using FomodInstaller.Interface;
 using FomodInstaller.Scripting.XmlScript;
 using NexusMods.Abstractions.GuidedInstallers;
 using NexusMods.Sdk.Jobs;
+using OptionGroupType = NexusMods.Abstractions.GuidedInstallers.OptionGroupType;
 using ScriptOptionGroup = FomodInstaller.Scripting.XmlScript.OptionGroup;
 using ScriptOptionType = FomodInstaller.Scripting.XmlScript.OptionType;
 
@@ -95,7 +96,16 @@ public class PresetGuidedInstaller : IGuidedInstaller
     {
         var choices = installationStep.Groups
             .Zip(_choices[installationStep.Index])
-            .SelectMany(static tuple => tuple.Second.Select(position => new SelectedOption(tuple.First.Id, tuple.First.Options[position].Id)))
+            .SelectMany(static tuple =>
+            {
+                var (group, positions) = tuple;
+
+                // Nobody can leave such a group empty, so the user of the preset didn't see it. It keeps the installer's default.
+                var options = group.Type == OptionGroupType.ExactlyOne && positions.Length == 0
+                    ? group.Options.Where(static option => option.IsSelected)
+                    : positions.Select(position => group.Options[position]);
+                return options.Select(option => new SelectedOption(group.Id, option.Id));
+            })
             .ToArray();
 
         return Task.FromResult(new UserChoice(new UserChoice.GoToNextStep(choices)));

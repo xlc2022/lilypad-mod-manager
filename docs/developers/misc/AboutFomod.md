@@ -215,7 +215,8 @@ not throw.
 Vortex saves the choices of every page, including the ones that were hidden, so `PresetGuidedInstaller` matches pages by
 position and checks the name. Groups and options are matched by name, and by position if several share a name. Choices
 that don't fit the installer are an error. Pages and options that were used in the saved choices stay available even if a
-condition on another mod isn't met, because that mod can be part of the same collection and not installed yet.
+condition on another mod isn't met, because that mod can be part of the same collection and not installed yet. A
+"select exactly one" group without a saved choice wasn't seen by the curator and keeps the installer's default.
 
 ## Output
 
