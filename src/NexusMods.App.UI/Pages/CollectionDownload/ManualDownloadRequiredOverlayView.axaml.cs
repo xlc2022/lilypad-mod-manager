@@ -46,23 +46,27 @@ public partial class ManualDownloadRequiredOverlayView : ReactiveUserControl<IMa
 
             this.WhenAnyValue(
                 view => view.ViewModel!.IsCheckingFile,
-                view => view.ViewModel!.IsIncorrectFile)
+                view => view.ViewModel!.IsIncorrectFile,
+                view => view.ViewModel!.UnreadableFileError)
                 .SubscribeWithErrorLogging(tuple =>
                 {
-                    var (isCheckingFile, isIncorrectFile) = tuple;
+                    var (isCheckingFile, isIncorrectFile, unreadableFileError) = tuple;
 
-                    var showInfo = !isCheckingFile && !isIncorrectFile;
+                    var showUnreadable = !isCheckingFile && unreadableFileError.Length > 0;
+                    var showInfo = !isCheckingFile && !isIncorrectFile && !showUnreadable;
                     var showChecking = isCheckingFile && !isIncorrectFile;
                     var showError = !isCheckingFile && isIncorrectFile;
                     
                     InfoPanel.IsVisible = showInfo;
                     CheckingPanel.IsVisible = showChecking;
                     ErrorPanel.IsVisible = showError;
+                    UnreadablePanel.IsVisible = showUnreadable;
+                    UnreadableTextBlock.Text = unreadableFileError;
 
                     ButtonOpenBrowser.IsVisible = showInfo;
                     ButtonAddFile.IsVisible = showInfo;
 
-                    ButtonTryAgain.IsVisible = showError;
+                    ButtonTryAgain.IsVisible = showError || showUnreadable;
                 }).AddTo(disposables);
         });
     }

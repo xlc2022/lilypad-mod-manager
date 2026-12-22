@@ -37,7 +37,6 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
 {
     private static readonly CardViewModelComparer CardComparerInstance = new();
     private readonly CompositeDisposable _compositeDisposable;
-    private readonly GameInstallation _gameInstallation;
     private readonly IWindowManager _windowManager;
     private readonly ReadOnlyObservableCollection<IViewModelInterface> _loadoutCardViewModels;
     private readonly ReadOnlyObservableCollection<IViewModelInterface> _cardViewModels;
@@ -46,22 +45,28 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
     public ReadOnlyObservableCollection<IViewModelInterface> CardViewModels => _cardViewModels;
 
 
-    public GameLoadoutsSectionEntryViewModel(GameInstallation gameInstallation, IConnection conn, IServiceProvider serviceProvider, IWindowManager windowManager)
+    /// <param name="anyLoadout">Any loadout of the game.</param>
+    public GameLoadoutsSectionEntryViewModel(Loadout.ReadOnly anyLoadout, IConnection conn, IServiceProvider serviceProvider, IWindowManager windowManager)
     {
         _compositeDisposable = new CompositeDisposable();
-        _gameInstallation = gameInstallation;
         _windowManager = windowManager;
 
         var loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
-        HeadingText = string.Format(Language.MyLoadoutsGameSectionHeading, _gameInstallation.Game.DisplayName);
+        var game = anyLoadout.Game;
+        var isGameFound = serviceProvider.GetRequiredService<IGameRegistry>().TryGetGameInstallation(anyLoadout, out var gameInstallation);
+
+        var heading = string.Format(Language.MyLoadoutsGameSectionHeading, game.DisplayName);
+        HeadingText = isGameFound ? heading : string.Format(Language.Loadout_GameNotFound__0_, heading);
 
         Loadout.ObserveAll(conn)
-            .Filter(l => l.IsVisible() && l.InstallationInstance.Locations[LocationId.Game].Path == _gameInstallation.Locations[LocationId.Game].Path)
+            .Filter(l => l.IsVisible() && l.InstallationId == anyLoadout.InstallationId)
             .Transform(loadout =>
                 {
                     return (IViewModelInterface)new LoadoutCardViewModel(loadout, conn, serviceProvider)
                     {
-                        VisitLoadoutCommand = ReactiveCommand.Create(() => NavigateToLoadout(loadout)),
+                        VisitLoadoutCommand = isGameFound
+                            ? ReactiveCommand.Create(() => NavigateToLoadout(loadout))
+                            : ReactiveCommand.CreateFromTask(() => MessageBoxOkViewModel.Show(serviceProvider, Language.Loadout_GameNotFound_Title, string.Format(Language.Loadout_GameNotFound_Description, game.DisplayName))),
                     };
                 }
             )
@@ -69,16 +74,20 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             .Subscribe()
             .DisposeWith(_compositeDisposable);
 
-        var createNewLoadoutCard = new CreateNewLoadoutCardViewModel()
+        // Loadouts can only be created for a game that is there
+        if (gameInstallation is not null)
         {
-            AddLoadoutCommand = ReactiveCommand.CreateFromTask(async () =>
+            var createNewLoadoutCard = new CreateNewLoadoutCardViewModel()
             {
-                await loadoutManager.CreateLoadout(_gameInstallation);
-            }),
-            ImportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ImportLoadout(serviceProvider)),
-        };
+                AddLoadoutCommand = ReactiveCommand.CreateFromTask(async () =>
+                {
+                    await loadoutManager.CreateLoadout(gameInstallation);
+                }),
+                ImportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ImportLoadout(serviceProvider, gameInstallation)),
+            };
 
-        _cardViewModelsSourceList.Add(createNewLoadoutCard);
+            _cardViewModelsSourceList.Add(createNewLoadoutCard);
+        }
 
         _cardViewModelsSourceList.Connect()
             .Merge(_loadoutCardViewModels.ToObservableChangeSet())
@@ -112,7 +121,7 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
     }
 
 
-    private async Task ImportLoadout(IServiceProvider serviceProvider)
+    private async Task ImportLoadout(IServiceProvider serviceProvider, GameInstallation gameInstallation)
     {
         var avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
         var paths = await avaloniaInterop.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -142,9 +151,9 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
                 // The file hash database is frozen, so a store patch released after it was built isn't in it and
                 // the app can't name this machine's version. Ask the user to name it, so the loadout records a
                 // version instead of an unknown one. Games that report their installed version don't need it.
-                () => _gameInstallation.Game is IHaveInstalledGameVersion
+                () => gameInstallation.Game is IHaveInstalledGameVersion
                     ? Task.FromResult<VanityVersion?>(null)
-                    : AskForUnknownGameVersion(serviceProvider, manifest, _gameInstallation)
+                    : AskForUnknownGameVersion(serviceProvider, manifest, gameInstallation)
             );
             if (options is null) return;
 
@@ -158,7 +167,7 @@ public class GameLoadoutsSectionEntryViewModel : AViewModel<IGameLoadoutsSection
             try
             {
                 result = await RunUnlessCancelledByUser(
-                    token => Task.Run(() => importer.Import(paths[0], _gameInstallation, options, token)),
+                    token => Task.Run(() => importer.Import(paths[0], gameInstallation, options, token)),
                     progress.CancellationToken
                 );
             }

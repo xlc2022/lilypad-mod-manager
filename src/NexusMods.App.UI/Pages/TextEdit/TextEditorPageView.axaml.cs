@@ -63,6 +63,13 @@ public partial class TextEditorPageView : ReactiveUserControl<ITextEditorPageVie
             this.BindCommand(ViewModel, vm => vm.SaveCommand, view => view.SaveButton)
                 .DisposeWith(disposables);
 
+            // errors
+            this.OneWayBind(ViewModel, vm => vm.ErrorMessage, view => view.ErrorText.Text)
+                .DisposeWith(disposables);
+
+            this.OneWayBind(ViewModel, vm => vm.ErrorMessage, view => view.ErrorText.IsVisible, static message => message.Length > 0)
+                .DisposeWith(disposables);
+
             // misc properties
             this.OneWayBind(ViewModel, vm => vm.IsReadOnly, view => view.TextEditor.IsReadOnly)
                 .DisposeWith(disposables);

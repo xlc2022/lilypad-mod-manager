@@ -25,18 +25,20 @@ public static class IJobMonitorExtensions
     }
 
     /// <summary>
-    /// Returns true if there is a job which satisfies the given predicate.
+    /// Returns whether there is an active job which satisfies the given predicate. The current state comes first, then every change.
     /// </summary>
     public static IObservable<bool> HasActiveJob<TJobType>(this IJobMonitor jobMonitor, Func<TJobType, bool> predicate)
         where TJobType : IJobDefinition
     {
         return jobMonitor
             .ObserveActiveJobs<TJobType>()
+            .StartWithEmpty()
             .QueryWhenChanged(query => query.Items.Any(x =>
             {
                 if (x.Definition is not TJobType concrete) return false;
                 return predicate(concrete);
-            }));
+            }))
+            .DistinctUntilChanged();
     }
     
     /// <summary>

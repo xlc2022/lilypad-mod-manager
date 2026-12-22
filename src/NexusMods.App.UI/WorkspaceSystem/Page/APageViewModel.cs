@@ -88,5 +88,5 @@ public abstract class APageViewModel<TInterface> : AViewModel<TInterface>, IPage
     protected PageIdBundle IdBundle => new(WindowId, WorkspaceId, PanelId, TabId);
 
     /// <inheritdoc/>
-    public virtual bool CanClose() => true;
+    public virtual bool CanClose(Action closeAfterConfirmation) => true;
 }

@@ -41,6 +41,12 @@ public class SortTests
     }
 
     [Fact]
+    public void NoItems()
+    {
+        new Sorter().Sort<Item, string>(new List<Item>(), x => x.Id, x => x.Rules).Should().BeEmpty();
+    }
+
+    [Fact]
     public void FirstItemsComeFirst()
     {
         var data = new List<Item>

@@ -362,6 +362,33 @@
     <data name="ViewModFilesView_Locations" xml:space="preserve">
         <value>Location:</value>
     </data>
+    <data name="TextEditorPage_FileRemoved" xml:space="preserve">
+        <value>This file is no longer in the loadout, so changes can't be saved. Copy any text you want to keep.</value>
+    </data>
+    <data name="TextEditorPage_FileTooLarge" xml:space="preserve">
+        <value>This file is larger than {0} and can't be opened in the text editor.</value>
+    </data>
+    <data name="TextEditorPage_NotUnicodeText" xml:space="preserve">
+        <value>This file isn't Unicode text (UTF-8, UTF-16 or UTF-32), so it can't be opened here: saving it would damage it.</value>
+    </data>
+    <data name="TextEditorPage_LoadFailed" xml:space="preserve">
+        <value>This file couldn't be opened: {0}</value>
+    </data>
+    <data name="TextEditorPage_SaveFailed" xml:space="preserve">
+        <value>Your changes couldn't be saved: {0}</value>
+    </data>
+    <data name="TextEditorPage_UnsavedChanges_Title" xml:space="preserve">
+        <value>Unsaved changes</value>
+    </data>
+    <data name="TextEditorPage_UnsavedChanges_Description" xml:space="preserve">
+        <value>{0} has changes that aren't saved. Do you want to save them?</value>
+    </data>
+    <data name="TextEditorPage_UnsavedChanges_Discard" xml:space="preserve">
+        <value>Discard changes</value>
+    </data>
+    <data name="TextEditorPage_UnsavedChanges_Save" xml:space="preserve">
+        <value>Save</value>
+    </data>
     <data name="ApplyControlViewModel__ACTIVATE_LOADOUT" xml:space="preserve">
         <value>Activate Loadout</value>
     </data>
@@ -425,6 +452,15 @@
     </data>
     <data name="DiagnosticListView_DiagnosticListView_There_are_no_diagnostics" xml:space="preserve">
         <value>There are no diagnostics</value>
+    </data>
+    <data name="DiagnosticListView_Checking" xml:space="preserve">
+        <value>Checking your loadout…</value>
+    </data>
+    <data name="DiagnosticListView_Failed_Title" xml:space="preserve">
+        <value>The health check couldn't be completed</value>
+    </data>
+    <data name="DiagnosticListView_Failed_Text" xml:space="preserve">
+        <value>Some checks failed, so there may be problems that aren't listed here. The log file has the details.</value>
     </data>
     <data name="IngestButtonTextBlock_Text" xml:space="preserve">
         <value>Ingest</value>
@@ -726,6 +762,15 @@
         <value>{0} Loadouts</value>
         <comment>Where {0} is the name of the game</comment>
     </data>
+    <data name="Loadout_GameNotFound__0_" xml:space="preserve">
+        <value>{0} (game not found)</value>
+    </data>
+    <data name="Loadout_GameNotFound_Title" xml:space="preserve">
+        <value>Game not found</value>
+    </data>
+    <data name="Loadout_GameNotFound_Description" xml:space="preserve">
+        <value>{0} couldn't be found on this computer. Install it again or connect the drive it is on, then restart the app. The loadout is kept until then.</value>
+    </data>
     <data name="CreateNewLoadoutCarViewTexBlock" xml:space="preserve">
         <value>Create new</value>
     </data>
@@ -883,6 +928,21 @@ To apply changes or launch the game again, please close the game first.</value>
     <data name="CollectionDownloadViewModel_InstallOptional" xml:space="preserve">
         <value>Install all optional</value>
     </data>
+    <data name="CollectionDownloadViewModel_SomeModsNotDownloaded_Title" xml:space="preserve">
+        <value>Some mods weren't downloaded</value>
+    </data>
+    <data name="CollectionDownloadViewModel_SomeModsNotDownloaded_Description" xml:space="preserve">
+        <value>These mods couldn't be downloaded:</value>
+    </data>
+    <data name="CollectionDownloadViewModel_SomeModsNotInstalled_Title" xml:space="preserve">
+        <value>Some mods weren't installed</value>
+    </data>
+    <data name="CollectionDownloadViewModel_SomeModsNotInstalled_Description" xml:space="preserve">
+        <value>These mods couldn't be installed:</value>
+    </data>
+    <data name="CollectionDownloadViewModel_SomeRequiredModsNotInstalled_Description" xml:space="preserve">
+        <value>The collection stays switched off until all required mods are installed. These mods couldn't be installed:</value>
+    </data>
 
 
     <data name="RemoveGameOverlayView_Title" xml:space="preserve">
@@ -946,6 +1006,9 @@ To apply changes or launch the game again, please close the game first.</value>
     </data>
     <data name="ManualDownloadRequiredOverlayView_ErrorReportBugText" xml:space="preserve">
         <value>Report bug</value>
+    </data>
+    <data name="ManualDownloadRequiredOverlayView_UnreadableTitle" xml:space="preserve">
+        <value>The file couldn't be read</value>
     </data>
 
     <data name="CollectionComponents_ExternalDownloadAction_ToolTip" xml:space="preserve">
@@ -1081,6 +1144,12 @@ Keep the downloaded files in your library in case you want to retry the installa
     </data>
     <data name="Library_Update_SomeInstallsFailed_KeepFiles" xml:space="preserve">
         <value>Keep failed updates</value>
+    </data>
+    <data name="Library_SomeModsNotInstalled_Title" xml:space="preserve">
+        <value>Some mods weren't installed</value>
+    </data>
+    <data name="Library_SomeModsNotInstalled_Description" xml:space="preserve">
+        <value>These mods couldn't be installed:</value>
     </data>
     <data name="Library_Update_InstalledInMultipleCollections_Title" xml:space="preserve">
         <value>Updating mods installed in multiple collections</value>
@@ -1259,6 +1328,9 @@ Keep the downloaded files in your library in case you want to retry the installa
     <data name="ToastNotification_Collection_status_changed_to__0__" xml:space="preserve">
         <value>Collection status changed to {0} </value>
     </data>
+    <data name="ToastNotification_Collection_status_not_changed" xml:space="preserve">
+        <value>The collection's visibility couldn't be changed</value>
+    </data>
     <data name="CollectionStatus_Listed" xml:space="preserve">
         <value>Listed</value>
     </data>
@@ -1339,6 +1411,12 @@ Keep the downloaded files in your library in case you want to retry the installa
     </data>
     <data name="CollectionLoadoutView_Required" xml:space="preserve">
         <value>Required</value>
+    </data>
+    <data name="FileConflictsView_Help_Title" xml:space="preserve">
+        <value>How file conflicts work</value>
+    </data>
+    <data name="FileConflictsView_Help_Body" xml:space="preserve">
+        <value>When several mods contain the same file, only one of them can be used. The mod with the higher priority number wins. Drag a mod or use its arrows to change its number, and use "View conflicts" to see which files it shares with other mods.</value>
     </data>
     <data name="CollectionDownloadView_Menu_ViewOnNexusMods" xml:space="preserve">
         <value>View on Nexus Mods</value>

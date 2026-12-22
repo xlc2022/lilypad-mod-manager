@@ -53,6 +53,46 @@
                                    Description="{x:Static resources:Language.DiagnosticListView_Page_Description}"
                                    Icon="{x:Static icons:IconValues.PictogramHealth}"/> 
 
+            <Border
+                x:Name="CheckingBorder"
+                DockPanel.Dock="Top"
+                IsVisible="False"
+                Margin="0,16,0,0"
+                CornerRadius="4"
+                BorderThickness="2"
+                Padding="24"
+                BorderBrush="{StaticResource StrokeTranslucentWeakBrush}">
+                <TextBlock
+                    Theme="{StaticResource HeadingXSSemiTheme}"
+                    Foreground="{StaticResource NeutralTranslucentStrongBrush}"
+                    Text="{x:Static resources:Language.DiagnosticListView_Checking}"
+                    TextWrapping="Wrap" />
+            </Border>
+
+            <!-- also shown above the problems that the other checks found -->
+            <Border
+                x:Name="FailedBorder"
+                DockPanel.Dock="Top"
+                IsVisible="False"
+                Margin="0,16,0,0"
+                CornerRadius="4"
+                BorderThickness="2"
+                Padding="24"
+                BorderBrush="{StaticResource DangerStrongBrush}">
+                <StackPanel Orientation="Vertical" Spacing="8">
+                    <TextBlock
+                        Theme="{StaticResource HeadingXSSemiTheme}"
+                        Foreground="{StaticResource NeutralTranslucentStrongBrush}"
+                        Text="{x:Static resources:Language.DiagnosticListView_Failed_Title}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Theme="{StaticResource BodyLGNormalTheme}"
+                        Foreground="{StaticResource NeutralSubduedBrush}"
+                        Text="{x:Static resources:Language.DiagnosticListView_Failed_Text}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
             <controls:EmptyState x:Name="EmptyState"
                                  Margin="0"
                                  Padding="0"
@@ -84,6 +124,8 @@
 
                 <controls:EmptyState.Subtitle>
                     <Border
+                        x:Name="PassedBorder"
+                        IsVisible="False"
                         VerticalAlignment="Top"
                         Margin="0,16,0,0"
                         CornerRadius="4"

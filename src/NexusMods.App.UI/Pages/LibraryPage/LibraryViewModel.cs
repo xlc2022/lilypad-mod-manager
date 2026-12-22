@@ -252,15 +252,7 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
                 onNextAsync: async (message, cancellationToken) =>
                 {
                     await message.Match(
-                        async installMessage =>
-                        {
-                            foreach (var id in installMessage.Ids)
-                            {
-                                var libraryItem = LibraryItem.Load(_connection.Db, id);
-                                if (!libraryItem.IsValid()) continue;
-                                await InstallLibraryItem(libraryItem, _loadout, GetInstallationTarget(), cancellationToken);
-                            }
-                        },
+                        async installMessage => await InstallItems(installMessage.Ids, GetInstallationTarget(), useAdvancedInstaller: false, cancellationToken),
                         async updateAndReplaceMessage => await HandleUpdateAndReplaceMessage(updateAndReplaceMessage, cancellationToken),
                         async updateAndKeepOldMessage => await HandleUpdateAndKeepOldMessage(updateAndKeepOldMessage, cancellationToken),
                         async viewChangelogMessage => await HandleViewChangelogMessage(viewChangelogMessage, cancellationToken),
@@ -282,6 +274,9 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
                 .Subscribe()
                 .AddTo(disposables);
 
+            // The collection can have been renamed or removed since the page was last open
+            SelectedInstallationTarget = _installationTargets.FirstOrDefault(target => target.Id == SelectedInstallationTarget?.Id);
+
             CollectionRevisionMetadata.ObserveAll(_connection)
                 .FilterImmutable(revision => revision.Collection.GameId == game.NexusModsGameId)
                 .OnUI()
@@ -299,8 +294,9 @@ public class LibraryViewModel : APageViewModel<ILibraryViewModel>, ILibraryViewM
                 .AddTo(disposables);
             
             // Update the selection count based on the selected models
+            // (the adapter drops the selection when the page is left, so the count starts over on return)
             Adapter.SelectedModels
-                .ObserveChanged()
+                .ObserveCountChanged(notifyCurrentCount: true)
                 .ObserveOnUIThreadDispatcher()
                 .Subscribe(_ => 
                 {
@@ -738,9 +734,9 @@ After asking design, we're choosing to simply open the mod page for now.
         if (ids.Length == 0) return;
         
         var toRemove = ids.Select(id => LibraryItem.Load(_connection.Db, id)).ToArray();
-        await LibraryItemRemover.RemoveAsync(_connection, _serviceProvider.GetRequiredService<IOverlayController>(), _libraryService, toRemove);
+        var isRemoved = await LibraryItemRemover.RemoveAsync(_connection, _serviceProvider.GetRequiredService<IOverlayController>(), _libraryService, toRemove);
 
-        _notificationService.ShowToast(Language.ToastNotification_Items_deleted);
+        if (isRemoved) _notificationService.ShowToast(Language.ToastNotification_Items_deleted);
     }
     
     private async ValueTask HandleHideUpdatesMessage(HideUpdatesMessage hideUpdatesMessage, CancellationToken cancellationToken)
@@ -830,14 +826,52 @@ After asking design, we're choosing to simply open the mod page for now.
             .Where(x => x.IsValid())
             .ToArray();
 
-        await Parallel.ForAsync(
-            fromInclusive: 0,
-            toExclusive: items.Length,
-            body: (i, innerCancellationToken) => InstallLibraryItem(items[i], _loadout, targetLoadoutGroup, innerCancellationToken, useAdvancedInstaller),
-            cancellationToken: cancellationToken
+        var failures = await InstallAll(
+            _loadoutManager,
+            items,
+            _loadout,
+            targetLoadoutGroup,
+            useAdvancedInstaller ? _advancedInstaller : null,
+            _serviceProvider.GetRequiredService<ILogger<LibraryViewModel>>(),
+            cancellationToken
         );
-        
-        var targetCollection = LoadoutItem.Load(db, targetLoadoutGroup);
+
+        if (failures.Count > 0) await FailedModsMessage.Show(_serviceProvider, Language.Library_SomeModsNotInstalled_Title, Language.Library_SomeModsNotInstalled_Description, failures);
+    }
+
+    /// <summary>
+    /// Installs every item, and returns the ones that couldn't be installed.
+    /// </summary>
+    internal static async Task<IReadOnlyCollection<FailedMod>> InstallAll(
+        ILoadoutManager loadoutManager,
+        LibraryItem.ReadOnly[] items,
+        LoadoutId loadout,
+        LoadoutItemGroupId targetLoadoutGroup,
+        ILibraryItemInstaller? installer,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        var failures = new ConcurrentBag<FailedMod>();
+
+        await Parallel.ForEachAsync(items, cancellationToken, async (libraryItem, _) =>
+        {
+            try
+            {
+                await loadoutManager.InstallItem(libraryItem, loadout, parent: targetLoadoutGroup, installer: installer);
+            }
+            catch (OperationCanceledException)
+            {
+                // User cancelled the installation - this is expected behavior, don't show error
+                logger.LogInformation("Installation of {LibraryItem} was cancelled by user", libraryItem.Name);
+            }
+            catch (Exception e)
+            {
+                logger.LogError(e, "Failed to install {LibraryItem}", libraryItem.Name);
+                failures.Add(FailedMod.Create(libraryItem.Name, e));
+            }
+        });
+
+        return failures;
     }
 
     private LibraryItemId[] GetSelectedIds()
@@ -872,33 +906,13 @@ After asking design, we're choosing to simply open the mod page for now.
         return InstallItems(GetSelectedIds(), GetInstallationTarget(), useAdvancedInstaller, cancellationToken);
     }
 
-    private async ValueTask InstallLibraryItem(
-        LibraryItem.ReadOnly libraryItem,
-        LoadoutId loadout,
-        LoadoutItemGroupId targetLoadoutGroup,
-        CancellationToken cancellationToken,
-        bool useAdvancedInstaller = false)
-    {
-        try
-        {
-            await _loadoutManager.InstallItem(libraryItem, loadout, parent: targetLoadoutGroup, installer: useAdvancedInstaller ? _advancedInstaller : null);
-            var targetCollection  = LoadoutItem.Load(_connection.Db, targetLoadoutGroup);
-        }
-        catch (OperationCanceledException)
-        {
-            // User cancelled the installation - this is expected behavior, don't show error
-            var logger = _serviceProvider.GetRequiredService<ILogger<LibraryViewModel>>();
-            logger.LogInformation("Installation of {LibraryItem} was cancelled by user", libraryItem.Name);
-        }
-    }
-
     private async ValueTask RemoveSelectedItems(CancellationToken cancellationToken)
     {
         var db = _connection.Db;
         var toRemove = GetSelectedIds().Select(id => LibraryItem.Load(db, id)).ToArray();
-        await LibraryItemRemover.RemoveAsync(_connection, _serviceProvider.GetRequiredService<IOverlayController>(), _libraryService, toRemove);
+        var isRemoved = await LibraryItemRemover.RemoveAsync(_connection, _serviceProvider.GetRequiredService<IOverlayController>(), _libraryService, toRemove);
         
-        _notificationService.ShowToast(Language.ToastNotification_Items_deleted);
+        if (isRemoved) _notificationService.ShowToast(Language.ToastNotification_Items_deleted);
     }
 
     private async ValueTask AddFilesFromDisk(IStorageProvider storageProvider, CancellationToken cancellationToken)
@@ -1035,11 +1049,13 @@ After asking design, we're choosing to simply open the mod page for now.
     private async ValueTask RemoveOldLibraryItemsIfNotInReadOnlyCollections(IEnumerable<DownloadedProcessingResult> oldToNewLibraryMapping)
     {
         var oldItemsToRemove = new List<LibraryItem.ReadOnly>();
+        var db = _connection.Db;
         
         foreach (var item in oldToNewLibraryMapping)
         {
             // If the new item is not valid (e.g. replace failed), and user chose to 'delete new files' we skip it.
-            if (!item.NewItem.IsValid())
+            // (the item itself was read before the user chose, so it has to be looked up again)
+            if (!LibraryItem.Load(db, item.NewItem.Id).IsValid())
                 continue;
             
             // Check if the old item is still linked to any collections

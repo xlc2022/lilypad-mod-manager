@@ -41,32 +41,31 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
         LoadoutVal = loadout;
         _logger = serviceProvider.GetRequiredService<ILogger<LoadoutCardViewModel>>();
         _loadoutManager = serviceProvider.GetRequiredService<ILoadoutManager>();
-        var applyService = serviceProvider.GetRequiredService<ISynchronizerService>();
         LoadoutName = loadout.Name;
         var badgeVm = serviceProvider.GetRequiredService<ILoadoutBadgeViewModel>();
         badgeVm.LoadoutValue = loadout;
         LoadoutBadgeViewModel = badgeVm;
         
-        DeleteLoadoutCommand = ReactiveCommand.CreateFromTask(() =>
+        DeleteLoadoutCommand = ReactiveCommand.CreateFromTask(() => RunIfGameIsFound(loadout, serviceProvider, () =>
             {
                 IsDeleting = true;
                 return DeleteLoadout(loadout);
             }
-        );
+        ));
         
-        CloneLoadoutCommand = ReactiveCommand.CreateFromTask(() =>
+        CloneLoadoutCommand = ReactiveCommand.CreateFromTask(() => RunIfGameIsFound(loadout, serviceProvider, () =>
             {
                 return CopyLoadout(loadout);
             }
-        );
+        ));
         
         RenameLoadoutCommand = ReactiveCommand.CreateFromTask(() => RenameLoadout(loadout, serviceProvider));
-        ExportLoadoutCommand = ReactiveCommand.CreateFromTask(() => ExportLoadout(loadout, serviceProvider));
-        CompareSetupCommand = ReactiveCommand.CreateFromTask(() => CompareSetup(loadout, serviceProvider));
+        ExportLoadoutCommand = ReactiveCommand.CreateFromTask(() => RunIfGameIsFound(loadout, serviceProvider, () => ExportLoadout(loadout, serviceProvider)));
+        CompareSetupCommand = ReactiveCommand.CreateFromTask(() => RunIfGameIsFound(loadout, serviceProvider, () => CompareSetup(loadout, serviceProvider)));
 
         this.WhenActivated(d =>
         {
-            Observable.FromAsync(() => LoadImage(loadout.InstallationInstance))
+            Observable.FromAsync(() => LoadImage(loadout.Game))
                 .OnUI()
                 .BindToVM(this, x => x.LoadoutImage)
                 .DisposeWith(d);
@@ -77,8 +76,9 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
                 .BindToVM(this, x => x.LoadoutName)
                 .DisposeWith(d);
             
-            applyService.LastAppliedRevisionFor(loadout.InstallationInstance)
-                .Select(rev => rev.Id == loadout.LoadoutId)
+            // Read from the database, because the game can be missing
+            GameInstallMetadata.Observe(conn, loadout.InstallationId)
+                .Select(metadata => GameInstallMetadata.LastSyncedLoadout.TryGetValue(metadata, out var appliedLoadoutId) && appliedLoadoutId == loadout.Id)
                 .OnUI()
                 .BindToVM(this, x => x.IsLoadoutApplied)
                 .DisposeWith(d);
@@ -158,23 +158,33 @@ public class LoadoutCardViewModel : AViewModel<ILoadoutCardViewModel>, ILoadoutC
         return string.Format(Language.LoadoutCardViewModel_FormatLastAppliedTime_Last_applied__0_, stringTime);
     }
 
-    private async Task<Bitmap?> LoadImage(GameInstallation source)
+    private async Task<Bitmap?> LoadImage(IGameData game)
     {
         return await Task.Run(async () =>
         {
             try
             {
-                var stream = await source.GetGame().IconImage.GetStreamAsync();
+                var stream = await game.IconImage.GetStreamAsync();
                 return Bitmap.DecodeToWidth(stream, (int) ImageSizes.GameThumbnail.Width);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "While loading game image for {GameName}", source.Game.DisplayName);
+                _logger.LogError(ex, "While loading game image for {GameName}", game.DisplayName);
                 return null;
             }
         });
     }
     
+    /// <summary>
+    /// Runs an operation that needs the game folder, or tells the user that the game can't be found.
+    /// </summary>
+    private static Task RunIfGameIsFound(Loadout.ReadOnly loadout, IServiceProvider serviceProvider, Func<Task> operation)
+    {
+        if (serviceProvider.GetRequiredService<IGameRegistry>().TryGetGameInstallation(loadout, out _)) return operation();
+
+        return MessageBoxOkViewModel.Show(serviceProvider, Language.Loadout_GameNotFound_Title, string.Format(Language.Loadout_GameNotFound_Description, loadout.Game.DisplayName));
+    }
+
     private Task DeleteLoadout(Loadout.ReadOnly loadout)
     {
         return Task.Run(() => _loadoutManager.DeleteLoadout(loadout));

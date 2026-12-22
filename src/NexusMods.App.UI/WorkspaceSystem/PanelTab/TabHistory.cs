@@ -45,9 +45,11 @@ internal class TabHistory : ReactiveObject
     public ReactiveCommand<Unit, Unit> GoForwardCommand { get; }
 
     private readonly Action<PageData> _openPageFunc;
-    public TabHistory(Action<PageData> openPageFunc)
+    private readonly Func<Action, bool> _canClosePageFunc;
+    public TabHistory(Action<PageData> openPageFunc, Func<Action, bool> canClosePageFunc)
     {
         _openPageFunc = openPageFunc;
+        _canClosePageFunc = canClosePageFunc;
 
         var canGoBack = this.WhenAnyValue(
             vm => vm.Position,
@@ -64,6 +66,9 @@ internal class TabHistory : ReactiveObject
 
     private void TraverseHistory(int offset)
     {
+        // Ask before the position moves: the current page stays if the user cancels
+        if (!_canClosePageFunc(() => TraverseHistory(offset))) return;
+
         var currentPosition = Position;
         var nextPosition = currentPosition+ offset;
         var index = nextPosition % Limit;

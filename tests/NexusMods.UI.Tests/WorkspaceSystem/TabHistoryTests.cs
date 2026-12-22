@@ -4,7 +4,7 @@ using NexusMods.App.UI.WorkspaceSystem;
 
 namespace NexusMods.UI.Tests.WorkspaceSystem;
 
-public class TabHistoryTests
+public class TabHistoryTests : AUiTest
 {
     private record NumberedPageContext(int Number) : IPageFactoryContext;
 
@@ -16,13 +16,13 @@ public class TabHistoryTests
     private readonly List<int> _opened = [];
     private readonly TabHistory _history;
 
-    public TabHistoryTests()
+    public TabHistoryTests(IServiceProvider provider) : base(provider)
     {
         _history = new TabHistory(pageData =>
         {
             _opened.Add(((NumberedPageContext)pageData.Context).Number);
             _history!.AddToHistory(pageData);
-        });
+        }, canClosePageFunc: _ => true);
     }
 
     private void Visit(int number) => Visit(new NumberedPageContext(number));
@@ -66,4 +66,45 @@ public class TabHistoryTests
         await GoBackUntilDisabled();
         _opened.Should().Equal(7, 6, 5, 4);
     }
+
+    [Fact]
+    public async Task GoingBackWaitsUntilThePageCanBeClosed()
+    {
+        await OnUi(() =>
+        {
+            var first = CreatePageData();
+            var second = CreatePageData();
+
+            List<PageData> opened = [];
+            Action? continueAfterConfirmation = null;
+            var hasUnsavedEdits = true;
+
+            var history = new TabHistory(opened.Add, close =>
+            {
+                continueAfterConfirmation = close;
+                return !hasUnsavedEdits;
+            });
+            history.AddToHistory(first);
+            history.AddToHistory(second);
+
+            history.GoBackCommand.Execute().Subscribe();
+            opened.Should().BeEmpty();
+
+            // The user cancelled: the page is still the current one, so going back still leads to the first
+            history.GoBackCommand.Execute().Subscribe();
+            opened.Should().BeEmpty();
+
+            hasUnsavedEdits = false;
+            continueAfterConfirmation!();
+            opened.Should().ContainSingle().Which.Should().BeSameAs(first);
+        });
+    }
+
+    private static PageData CreatePageData() => new()
+    {
+        FactoryId = PageFactoryId.From(Guid.NewGuid()),
+        Context = new TestContext(),
+    };
+
+    private record TestContext : IPageFactoryContext;
 }

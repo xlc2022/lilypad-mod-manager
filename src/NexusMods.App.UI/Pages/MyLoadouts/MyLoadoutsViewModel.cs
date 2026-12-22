@@ -32,11 +32,11 @@ public class MyLoadoutsViewModel : APageViewModel<IMyLoadoutsViewModel>, IMyLoad
         {
             Loadout.ObserveAll(conn)
                 .Filter(l => l.IsVisible())
-                .DistinctValues(loadout => loadout.InstallationInstance)
-                .Transform(managedGameInstall =>
+                .Group(loadout => loadout.InstallationId)
+                .Transform(group =>
                     {
                         return (IGameLoadoutsSectionEntryViewModel)new GameLoadoutsSectionEntryViewModel(
-                            managedGameInstall,
+                            group.Cache.Items.First(),
                             conn,
                             serviceProvider,
                             windowManager

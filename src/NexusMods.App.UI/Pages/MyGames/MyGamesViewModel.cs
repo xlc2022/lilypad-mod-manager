@@ -130,7 +130,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                             vm.IsAddedFolder = _gameFolderService.IsAddedFolder(installation);
                             vm.ForgetFolderCommand = ReactiveCommand.CreateFromTask(async () => await ForgetFolder(installation));
 
-                            vm.AddGameCommand = ReactiveCommand.CreateFromTask(async () => await AddGameHandler(installation, vm));
+                            vm.AddGameCommand = ReactiveCommand.CreateFromTask(async () => await RunForCard(installation, vm, "Couldn't add the game", () => AddGameHandler(installation, vm)));
 
                             vm.RemoveAllLoadoutsCommand = ReactiveCommand.CreateFromTask(async () =>
                             {
@@ -152,10 +152,12 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                                 var result = await overlayController.EnqueueAndWait(overlay);
                                 if (!result.ShouldRemoveGame) return;
 
-                                vm.State = GameWidgetState.RemovingGame;
-                                await Task.Run(async () => await RemoveGame(installation, shouldDeleteDownloads: result.ShouldDeleteDownloads, filesToDelete, collections));
-                                vm.State = GameWidgetState.DetectedGame;
-
+                                await RunForCard(installation, vm, "Couldn't remove the game", async () =>
+                                {
+                                    vm.State = GameWidgetState.RemovingGame;
+                                    await Task.Run(async () => await RemoveGame(installation, shouldDeleteDownloads: result.ShouldDeleteDownloads, filesToDelete, collections));
+                                    vm.State = GameWidgetState.DetectedGame;
+                                });
                             });
 
                             vm.ViewGameCommand = ReactiveCommand.Create(() =>
@@ -164,7 +166,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                             });
 
                             vm.IsManagedObservable = Loadout.ObserveAll(conn)
-                                .Filter(l => l.IsVisible() && l.InstallationInstance.Game.GameId == installation.Game.GameId && l.InstallationInstance.LocatorResult.Store == installation.LocatorResult.Store)
+                                .Filter(l => IsLoadoutOf(l, installation))
                                 .Count()
                                 .Select(c => c > 0);
 
@@ -225,6 +227,37 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
                 });
             }
         );
+    }
+
+    /// <summary>
+    /// Whether it's a visible loadout of the installation. Loadouts of games that can't be found belong to none.
+    /// </summary>
+    private bool IsLoadoutOf(Loadout.ReadOnly loadout, GameInstallation installation)
+    {
+        return loadout.IsVisible() &&
+               _gameRegistry.TryGetGameInstallation(loadout, out var found) &&
+               found.Game.GameId == installation.Game.GameId &&
+               found.LocatorResult.Store == installation.LocatorResult.Store;
+    }
+
+    /// <summary>
+    /// Runs the operation. If it fails, the card goes back to the real state of the game, and the user is told why.
+    /// </summary>
+    private async Task RunForCard(GameInstallation installation, IGameWidgetViewModel vm, string failureTitle, Func<Task> operation)
+    {
+        try
+        {
+            await operation();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to add or remove `{Game}`", installation.Game.DisplayName);
+
+            var isManaged = Loadout.All(_connection.Db).Any(loadout => IsLoadoutOf(loadout, installation));
+            vm.State = isManaged ? GameWidgetState.ManagedGame : GameWidgetState.DetectedGame;
+
+            await ShowMessage(failureTitle, e.Message);
+        }
     }
 
     private bool IsSupported(IGameData game)
@@ -705,7 +738,7 @@ public class MyGamesViewModel : APageViewModel<IMyGamesViewModel>, IMyGamesViewM
         }
 
         // no applied loadout, return the first one
-        var loadout = Loadout.All(conn.Db).FirstOrOptional(loadout => loadout.IsVisible() && loadout.InstallationInstance.Equals(installation));
+        var loadout = Loadout.All(conn.Db).FirstOrOptional(loadout => IsLoadoutOf(loadout, installation));
         return loadout.HasValue ? loadout.Value.LoadoutId : Optional<LoadoutId>.None;
     }
     
