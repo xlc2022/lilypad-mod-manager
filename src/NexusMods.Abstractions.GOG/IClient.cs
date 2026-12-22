@@ -17,11 +17,6 @@ public interface IClient
     public void AuthUrl(NXMGogAuthUrl url);
 
     /// <summary>
-    /// Initiate the login process.
-    /// </summary>
-    public Task Login(CancellationToken token);
-
-    /// <summary>
     /// Gets all installers.
     /// </summary>
     ValueTask<(OSPlatform OS, Uri DownloadLink)[]> GetInstallers(ProductId productId, CancellationToken cancellationToken);

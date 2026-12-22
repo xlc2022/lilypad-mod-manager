@@ -30,7 +30,6 @@ public static class Verbs
     [Verb("gog login", "Logs into GOG")]
     private static async Task<int> Login(
         [Injected] IRenderer renderer,
-        [Injected] IClient client,
         [Injected] IGogAccount account,
         [Injected] CancellationToken token)
     {
@@ -38,17 +37,16 @@ public static class Verbs
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(token);
         limited.CancelAfter(LoginTimeout);
 
-        await client.Login(limited.Token);
-        token.ThrowIfCancellationRequested();
-        if (limited.IsCancellationRequested)
+        try
+        {
+            await account.SignInAsync(limited.Token);
+            return 0;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
             await renderer.TextLine("The GOG sign-in was not completed in time. Run the command again to retry.");
             return 1;
         }
-
-        if (account.Current.IsSignedIn) return 0;
-        await renderer.TextLine("The GOG sign-in failed. The log file has the details.");
-        return 1;
     }
 
     private static readonly TimeSpan LoginTimeout = TimeSpan.FromMinutes(5);
