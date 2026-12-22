@@ -5,6 +5,8 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Collections;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Paths;
+using NexusMods.Sdk.Library;
 using Xunit.Abstractions;
 
 namespace NexusMods.DataModel.Tests;
@@ -45,5 +47,19 @@ public class CollectionTests(ITestOutputHelper helper) : AArchivedDatabaseTest(h
         conn.Query<EntityId>($"SELECT Id FROM mdb_LoadoutItemGroup(Db => {conn}) WHERE Parent = {newColl.Id}")
             .Should()
             .HaveCountGreaterThan(0);
+
+        // The bundled mods of the collection now come from archives that hold their files
+        var db = conn.Db;
+        var archives = ManuallyCreatedArchive.All(db).ToArray();
+        archives.Should().NotBeEmpty();
+        foreach (var archive in archives)
+        {
+            var files = archive.AsLibraryArchive().Children.Select(x => x.AsLibraryFile()).ToArray();
+            files.Should().NotBeEmpty();
+
+            var sizes = db.Get(archive.Id).Where(x => x.A == db.AttributeCache.GetAttributeId(LibraryFile.Size.Id)).ToArray();
+            sizes.Should().ContainSingle();
+            archive.AsLibraryArchive().AsLibraryFile().Size.Should().Be(files.Aggregate(Size.Zero, (sum, file) => sum + file.Size));
+        }
     }
 }
