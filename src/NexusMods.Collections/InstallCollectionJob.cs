@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Hashing;
 using System.Text;
@@ -49,6 +50,11 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
     public required LoadoutId TargetLoadout { get; init; }
     public required NexusModsLibrary NexusModsLibrary { get; init; }
     public required ILogger Logger { get; init; }
+
+    /// <summary>
+    /// The mods that couldn't be installed. The job carries on with the others.
+    /// </summary>
+    public ConcurrentBag<FailedMod> Failures { get; } = [];
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
 
     /// <summary>
@@ -153,6 +159,7 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
             catch (Exception e)
             {
                 Logger.LogError(e, "Failed to install `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+                Failures.Add(FailedMod.Create(modAndDownload.Mod.Name, e));
             }
         });
 

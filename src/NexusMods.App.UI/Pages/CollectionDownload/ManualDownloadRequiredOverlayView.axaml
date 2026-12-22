@@ -52,6 +52,12 @@
                     <Setter Property="Theme" Value="{StaticResource HeadingXSSemiTheme}" />
                 </Style>
             </Style>
+
+            <Style Selector="^ StackPanel#UnreadablePanel">
+                <Style Selector="^ > TextBlock#UnreadableTitleTextBlock">
+                    <Setter Property="Theme" Value="{StaticResource HeadingXSSemiTheme}" />
+                </Style>
+            </Style>
         </Style>
 
     </reactive:ReactiveUserControl.Styles>
@@ -107,6 +113,12 @@
                             Type="Tertiary"
                             Fill="Weak"
                             Text="{x:Static resources:Language.ManualDownloadRequiredOverlayView_ErrorReportBugText}" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="UnreadablePanel" Spacing="16">
+                        <TextBlock x:Name="UnreadableTitleTextBlock"
+                                   Text="{x:Static resources:Language.ManualDownloadRequiredOverlayView_UnreadableTitle}" />
+                        <TextBlock x:Name="UnreadableTextBlock" />
                     </StackPanel>
                 </Panel>
             </Border>

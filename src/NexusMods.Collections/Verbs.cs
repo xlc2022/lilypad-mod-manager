@@ -45,9 +45,16 @@ internal static class Verbs
 
         if (loginManager.IsPremium)
         {
-            await collectionDownloader.DownloadItems(revisionMetadata, itemType: CollectionDownloader.ItemType.Required, db: connection.Db,
+            var failedDownloads = await collectionDownloader.DownloadItems(revisionMetadata, itemType: CollectionDownloader.ItemType.Required, db: connection.Db,
                 cancellationToken: token
             );
+
+            if (failedDownloads.Count > 0)
+            {
+                await renderer.TextLine($"{failedDownloads.Count} mods couldn't be downloaded:");
+                await renderer.Table(["Name", "Reason"], failedDownloads.Select(static mod => new object[] { mod.Name, mod.Reason }));
+                return -1;
+            }
         }
         else
         {
@@ -61,7 +68,14 @@ internal static class Verbs
         }
 
         var items = CollectionDownloader.GetItems(revisionMetadata, CollectionDownloader.ItemType.Required);
-        await InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
-        return 0;
+        var installTask = InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
+        await installTask;
+
+        var failedInstalls = installTask.JobDefinition.Failures;
+        if (failedInstalls.IsEmpty) return 0;
+
+        await renderer.TextLine($"{failedInstalls.Count} mods couldn't be installed:");
+        await renderer.Table(["Name", "Reason"], failedInstalls.Select(static mod => new object[] { mod.Name, mod.Reason }));
+        return -1;
     }
 }

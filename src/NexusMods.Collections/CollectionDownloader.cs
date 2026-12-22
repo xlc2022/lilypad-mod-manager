@@ -257,7 +257,8 @@ public class CollectionDownloader
     /// <summary>
     /// Downloads everything in the revision.
     /// </summary>
-    public async ValueTask DownloadItems(
+    /// <returns>The mods that couldn't be downloaded.</returns>
+    public async ValueTask<IReadOnlyCollection<FailedMod>> DownloadItems(
         CollectionRevisionMetadata.ReadOnly revisionMetadata,
         ItemType itemType,
         IDb db,
@@ -274,6 +275,7 @@ public class CollectionDownloader
         };
 
         await _jobMonitor.Begin<DownloadCollectionJob, R3.Unit>(job);
+        return job.Failures;
     }
 
     /// <summary>
