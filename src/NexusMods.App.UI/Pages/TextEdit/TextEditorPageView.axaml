@@ -13,7 +13,7 @@
     mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
     x:Class="NexusMods.App.UI.Pages.TextEdit.TextEditorPageView">
 
-    <Grid RowDefinitions="Auto, *">
+    <Grid RowDefinitions="Auto, Auto, *">
         <Border Grid.Row="0" Classes="Toolbar">
             <StackPanel>
                 <TextBlock x:Name="LanguageNameText" />
@@ -54,7 +54,13 @@
             </StackPanel>
         </Border>
 
-        <avaloniaEdit:TextEditor Grid.Row="1" x:Name="TextEditor"
+        <TextBlock Grid.Row="1" x:Name="ErrorText"
+                   Classes="BodyMDNormal"
+                   Foreground="{StaticResource DangerStrongBrush}"
+                   TextWrapping="Wrap"
+                   Margin="24,24,24,0"/>
+
+        <avaloniaEdit:TextEditor Grid.Row="2" x:Name="TextEditor"
                                  ShowLineNumbers="True"
                                  HorizontalScrollBarVisibility="Auto"
                                  VerticalScrollBarVisibility="Visible"
