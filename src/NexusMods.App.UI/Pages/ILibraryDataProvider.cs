@@ -24,6 +24,9 @@ public interface ILibraryDataProvider
 {
     IObservable<IChangeSet<CompositeItemModel<EntityId>, EntityId>> ObserveLibraryItems(LibraryFilter libraryFilter);
 
+    /// <summary>
+    /// Observes how many items the library shows. Starts with the current count, never with a part of it.
+    /// </summary>
     IObservable<int> CountLibraryItems(LibraryFilter libraryFilter);
 
     /// <summary>

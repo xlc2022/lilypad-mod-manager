@@ -36,10 +36,11 @@ internal class ManuallyCreatedArchiveDataProvider : ILibraryDataProvider, ILoado
 
     public IObservable<int> CountLibraryItems(LibraryFilter libraryFilter)
     {
-        return ManuallyCreatedArchive
+        return Observable.Defer(() => ManuallyCreatedArchive
             .ObserveAll(_connection)
             .QueryWhenChanged(query => query.Count)
-            .Prepend(0);
+            .Prepend(ManuallyCreatedArchive.All(_connection.Db).Count)
+        );
     }
 
     private CompositeItemModel<EntityId> ToLibraryItemModel(LibraryFilter libraryFilter, ManuallyCreatedArchive.ReadOnly archive)

@@ -39,10 +39,11 @@ internal class LocalFileDataProvider : ILibraryDataProvider, ILoadoutDataProvide
 
     public IObservable<int> CountLibraryItems(LibraryFilter libraryFilter)
     {
-        return LocalFile
+        return Observable.Defer(() => LocalFile
             .ObserveAll(_connection)
             .QueryWhenChanged(query => query.Count)
-            .Prepend(0);
+            .Prepend(LocalFile.All(_connection.Db).Count)
+        );
     }
 
     private CompositeItemModel<EntityId> ToLibraryItemModel(LibraryFilter libraryFilter, LocalFile.ReadOnly localFile)

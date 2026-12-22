@@ -15,7 +15,11 @@ namespace NexusMods.Abstractions.Games;
 /// <summary>
 /// Marker interface for RunGameTool
 /// </summary>
-public interface IRunGameTool : ITool;
+public interface IRunGameTool : ITool
+{
+    /// <inheritdoc />
+    bool IJobDefinition.IsFailureReportedByCaller => true;
+}
 
 /// <summary>
 /// A tool that launches the game, using first found installation.

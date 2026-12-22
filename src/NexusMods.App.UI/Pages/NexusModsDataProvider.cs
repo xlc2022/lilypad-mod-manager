@@ -87,7 +87,17 @@ public class NexusModsDataProvider : ILibraryDataProvider, ILoadoutDataProvider
 
     public IObservable<int> CountLibraryItems(LibraryFilter libraryFilter)
     {
-        return FilterLibraryItems(libraryFilter).QueryWhenChanged(query => query.Count).Prepend(0);
+        // Doesn't use FilterLibraryItems: its mod pages arrive one by one, so the count would climb up to the total.
+        return System.Reactive.Linq.Observable.Defer(() => NexusModsLibraryItem
+            .ObserveAll(_connection)
+            .QueryWhenChanged(query => CountModPages(query.Items))
+            .Prepend(CountModPages(NexusModsLibraryItem.All(_connection.Db)))
+        );
+
+        int CountModPages(IEnumerable<NexusModsLibraryItem.ReadOnly> items) => items
+            .Where(item => item.ModPageMetadata.Uid.GameId == libraryFilter.Game.NexusModsGameId)
+            .DistinctBy(item => item.ModPageMetadataId)
+            .Count();
     }
 
     private CompositeItemModel<EntityId> ToLibraryItemModel(NexusModsModPageMetadata.ReadOnly modPage, LibraryFilter libraryFilter)

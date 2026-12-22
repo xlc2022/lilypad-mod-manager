@@ -79,7 +79,8 @@ public class LaunchButtonViewModel : AViewModel<ILaunchButtonViewModel>, ILaunch
         }
         catch (CommandExecutionException ex)
         {
-            _logger.LogError(ex, "Game closed with exit code {ExitCode}", ex.ExitCode);
+            // not an error: errors in the log get their own window, and the user is told below
+            _logger.LogWarning(ex, "Game closed with exit code {ExitCode}", ex.ExitCode);
             var (title, description) = GetLaunchFailureMessage(ex.ExitCode);
             await MessageBoxOkViewModel.Show(_serviceProvider, title, description);
         }

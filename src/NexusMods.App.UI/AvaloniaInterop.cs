@@ -12,6 +12,9 @@ public interface IAvaloniaInterop
     void RegisterStorageProvider(IStorageProvider storageProvider);
     void RegisterClipboard(IClipboard clipboardProvider);
     
+    /// <summary>
+    /// Asks for one or more files. Returns an empty array if the user cancelled.
+    /// </summary>
     Task<AbsolutePath[]> OpenFilePickerAsync(FilePickerOpenOptions filePickerOpenOptions);
 
     /// <summary>
@@ -64,23 +67,16 @@ internal class AvaloniaInterop : IAvaloniaInterop
         var storageProvider = _storageProvider;
         if (storageProvider is null) throw new InvalidOperationException("No storage provider registered!");
 
-        try
-        {
-            var files = await storageProvider.OpenFilePickerAsync(filePickerOpenOptions);
+        var files = await storageProvider.OpenFilePickerAsync(filePickerOpenOptions);
 
-            var paths = files
-                .Select(file => file.TryGetLocalPath())
-                .NotNull()
-                .Select(path => FileSystem.Shared.FromUnsanitizedFullPath(path))
-                .Where(path => path.FileExists)
-                .ToArray();
+        var paths = files
+            .Select(file => file.TryGetLocalPath())
+            .NotNull()
+            .Select(path => FileSystem.Shared.FromUnsanitizedFullPath(path))
+            .Where(path => path.FileExists)
+            .ToArray();
 
-            return paths;
-        }
-        catch (Exception)
-        {
-            return [];
-        }
+        return paths;
     }
 
     public async Task<AbsolutePath?> OpenFolderPickerAsync(FolderPickerOpenOptions folderPickerOpenOptions)

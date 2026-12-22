@@ -154,6 +154,11 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
                 {
                     var workspaceController = self.WorkspaceController;
 
+                    self._notificationService.ShowToast(
+                        string.Format(Language.ToastNotification_Adding_collection____0_, message.Revision.Collection.Name),
+                        ToastNotificationVariant.Success
+                    );
+
                     var tuple = self.GetWorkspaceIdForGame(workspaceController, message.Revision.Collection.GameId);
                     if (!tuple.HasValue) return;
 
@@ -171,11 +176,6 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
 
                     var behavior = workspaceController.GetDefaultOpenPageBehavior(pageData, NavigationInput.Default);
                     workspaceController.OpenPage(workspaceId, pageData, behavior);
-
-                    self._notificationService.ShowToast(
-                        string.Format(Language.ToastNotification_Adding_collection____0_, message.Revision.Collection.Name),
-                        ToastNotificationVariant.Success
-                    );
                 })
                 .DisposeWith(d);
             
@@ -184,8 +184,16 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
                 .ObserveOnUIThreadDispatcher()
                 .Subscribe(this, static (message, self) =>
                 {
+                    using var _ = self.BringWindowToFront.Execute(System.Reactive.Unit.Default).Subscribe();
+
                     switch (message.Reason)
                     {
+                        case FailureReason.NotLoggedIn:
+                            self._notificationService.ShowToast(
+                                Language.ToastNotification_Download_failed__User_is_not_logged_in,
+                                ToastNotificationVariant.Failure
+                            );
+                            return;
                         case FailureReason.GameNotManaged gameNotManaged:
                             self._notificationService.ShowToast(
                                 string.Format(Language.ToastNotification_Collection_Add_failed___0__is_not_a_managed_game, gameNotManaged.Game),
@@ -284,7 +292,7 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
         if (workspaceController.ActiveWorkspace.Context is LoadoutContext existingLoadoutContext && IsCorrectLoadoutForGame(existingLoadoutContext.LoadoutId, gameId))
             return (existingLoadoutContext.LoadoutId, workspaceController.ActiveWorkspaceId);
 
-        var loadoutId = GetActiveLoadoutForGame(gameId);
+        var loadoutId = GetLoadoutForGame(gameId);
         if (!loadoutId.HasValue) return Optional<(LoadoutId, WorkspaceId)>.None;
 
         var workspaceViewModel = workspaceController.ChangeOrCreateWorkspaceByContext(
@@ -305,13 +313,32 @@ public class MainWindowViewModel : AViewModel<IMainWindowViewModel>, IMainWindow
         return loadout.IsValid() && loadout.Game.GameId == gameId;
     }
 
-    private Optional<LoadoutId> GetActiveLoadoutForGame(GameId gameId)
+    /// <summary>
+    /// Returns the applied loadout of the game, or any other loadout of the game if none is applied.
+    /// </summary>
+    private Optional<LoadoutId> GetLoadoutForGame(GameId gameId)
     {
         var gameRegistry = _serviceProvider.GetRequiredService<IGameRegistry>();
-        if (!gameRegistry.LocateGameInstallations().TryGetFirst(x => x.Game.GameId == gameId, out var gameInstallation)) return Optional<LoadoutId>.None;
+        var loadoutManager = _serviceProvider.GetRequiredService<ILoadoutManager>();
 
-        if (gameInstallation.Game is not IGame game) return Optional<LoadoutId>.None;
-        return _serviceProvider.GetRequiredService<ILoadoutManager>().GetCurrentlyActiveLoadout(gameInstallation);
+        // the game can be installed from several stores, only managed installations have metadata
+        var installations = gameRegistry.LocateGameInstallations()
+            .Where(x => x.Game.GameId == gameId && gameRegistry.TryGetMetadata(x, out _))
+            .ToArray();
+        var db = _connection.Db;
+
+        foreach (var installation in installations)
+        {
+            var activeLoadoutId = loadoutManager.GetCurrentlyActiveLoadout(installation);
+            if (activeLoadoutId.HasValue && Loadout.Load(db, activeLoadoutId.Value) is var activeLoadout && activeLoadout.IsValid() && activeLoadout.IsVisible())
+                return activeLoadoutId;
+        }
+
+        var installationIds = installations.Select(x => gameRegistry.ForceGetMetadata(x).Id).ToHashSet();
+        return Loadout.All(db)
+            .Where(loadout => loadout.IsVisible() && installationIds.Contains(loadout.InstallationId))
+            .FirstOrOptional(static _ => true)
+            .Convert(static loadout => loadout.LoadoutId);
     }
     
     private IDisposable ConnectErrors(IServiceProvider provider)
