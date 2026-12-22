@@ -39,7 +39,7 @@ public class PluginsFile : IIntrinsicFile
     {
         var plugins = await syncTree
             .Where(p => p.Key.Parent == KnownPaths.Data && KnownCEExtensions.PluginFiles.Contains(p.Key.Extension))
-            .Where(p => p.Value.HaveLoadout)
+            .Where(p => IsOnDiskAfterSync(p.Value))
             .ToAsyncEnumerable()
             .SelectAwait(MakeMetadata)
             .ToDictionaryAsync(x => x.ModKey);
@@ -60,6 +60,12 @@ public class PluginsFile : IIntrinsicFile
         }
 
         await sw.FlushAsync();
+    }
+
+    private static bool IsOnDiskAfterSync(SyncNode node)
+    {
+        if (node.Actions.HasFlag(Actions.AddReifiedDelete)) return false;
+        return node.HaveLoadout || node.Actions.HasFlag(Actions.IngestFromDisk);
     }
 
     private static IReadOnlyList<ISortRule<Metadata, ModKey>> RuleCreator(Metadata metadata, Dictionary<ModKey, Metadata> allPlugins)

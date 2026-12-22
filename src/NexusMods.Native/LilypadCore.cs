@@ -45,6 +45,28 @@ public static unsafe class LilypadCore
     }
 
     /// <summary>
+    /// The key two UTF-8 paths match by, which ignores case like <c>GamePath</c>. See <c>sync_plan::path_key</c> in the
+    /// Rust code.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="buffer">Holds the result; replaced by a larger one if needed.</param>
+    public static ReadOnlySpan<byte> PathKey(ReadOnlySpan<byte> path, scoped ref byte[] buffer)
+    {
+        while (true)
+        {
+            nuint length;
+            fixed (byte* input = path)
+            fixed (byte* output = buffer)
+            {
+                length = NativeMethods.lp_path_key(input, (nuint)path.Length, output, (nuint)buffer.Length);
+            }
+
+            if (length <= (nuint)buffer.Length) return buffer.AsSpan(0, (int)length);
+            buffer = new byte[length];
+        }
+    }
+
+    /// <summary>
     /// Scans folders and returns their manifest as JSON. See <c>fingerprint::ScanRequest</c> and
     /// <c>fingerprint::Manifest</c> in the Rust code.
     /// </summary>

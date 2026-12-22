@@ -81,6 +81,13 @@ WITH
             LEFT JOIN MDB_GOGMANIFEST(DBName=>"hashes") manifest ON manifests.ManifestId = manifest.Id)
 SELECT files.Loadout, files.File PathId FROM files;
 
+-- gets all the paths and hashes of game files for epic loadouts
+CREATE OR REPLACE MACRO file_hashes.epic_loadout_files(db) AS TABLE
+SELECT locators.Loadout, unnest(build.Files) PathId
+FROM file_hashes.loadout_locatorids(db) locators
+INNER JOIN MDB_EPICGAMESTOREBUILD(DbName=>'hashes') build ON lower(build.ManifestHash) = lower(locators.LocatorId)
+WHERE locators.Store = 'Epic Games Store';
+
 -- gets all the paths and hashes for game files in loadouts
 CREATE MACRO file_hashes.loadout_files(db) AS TABLE
 WITH 
@@ -89,7 +96,9 @@ WITH
                   INNER JOIN MDB_hashrelation(DBName=>"hashes") hashRel ON pathRel.Hash = hashRel.Id),
        files AS (SELECT Loadout, PathId FROM file_hashes.gog_loadout_files(db)
               UNION
-              SELECT Loadout, PathId FROM file_hashes.steam_loadout_files(db))
+              SELECT Loadout, PathId FROM file_hashes.steam_loadout_files(db)
+              UNION
+              SELECT Loadout, PathId FROM file_hashes.epic_loadout_files(db))
 SELECT files.Loadout, relations.Path, relations.Hash, relations.Size FROM files
 INNER JOIN relations ON files.PathId = relations.Id;
 

@@ -57,11 +57,21 @@ public static class LoadoutManagementVerbs
         [Option("v", "version", "Version to set")] string version,
         [Injected] IFileHashesService hasherService)
     {
-        if (!hasherService.TryGetLocatorIdsForVanityVersion(loadout.Installation.Store, VanityVersion.From(version), out var newCommonIds))
+        await hasherService.GetFileHashesDb();
+        var matches = hasherService.GetLocatorIdsForVanityVersion(loadout.InstallationInstance, VanityVersion.From(version));
+        if (matches.Count == 0)
         {
             await renderer.Error("Version {0} not found", version);
             return -1;
         }
+
+        if (matches.Count > 1)
+        {
+            await renderer.Error("There are {0} different versions named {1}, so it isn't clear which one to use", matches.Count, version);
+            return -1;
+        }
+
+        var newCommonIds = matches[0];
 
         // Get the actual version from the ids, so that we can sanitize the version string, and collapse multiple
         // versions into a single version string
@@ -74,16 +84,12 @@ public static class LoadoutManagementVerbs
         using var tx = loadout.Db.Connection.BeginTransaction();
 
         loadout = loadout.Rebase();
-        // Retract the old ids
-        foreach (var existingId in loadout.LocatorIds)
+        // Only what changes: an id that is retracted and added in one transaction ends up retracted
+        foreach (var existingId in loadout.LocatorIds.Except(newCommonIds).ToArray())
             tx.Retract(loadout, Loadout.LocatorIds, existingId);
-        // And the old version
-        tx.Retract(loadout, Loadout.GameVersion, loadout.GameVersion);
-        
-        // Add the new ids and version
-        foreach (var newId in newCommonIds)
+        foreach (var newId in newCommonIds.Except(loadout.LocatorIds).ToArray())
             tx.Add(loadout, Loadout.LocatorIds, newId);
-        
+
         tx.Add(loadout, Loadout.GameVersion, actualVersion);
         
         await tx.Commit();
@@ -294,11 +300,13 @@ public static class LoadoutManagementVerbs
         
         var revisions = undoService.RevisionsFor(loadout);
         
-        var revision = revisions.OrderBy(r => r.Revision.Timestamp)
-            .Select((r, idx) => (Idx: idx, r.Revision))
-            .FirstOrDefault(row => row.Idx == revisionNumber);
-        
-        await undoService.RevertTo(revision.Revision);
+        if (revisionNumber < 0 || revisionNumber >= revisions.Count)
+        {
+            await renderer.Error("Revision {0} not found", revisionNumber);
+            return -1;
+        }
+
+        await undoService.RevertTo(revisions.OrderBy(r => r.Revision.Timestamp).ElementAt(revisionNumber).Revision);
         
         return 0;
     }
