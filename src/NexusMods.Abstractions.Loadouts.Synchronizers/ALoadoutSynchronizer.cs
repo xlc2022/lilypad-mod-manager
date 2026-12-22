@@ -174,6 +174,11 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// <inheritdoc />
     public Dictionary<GamePath, SyncNode> BuildSyncTree<T>(T latestDiskState, T previousDiskState, Loadout.ReadOnly loadout) where T : IEnumerable<PathPartPair>
     {
+        return PlanSyncTree(AsList(latestDiskState), AsList(previousDiskState), GetLoadoutFiles(loadout));
+    }
+
+    private List<LoadoutFilePart> GetLoadoutFiles(Loadout.ReadOnly loadout)
+    {
         var loadoutFiles = new List<LoadoutFilePart>();
         foreach (var tuple in WinningFilesQuery(Connection.Db, loadout))
         {
@@ -199,7 +204,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             loadoutFiles.Add(new LoadoutFilePart(new GamePath(tuple.Location, tuple.Path), part, itemType, tuple.Id));
         }
 
-        return PlanSyncTree(AsList(latestDiskState), AsList(previousDiskState), loadoutFiles);
+        return loadoutFiles;
     }
 
     private static IReadOnlyList<PathPartPair> AsList(IEnumerable<PathPartPair> pairs) => pairs as IReadOnlyList<PathPartPair> ?? pairs.ToList();
@@ -284,6 +289,13 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 syncNode.SourceItemType = loadout[node.Loadout].Type;
             }
 
+            // The game writes files at a filtered path itself, so their contents aren't worth a backup
+            if (syncNode.Actions.HasFlag(Actions.BackupFile) && GamePathFilter.ShouldFilter(path))
+            {
+                syncNode.Actions &= ~Actions.BackupFile;
+                if (syncNode.Actions == 0) syncNode.Actions = Actions.DoNothing;
+            }
+
             tree.Add(path, syncNode);
         }
 
@@ -303,9 +315,49 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         var metadata = await ReindexState(loadout.InstallationInstance);
 
         var currentItems = GetDiskStateForGame(metadata);
-        var prevItems = ((ILoadoutSynchronizer)this).GetPreviouslyAppliedDiskState(metadata);
-        
-        return BuildSyncTree(currentItems, prevItems, loadout);
+        var loadoutFiles = GetLoadoutFiles(loadout);
+        var prevItems = metadata.Contains(Sdk.Games.GameInstallMetadata.LastSyncedLoadout)
+            ? ((ILoadoutSynchronizer)this).GetPreviouslyAppliedDiskState(metadata)
+            : GetReplaceableOriginalFiles(currentItems, loadoutFiles, loadout, metadata);
+
+        return PlanSyncTree(currentItems, prevItems, loadoutFiles);
+    }
+
+    /// <summary>
+    /// The previous state when no loadout is applied: the original files on disk that the loadout has its own version
+    /// of. They count as put there by the app, so the loadout's files replace them. All other files on disk are the
+    /// user's, or are original files the app can't recognize, and are kept as external changes.
+    /// </summary>
+    private List<PathPartPair> GetReplaceableOriginalFiles(List<PathPartPair> disk, List<LoadoutFilePart> loadoutFiles, Loadout.ReadOnly loadout, GameInstallMetadata.ReadOnly metadata)
+    {
+        var originalFiles = GetVersionFiles(loadout);
+        foreach (var (path, part) in GetUnconfirmedOriginalFiles(metadata, loadout.LocatorIds.ToArray()))
+            AddVersionFile(originalFiles, path, part.Hash);
+
+        // The game's own files, such as load orders, are generated and have rules of their own
+        var loadoutPaths = loadoutFiles
+            .Where(static file => file.Type != LoadoutSourceItemType.Intrinsic)
+            .Select(static file => file.Path)
+            .ToHashSet();
+
+        return disk
+            .Where(file => loadoutPaths.Contains(file.Path) && originalFiles.TryGetValue(file.Path, out var hashes) && hashes.Contains(file.Part.Hash))
+            .ToList();
+    }
+
+    /// <summary>
+    /// If neither the hash database nor the store confirmed the files of the installed version, the best guess for its
+    /// original files is what was in the game folder before the app first managed it. Empty otherwise.
+    /// </summary>
+    private IEnumerable<PathPartPair> GetUnconfirmedOriginalFiles(GameInstallMetadata.ReadOnly metadata, LocatorId[] locatorIds)
+    {
+        if (LocalGameFile.FindByGame(metadata.Db, metadata).Any(LocalGameFile.IsStoreConfirmed)) return [];
+        if (_fileHashService.IsKnownVersion((metadata.Store, locatorIds))) return [];
+        if (!metadata.Contains(Sdk.Games.GameInstallMetadata.InitialDiskStateTransaction)) return [];
+
+        return ((ILoadoutSynchronizer)this)
+            .GetDiskStateForGameAsOf(metadata, TxId.From(metadata.InitialDiskStateTransaction.Id.Value))
+            .Where(static file => file.Path.LocationId == LocationId.Game);
     }
 
     /// <summary>
@@ -414,6 +466,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 case Actions.BackupFile:
                     job?.SetStatus("Backing up files");
                     await ActionBackupNewFiles(loadout.InstallationInstance, loadout.InstallationId, syncTree);
+                    KeepReplacedOriginalFiles(syncTree, loadout, tx);
                     break;
 
                 case Actions.IngestFromDisk:
@@ -438,7 +491,7 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                     job?.SetStatus("Writing intrinsic files");
                     try
                     {
-                        await ActionWriteIntrinsics(syncTree, locations, tx, loadout, job);
+                        await ActionWriteIntrinsics(syncTree, locations, tx, loadout);
                     }
                     catch
                     {
@@ -494,7 +547,14 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         }
     }
 
-    private async Task ActionWriteIntrinsics(Dictionary<GamePath, SyncNode> syncTree, GameLocations gameLocations, IMainTransaction tx, Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job)
+    private static async Task<byte[]> GenerateIntrinsic(IIntrinsicFile file, Dictionary<GamePath, SyncNode> syncTree, Loadout.ReadOnly loadout)
+    {
+        using var stream = new MemoryStream();
+        await file.Write(stream, loadout, syncTree);
+        return stream.ToArray();
+    }
+
+    private async Task ActionWriteIntrinsics(Dictionary<GamePath, SyncNode> syncTree, GameLocations gameLocations, IMainTransaction tx, Loadout.ReadOnly loadout)
     {
         var intrinsicFiles = IntrinsicFiles(loadout);
         foreach (var (path, node) in syncTree)
@@ -502,12 +562,16 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             if (!node.Actions.HasFlag(Actions.WriteIntrinsic)) continue;
             if (node.SourceItemType != LoadoutSourceItemType.Intrinsic) throw new Exception("WriteIntrinsic should only be called on intrinsic files");
 
-            var instance = intrinsicFiles[path];
+            var contents = await GenerateIntrinsic(intrinsicFiles[path], syncTree, loadout);
+            var hash = contents.xxHash3();
+            if (node.HaveDisk && node.Disk.Hash == hash) continue;
+
             var resolvedPath = ResolveOnDisk(path, gameLocations);
             resolvedPath.Parent.CreateDirectory();
-            await using var stream = resolvedPath.Create();
-            stream.SetLength(0);
-            await instance.Write(stream, loadout, syncTree);
+            await resolvedPath.WriteAllBytesAsync(contents);
+
+            // Without this, the next sync takes the file for one that was changed outside the app
+            RecordFile(tx, loadout.InstallationId, path, node, hash, Size.FromLong(contents.Length), resolvedPath.FileInfo.LastWriteTimeUtc);
         }
     }
 
@@ -614,9 +678,14 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
 
         // Without the store's list, a recorded game file that changed during the update was almost certainly
         // changed by the update. Record the new content: dropping the record would make the sync delete the file,
-        // and keeping the old content would make it try to put back content that isn't backed up.
+        // and keeping the old content would make it try to put back content that isn't backed up. A file that is still
+        // the way the last apply left it wasn't touched by the update: it can be a mod's, not the game's.
         var metadata = await ReindexState(installation);
         var diskState = GetDiskState(metadata);
+        var isLoadoutApplied = metadata.Contains(Sdk.Games.GameInstallMetadata.LastSyncedLoadout);
+        var lastApplied = ((ILoadoutSynchronizer)this)
+            .GetPreviouslyAppliedDiskState(metadata)
+            .ToLookup(static file => file.Path, static file => file.Part.Hash);
 
         using var tx = Connection.BeginTransaction();
         var changed = 0;
@@ -624,13 +693,15 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         {
             if (!diskState.TryGetValue(localFile.Path, out var disk))
             {
+                if (isLoadoutApplied && !lastApplied.Contains(localFile.Path)) continue;
+
                 // Removed by the update
                 tx.Delete(localFile, recursive: false);
                 changed++;
                 continue;
             }
 
-            if (disk.Hash == localFile.Hash) continue;
+            if (disk.Hash == localFile.Hash || lastApplied[localFile.Path].Contains(disk.Hash)) continue;
 
             tx.Add(localFile, LocalGameFile.Hash, disk.Hash);
             tx.Add(localFile, LocalGameFile.Size, disk.Size);
@@ -654,16 +725,45 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     {
         var files = new Dictionary<GamePath, HashSet<Hash>>();
         foreach (var file in _fileHashService.GetGameFiles((loadout.Installation.Store, loadout.LocatorIds.ToArray())))
-            Add(file.Path, file.Hash);
+            AddVersionFile(files, file.Path, file.Hash);
         foreach (var localFile in LocalGameFile.FindByGame(loadout.Db, loadout.InstallationId))
-            Add(localFile.Path, localFile.Hash);
+            AddVersionFile(files, localFile.Path, localFile.Hash);
         return files;
+    }
 
-        void Add(GamePath path, Hash hash)
+    private static void AddVersionFile(Dictionary<GamePath, HashSet<Hash>> files, GamePath path, Hash hash)
+    {
+        ref var hashes = ref CollectionsMarshal.GetValueRefOrAddDefault(files, path, out _);
+        hashes ??= [];
+        hashes.Add(hash);
+    }
+
+    /// <summary>
+    /// Records that the stored contents of original files that the loadout replaces or deletes are in use. They can be
+    /// in the store for another reason, such as a mod in the library with the same file, which can go away.
+    /// </summary>
+    private void KeepReplacedOriginalFiles(Dictionary<GamePath, SyncNode> syncTree, Loadout.ReadOnly loadout, ITransaction tx)
+    {
+        var kept = GameBackedUpFile.FindByGameInstall(Connection.Db, loadout.InstallationId).Select(static file => file.Hash).ToHashSet();
+        foreach (var (path, hashes) in GetVersionFiles(loadout))
         {
-            ref var hashes = ref CollectionsMarshal.GetValueRefOrAddDefault(files, path, out _);
-            hashes ??= [];
-            hashes.Add(hash);
+            if (syncTree.TryGetValue(path, out var node))
+            {
+                if (node.SourceItemType == LoadoutSourceItemType.Game && node.HaveLoadout) continue;
+                var staysOnDisk = !node.Actions.HasFlag(Actions.DeleteFromDisk) && !node.Actions.HasFlag(Actions.ExtractToDisk);
+                if (staysOnDisk && hashes.Contains(node.Disk.Hash)) continue;
+            }
+
+            foreach (var hash in hashes)
+            {
+                if (kept.Contains(hash) || !HaveArchive(hash)) continue;
+                kept.Add(hash);
+                _ = new GameBackedUpFile.New(tx)
+                {
+                    GameInstallId = loadout.InstallationId,
+                    Hash = hash,
+                };
+            }
         }
     }
 
@@ -895,12 +995,20 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         if (toDelete.Length == 0 && toExtract.Length == 0) return;
         Debug.Assert(toExtract.All(static kv => kv.Value.Loadout.Hash != Hash.Zero), "Loadout hash is zero, this should not happen");
 
+        // The game or the user may have written to a file at a filtered path since the app put it there. Such a file is
+        // theirs now, a save game for example: it is left alone.
+        var leftAlone = syncTree
+            .Where(kv => kv.Value.HaveDisk && (kv.Value.Actions & (Actions.DeleteFromDisk | Actions.ExtractToDisk)) != 0 && GamePathFilter.ShouldFilter(kv.Key))
+            .Where(kv => !IsAsRecorded(ResolveOnDisk(kv.Key, gameLocations), kv.Value.Disk))
+            .Select(static kv => kv.Key)
+            .ToHashSet();
+
         Logger.LogDebug("Deleting {Deleted} files from disk and extracting {Extracted}", toDelete.Length, toExtract.Length);
         job?.SetStatus(toExtract.Length > 0 ? "Extracting files" : "Deleting files");
         var writeTimes = await Task.Run(() => GameFolderWriter.Apply(
             _nativeFileStore,
-            toDelete.Select(kv => InGameFolder(kv.Key, gameLocations)),
-            toExtract.Select(kv => (InGameFolder(kv.Key, gameLocations), kv.Value.Loadout.Hash.Value)),
+            toDelete.Where(kv => !leftAlone.Contains(kv.Key)).Select(kv => InGameFolder(kv.Key, gameLocations)),
+            toExtract.Where(kv => !leftAlone.Contains(kv.Key)).Select(kv => (InGameFolder(kv.Key, gameLocations), kv.Value.Loadout.Hash.Value)),
             UpdateStatus
         ));
 
@@ -908,7 +1016,9 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         {
             // Only delete the entry if we didn't replace it
             if (node.Actions.HasFlag(Actions.ExtractToDisk)) continue;
-            foldersWithDeletedFiles.Add(path.Parent);
+
+            // A folder of files the app doesn't know, such as save games, isn't unused
+            if (!GamePathFilter.ShouldFilter(path)) foldersWithDeletedFiles.Add(path.Parent);
 
             var id = node.Disk.EntityId;
             tx.Retract(id, DiskStateEntry.Path, ((EntityId)gameMetadataId, path.LocationId, path.Path));
@@ -918,28 +1028,12 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             tx.Retract(id, DiskStateEntry.Game, (EntityId)gameMetadataId);
         }
 
-        foreach (var ((path, node), writeTime) in toExtract.Zip(writeTimes))
-        {
-            // Reuse the old disk state entry if it exists
-            if (node.HaveDisk)
-            {
-                var id = node.Disk.EntityId;
-                tx.Add(id, DiskStateEntry.Hash, node.Loadout.Hash);
-                tx.Add(id, DiskStateEntry.Size, node.Loadout.Size);
-                tx.Add(id, DiskStateEntry.LastModified, writeTime);
-            }
-            else
-            {
-                _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
-                {
-                    Path = path.ToGamePathParentTuple(gameMetadataId),
-                    Hash = node.Loadout.Hash,
-                    Size = node.Loadout.Size,
-                    LastModified = writeTime,
-                    GameId = gameMetadataId,
-                };
-            }
-        }
+        foreach (var ((path, node), writeTime) in toExtract.Where(kv => !leftAlone.Contains(kv.Key)).Zip(writeTimes))
+            RecordFile(tx, gameMetadataId, path, node, node.Loadout.Hash, node.Loadout.Size, writeTime);
+
+        // With the old write time, so that it still counts as written to
+        foreach (var (path, node) in toExtract.Where(kv => leftAlone.Contains(kv.Key)))
+            RecordFile(tx, gameMetadataId, path, node, node.Loadout.Hash, node.Loadout.Size, new DateTimeOffset(node.Disk.LastModifiedTicks, TimeSpan.Zero));
 
         void UpdateStatus(NativeProgress progress)
         {
@@ -948,6 +1042,38 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
                 ? $"({done}/{toExtract.Length}) Extracting files"
                 : $"({done - toExtract.Length}/{toDelete.Length}) Deleting files");
         }
+    }
+
+    private static bool IsAsRecorded(AbsolutePath file, SyncNodePart recorded)
+    {
+        if (!file.FileExists) return false;
+        var info = file.FileInfo;
+        return info.Size == recorded.Size && info.LastWriteTimeUtc.Ticks == recorded.LastModifiedTicks;
+    }
+
+    /// <summary>
+    /// Records a file the app wrote in the disk state.
+    /// </summary>
+    private static void RecordFile(ITransaction tx, GameInstallMetadataId gameMetadataId, GamePath path, SyncNode node, Hash hash, Size size, DateTimeOffset lastModified)
+    {
+        // Reuse the old disk state entry if it exists
+        if (node.HaveDisk)
+        {
+            var id = node.Disk.EntityId;
+            tx.Add(id, DiskStateEntry.Hash, hash);
+            tx.Add(id, DiskStateEntry.Size, size);
+            tx.Add(id, DiskStateEntry.LastModified, lastModified);
+            return;
+        }
+
+        _ = new DiskStateEntry.New(tx, tx.TempId(DiskStateEntry.EntryPartition))
+        {
+            Path = path.ToGamePathParentTuple(gameMetadataId),
+            Hash = hash,
+            Size = size,
+            LastModified = lastModified,
+            GameId = gameMetadataId,
+        };
     }
 
     public record struct AddedEntry
@@ -1086,11 +1212,30 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// <summary>
     /// Returns true if the loadout state doesn't match the last scanned disk state.
     /// </summary>
-    public bool ShouldSynchronize(Loadout.ReadOnly loadout, IEnumerable<PathPartPair> previousDiskState, IEnumerable<PathPartPair> lastScannedDiskState)
+    public async Task<bool> ShouldSynchronize(Loadout.ReadOnly loadout, IEnumerable<PathPartPair> previousDiskState, IEnumerable<PathPartPair> lastScannedDiskState)
     {
         var syncTree = BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
+        if (syncTree.Any(static n => n.Value.SourceItemType != LoadoutSourceItemType.Intrinsic && n.Value.Actions != Actions.DoNothing)) return true;
 
-        return syncTree.Any(n => n.Value.Actions != Actions.DoNothing);
+        // An intrinsic file always has an action, but only needs a sync when its contents would change
+        foreach (var (path, file) in IntrinsicFiles(loadout))
+        {
+            if (!syncTree.TryGetValue(path, out var node) || !node.HaveDisk) return true;
+
+            try
+            {
+                var contents = await GenerateIntrinsic(file, syncTree, loadout);
+                if (contents.xxHash3() != node.Disk.Hash) return true;
+            }
+            catch (Exception e)
+            {
+                // The sync fails for the same reason and shows it to the user
+                Logger.LogError(e, "Failed to generate {Path}", path);
+                return true;
+            }
+        }
+
+        return false;
     }
     
     /// <inheritdoc />
@@ -1338,7 +1483,10 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             tx.Add(previousDiskStateEntry.Id, DiskStateEntry.LastModified, result.LastModified);
         }
 
-        foreach (var gamePath in indexGameResult.RemovedFiles)
+        // The scan skips filtered files, so it can't tell that a mod's file at such a path is still there
+        var removedFiles = indexGameResult.RemovedFiles.Where(gamePath => !IsFilteredModFile(metadata, previousState[gamePath])).ToArray();
+
+        foreach (var gamePath in removedFiles)
         {
             var didFind = previousState.TryGetValue(gamePath, out var previousDiskStateEntry);
             Debug.Assert(didFind, "modified file should be in previous state");
@@ -1346,11 +1494,26 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
             tx.Delete(previousDiskStateEntry.Id, recursive: false);
         }
 
-        var hasChanged = indexGameResult.NewFiles.Count != 0 || indexGameResult.ModifiedFiles.Count != 0 || indexGameResult.RemovedFiles.Count != 0;
+        var hasChanged = indexGameResult.NewFiles.Count != 0 || indexGameResult.ModifiedFiles.Count != 0 || removedFiles.Length != 0;
         if (!hasChanged) return false;
 
         tx.Add(metadata.Id, GameInstallMetadata.LastScannedDiskStateTransaction, EntityId.From(TxId.Tmp.Value));
         return true;
+    }
+
+    /// <summary>
+    /// Whether a mod of the applied loadout put this file at a path that <see cref="GamePathFilter"/> filters.
+    /// </summary>
+    private bool IsFilteredModFile(GameInstallMetadata.ReadOnly metadata, DiskStateEntry.ReadOnly entry)
+    {
+        GamePath path = entry.Path;
+        if (!GamePathFilter.ShouldFilter(path)) return false;
+        if (!metadata.Contains(Sdk.Games.GameInstallMetadata.LastSyncedLoadout)) return false;
+
+        var appliedDb = metadata.Db.Connection.AsOf(TxId.From(metadata.LastSyncedLoadoutTransaction.Id.Value));
+        return LoadoutItemWithTargetPath.FindByTargetPath(appliedDb, path.ToGamePathParentTuple(metadata.LastSyncedLoadout.Id))
+            .OfTypeLoadoutFile()
+            .Any(file => file.Hash == entry.Hash && !LoadoutOverridesGroup.Load(appliedDb, file.AsLoadoutItemWithTargetPath().AsLoadoutItem().ParentId).IsValid());
     }
 
     public async ValueTask BuildProcessRun(Loadout.ReadOnly loadout, GameInstallMetadata.ReadOnly state, CancellationToken cancellationToken)
@@ -1367,8 +1530,8 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
     /// Whether to ignore the file at the given path when indexing.
     /// </summary>
     /// <remarks>
-    /// Files ignored by this method will not be included in the sync tree. Prefer not including
-    /// the path in the first place instead of using this method.
+    /// Files ignored by this method will not be included in the sync tree, except those that a mod put there. Prefer
+    /// not including the path in the first place instead of using this method.
     /// </remarks>
     protected virtual IGamePathFilter GamePathFilter { get; } = Synchronizers.GamePathFilters.Empty;
 
@@ -1433,24 +1596,16 @@ public partial class ALoadoutSynchronizer : ILoadoutSynchronizer
         // If neither the hash database nor the store confirmed this version's files, files we can't match may still
         // be genuine game files. Put back everything that was in the game folder before the app first managed it,
         // instead of deleting it.
-        var storeConfirmedFiles = LocalGameFile.FindByGame(metadata.Db, metadata).Any(LocalGameFile.IsStoreConfirmed);
-        if (!storeConfirmedFiles &&
-            !_fileHashService.IsKnownVersion((installation.LocatorResult.Store, locatorIds)) &&
-            metadata.Contains(Sdk.Games.GameInstallMetadata.InitialDiskStateTransaction))
+        foreach (var (path, part) in GetUnconfirmedOriginalFiles(metadata, locatorIds))
         {
-            var initialState = ((ILoadoutSynchronizer)this).GetDiskStateForGameAsOf(metadata, TxId.From(metadata.InitialDiskStateTransaction.Id.Value));
-            foreach (var (path, part) in initialState)
-            {
-                if (path.LocationId != LocationId.Game) continue;
-                if (desiredState.ContainsKey(path)) continue;
+            if (desiredState.ContainsKey(path)) continue;
 
-                desiredState.Add(path, new LoadoutFilePart(path, new SyncNodePart
-                {
-                    Hash = part.Hash,
-                    Size = part.Size,
-                    LastModifiedTicks = 0,
-                }, LoadoutSourceItemType.Game, default(EntityId)));
-            }
+            desiredState.Add(path, new LoadoutFilePart(path, new SyncNodePart
+            {
+                Hash = part.Hash,
+                Size = part.Size,
+                LastModifiedTicks = 0,
+            }, LoadoutSourceItemType.Game, default(EntityId)));
         }
 
         // Plan with the current state as both the current and the previous state. This fakes the synchronizer into

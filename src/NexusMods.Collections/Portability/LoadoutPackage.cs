@@ -37,8 +37,10 @@ public static class LoadoutPackage
     /// stored files are zstd-compressed and checked against their hashes. Version 1 files are not read.
     /// Version 3: Nexus Mods collections carry <see cref="PackageCollection.Link"/>, so an import can keep their link
     /// to Nexus Mods. Version 2 files are not read.
+    /// Version 4: <see cref="LoadoutPackageManifest.RelatedRecords"/> holds the Nexus Mods information that stored mods
+    /// and collections shared from the app point to. Version 3 files are still read; they don't have it.
     /// </remarks>
-    public const int CurrentFormatVersion = 3;
+    public const int CurrentFormatVersion = 4;
 
     /// <summary>
     /// Reads the contents list of a setup file through the native library.
@@ -153,7 +155,47 @@ public record LoadoutPackageManifest
 
     /// <summary>Collections in the loadout. Nexus Mods collections carry what an import needs to re-link them.</summary>
     public required List<PackageCollection> Collections { get; init; }
+
+    /// <summary>
+    /// Records outside the loadout and its library items that those point to. An import uses its own record of the
+    /// same thing, or creates it from this one. Files before format version 4 don't have them.
+    /// </summary>
+    public List<PackageRelatedRecord> RelatedRecords { get; init; } = [];
 }
+
+/// <summary>
+/// What a <see cref="PackageRelatedRecord"/> describes. The comment says what its key is.
+/// </summary>
+[PublicAPI]
+public enum PackageRelatedRecordKind
+{
+    /// <summary>A file on Nexus Mods, by its uid.</summary>
+    NexusModsFile,
+
+    /// <summary>A mod page on Nexus Mods, by its uid.</summary>
+    NexusModsModPage,
+
+    /// <summary>A collection on Nexus Mods, by its id.</summary>
+    Collection,
+
+    /// <summary>A category of collections on Nexus Mods, by its id.</summary>
+    CollectionCategory,
+
+    /// <summary>A user of Nexus Mods, by their id.</summary>
+    User,
+}
+
+/// <summary>
+/// A record that other records of the package point to.
+/// </summary>
+/// <param name="Kind">What it describes.</param>
+/// <param name="Key">Identifies the same thing on every machine.</param>
+/// <param name="Entity">The record.</param>
+[PublicAPI]
+public record PackageRelatedRecord(
+    [property: JsonConverter(typeof(JsonStringEnumConverter))] PackageRelatedRecordKind Kind,
+    ulong Key,
+    PackageEntity Entity);
 
 /// <summary>
 /// An attribute, by its full name (namespace/name) and the type tag of its values.

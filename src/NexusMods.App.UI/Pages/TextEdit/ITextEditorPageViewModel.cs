@@ -25,6 +25,11 @@ public interface ITextEditorPageViewModel : IPageViewModelInterface
     public bool IsModified { get; set; }
 
     /// <summary>
+    /// Gets what went wrong when loading or saving the file, or an empty string.
+    /// </summary>
+    public string ErrorMessage { get; }
+
+    /// <summary>
     /// Gets or sets the document to display and edit in the text editor.
     /// </summary>
     public TextDocument Document { get; [UsedImplicitly] set; }

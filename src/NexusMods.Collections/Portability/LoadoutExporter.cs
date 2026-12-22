@@ -124,6 +124,7 @@ public class LoadoutExporter
         }
 
         var attributes = new AttributeTable(db.AttributeCache);
+        var relatedRecords = new RelatedRecords(db, attributes);
         var libraryItems = new List<PackageLibraryItem>();
         var hashesFromDownloads = new HashSet<Hash>();
         var embeddedLibraryHashes = new HashSet<Hash>();
@@ -157,6 +158,16 @@ public class LoadoutExporter
             var subtree = CollectLibrarySubtree(db, libraryItemId);
             foreach (var hash in LeafHashes(db, libraryItemId))
                 embeddedLibraryHashes.Add(hash);
+
+            // Archives inside the item are stored too, unless it was added by a version that didn't do that yet.
+            foreach (var id in subtree)
+            {
+                if (id == libraryItemId || !LibraryArchive.Load(db, id).IsValid()) continue;
+                var hash = LibraryFile.Load(db, id).Hash;
+                if (await _fileStore.HaveFile(hash)) embeddedLibraryHashes.Add(hash);
+            }
+
+            if (nexusItem.IsValid()) relatedRecords.AddFile(nexusItem.FileMetadata);
 
             libraryItems.Add(new PackageLibraryItem
             {
@@ -225,6 +236,10 @@ public class LoadoutExporter
             else
             {
                 collections.Add(new PackageCollection(collectionGroup.AsLoadoutItemGroup().AsLoadoutItem().Name, Slug: null, Revision: null));
+
+                // A collection shared from the app stays linked to its page, so sharing it again adds a revision to it
+                var managedCollection = ManagedCollectionLoadoutGroup.Load(db, id);
+                if (managedCollection.IsValid()) relatedRecords.AddCollection(managedCollection.Collection);
             }
         }
 
@@ -246,6 +261,7 @@ public class LoadoutExporter
             LibraryItems = libraryItems,
             Blobs = [],
             Collections = collections,
+            RelatedRecords = relatedRecords.Entries,
         };
 
         // 6. Same-setup fingerprint of the game folder. Only meaningful when the folder shows this loadout.
@@ -359,16 +375,57 @@ public class LoadoutExporter
         }
     }
 
-    private static PackageEntity ToPackageEntity(IDb db, EntityId id, AttributeTable attributes)
+    private static PackageEntity ToPackageEntity(IDb db, EntityId id, AttributeTable attributes, IReadOnlySet<Symbol>? leftOut = null)
     {
         var datoms = new List<PackageDatom>();
         foreach (var datom in db.Get(id))
         {
+            if (leftOut is not null && leftOut.Contains(db.AttributeCache.GetSymbol(datom.A))) continue;
             var index = attributes.IndexOf(datom.A, datom.Prefix.ValueTag);
             datoms.Add(new PackageDatom(index, datom.ValueSpan.ToArray()));
         }
 
         return new PackageEntity(id.Value, datoms);
+    }
+
+    /// <summary>
+    /// Collects <see cref="LoadoutPackageManifest.RelatedRecords"/>, each with the records it points to itself.
+    /// </summary>
+    private sealed class RelatedRecords(IDb db, AttributeTable attributes)
+    {
+        // Values that only mean something on this machine: downloaded pictures, and when the app last fetched the list
+        // of a mod page's files (which aren't in the package, so the importing machine has to fetch it).
+        private static readonly HashSet<Symbol> LeftOut =
+        [
+            NexusModsModPageMetadata.ThumbnailResource.Id,
+            NexusModsModPageMetadata.DataUpdatedAt.Id,
+            CollectionMetadata.TileImageResource.Id,
+            CollectionMetadata.BackgroundImageResource.Id,
+            User.AvatarResource.Id,
+        ];
+
+        private readonly HashSet<EntityId> _added = [];
+
+        public List<PackageRelatedRecord> Entries { get; } = [];
+
+        public void AddFile(NexusModsFileMetadata.ReadOnly file)
+        {
+            Add(PackageRelatedRecordKind.NexusModsModPage, file.ModPage.Uid.AsUlong, file.ModPageId);
+            Add(PackageRelatedRecordKind.NexusModsFile, file.Uid.AsUlong, file.Id);
+        }
+
+        public void AddCollection(CollectionMetadata.ReadOnly collection)
+        {
+            Add(PackageRelatedRecordKind.User, collection.Author.NexusId, collection.AuthorId);
+            if (collection.Contains(CollectionMetadata.Category))
+                Add(PackageRelatedRecordKind.CollectionCategory, collection.Category.NexusId, collection.CategoryId);
+            Add(PackageRelatedRecordKind.Collection, collection.CollectionId.Value, collection.Id);
+        }
+
+        private void Add(PackageRelatedRecordKind kind, ulong key, EntityId id)
+        {
+            if (_added.Add(id)) Entries.Add(new PackageRelatedRecord(kind, key, ToPackageEntity(db, id, attributes, LeftOut)));
+        }
     }
 
     private sealed class AttributeTable(AttributeCache cache)

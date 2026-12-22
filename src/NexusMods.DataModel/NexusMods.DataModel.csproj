@@ -14,6 +14,10 @@
         <ProjectReference Include="..\NexusMods.Abstractions.GOG\NexusMods.Abstractions.GOG.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="NexusMods.DataModel.Tests" />
+    </ItemGroup>
+
     <PropertyGroup>
         <!-- https://github.com/andrewlock/NetEscapades.EnumGenerators#embedding-the-attributes-in-your-project -->
         <DefineConstants>$(DefineConstants);NETESCAPADES_ENUMGENERATORS_EMBED_ATTRIBUTES</DefineConstants>

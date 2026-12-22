@@ -102,6 +102,11 @@ public static class CollectionCreator
 
                 var fileName = "Bundled Files - " + ent.AsLoadoutItemGroup().AsLoadoutItem().Name;
 
+                // Files with the same contents are listed once
+                var children = ent.AsLoadoutItemGroup().Children.OfTypeLoadoutItemWithTargetPath().OfTypeLoadoutFile()
+                    .DistinctBy(static child => child.Hash)
+                    .ToArray();
+
                 // Create a new library item, 
                 var libraryFile = new ManuallyCreatedArchive.New(tx, out var libraryFileId)
                 {
@@ -112,8 +117,7 @@ public static class CollectionCreator
                         LibraryFile = new LibraryFile.New(tx, libraryFileId)
                         {
                             Hash = Hash.Zero,
-                            // We'll update the size later with the total size of all the files
-                            Size = Size.Zero,
+                            Size = children.Aggregate(Size.Zero, static (sum, child) => sum + child.Size),
                             FileName = fileName,
                             LibraryItem = new LibraryItem.New(tx, libraryFileId)
                             {
@@ -127,16 +131,9 @@ public static class CollectionCreator
                 // Link the mod group to the archive
                 tx.Add(item, LibraryLinkedLoadoutItem.LibraryItemId, libraryFileId);
 
-                var added = new HashSet<Hash>();
-
-                var sum = Size.Zero;
                 // Now link up all the required items
-                foreach (var child in ent.AsLoadoutItemGroup().Children.OfTypeLoadoutItemWithTargetPath().OfTypeLoadoutFile())
+                foreach (var child in children)
                 {
-                    // Don't add duplicates
-                    if (added.Contains(child.Hash))
-                        continue;
-
                     var name = child.AsLoadoutItemWithTargetPath().AsLoadoutItem().Name;
                     _ = new LibraryArchiveFileEntry.New(tx, out var fileId)
                     {
@@ -153,11 +150,7 @@ public static class CollectionCreator
                             },
                         },
                     };
-                    sum += child.Size;
-                    added.Add(child.Hash);
                 }
-
-                tx.Add(libraryFileId, LibraryFile.Size, sum);
             }
 
         }
@@ -260,7 +253,7 @@ public static class CollectionCreator
             cancellationToken: cancellationToken
         );
 
-        if (result.HasErrors) return newStatus;
+        if (result.HasErrors) return result.Errors;
         using var tx = connection.BeginTransaction();
 
         tx.Add(collection.Id, CollectionMetadata.Status, newStatus);

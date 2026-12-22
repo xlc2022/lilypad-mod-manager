@@ -106,15 +106,15 @@ public class LoadoutGroupFilesViewModel : APageViewModel<ILoadoutGroupFilesViewM
                 )
                 .ToReactiveCommand<Unit>(async (_, _) =>
                     {
-                        var gamePath = SelectedItem!.Key;
+                        var gamePaths = FileTreeAdapter!.SelectedModels.Select(static model => model.Key).ToArray();
                         
-                        // Unselect last item.
+                        // Unselect the items.
                         SelectedItem = null;
                         
-                        var result = await LoadoutItemGroupHelpers.RemoveFileOrFolder(connection, Context!.GroupIds, gamePath, requireAllGroups: false);
+                        var result = await LoadoutItemGroupHelpers.RemoveFilesOrFolders(connection, Context!.GroupIds, gamePaths, requireAllGroups: false);
                         if (result == LoadoutItemGroupHelpers.GroupOperationStatus.NoItemsDeleted)
-                            logger.LogError("Unable to find Loadout files with path `{Path}` in groups: {Groups}", 
-                                gamePath, string.Join(", ", Context!.GroupIds));
+                            logger.LogError("Unable to find Loadout files with paths `{Paths}` in groups: {Groups}", 
+                                string.Join(", ", gamePaths), string.Join(", ", Context!.GroupIds));
 
                     }
                 )

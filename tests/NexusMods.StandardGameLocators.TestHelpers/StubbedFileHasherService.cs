@@ -217,21 +217,12 @@ public class StubbedFileHasherService : IFileHashesService
 
     public LocatorId[] GetLocatorIdsForVersionDefinition(GameStore gameStore, VersionDefinition.ReadOnly versionDefinition) => [];
 
-    public bool TryGetLocatorIdsForVanityVersion(GameStore gameStore, VanityVersion version, out LocatorId[] commonIds)
+    public IReadOnlyList<LocatorId[]> GetLocatorIdsForVanityVersion(GameInstallation installation, VanityVersion version) => version.Value switch
     {
-        switch (version.Value)
-        {
-            case "1.0.Stubbed":
-                commonIds = [LocatorId.From("StubbedGameState.zip")];
-                return true;
-            case "1.1.Stubbed":
-                commonIds = [LocatorId.From("StubbedGameState_game_v2.zip")];
-                return true;
-            default:
-                commonIds = [];
-                return false;
-        }
-    }
+        "1.0.Stubbed" => [[LocatorId.From("StubbedGameState.zip")]],
+        "1.1.Stubbed" => [[LocatorId.From("StubbedGameState_game_v2.zip")]],
+        _ => [],
+    };
 
     public Optional<VersionData> SuggestVersionData(GameInstallation gameInstallation, IEnumerable<(GamePath Path, Hash Hash)> files)
     {

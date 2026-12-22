@@ -45,9 +45,16 @@ internal static class Verbs
 
         if (loginManager.IsPremium)
         {
-            await collectionDownloader.DownloadItems(revisionMetadata, itemType: CollectionDownloader.ItemType.Required, db: connection.Db,
+            var failedDownloads = await collectionDownloader.DownloadItems(revisionMetadata, itemType: CollectionDownloader.ItemType.Required, db: connection.Db,
                 cancellationToken: token
             );
+
+            if (failedDownloads.Count > 0)
+            {
+                await renderer.TextLine($"{failedDownloads.Count} mods couldn't be downloaded:");
+                await renderer.Table(["Name", "Reason"], failedDownloads.Select(static mod => new object[] { mod.Name, mod.Reason }));
+                return -1;
+            }
         }
         else
         {
@@ -61,7 +68,17 @@ internal static class Verbs
         }
 
         var items = CollectionDownloader.GetItems(revisionMetadata, CollectionDownloader.ItemType.Required);
-        await InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
-        return 0;
+        var job = InstallCollectionJob.Create(serviceProvider, loadout, collectionFile, revisionMetadata, items);
+        await job;
+
+        foreach (var conflict in job.JobDefinition.OrderConflicts)
+            await renderer.TextLine($"Left out an order rule that contradicts the collection's other rules: {conflict.Before} before {conflict.After}");
+
+        var failedInstalls = job.JobDefinition.Failures;
+        if (failedInstalls.IsEmpty) return 0;
+
+        await renderer.TextLine($"{failedInstalls.Count} mods couldn't be installed:");
+        await renderer.Table(["Name", "Reason"], failedInstalls.Select(static mod => new object[] { mod.Name, mod.Reason }));
+        return -1;
     }
 }

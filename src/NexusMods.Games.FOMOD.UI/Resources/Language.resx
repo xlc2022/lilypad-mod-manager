@@ -57,4 +57,11 @@
     <data name="HighlightedOptionDescription_No_Extra_Details" xml:space="preserve">
         <value>No additional details</value>
     </data>
+    <data name="InstallerWarning_Problems" xml:space="preserve">
+        <value>{0} was installed, but some parts of its installer didn't work and were skipped:
+{1}</value>
+    </data>
+    <data name="InstallerWarning_UnknownGameVersion" xml:space="preserve">
+        <value>The installer of {0} needs a certain game version. Your game version isn't known, so check on the mod's page that it fits.</value>
+    </data>
 </root>

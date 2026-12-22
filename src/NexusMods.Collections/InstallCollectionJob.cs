@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Hashing;
 using System.Text;
@@ -49,6 +50,16 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
     public required LoadoutId TargetLoadout { get; init; }
     public required NexusModsLibrary NexusModsLibrary { get; init; }
     public required ILogger Logger { get; init; }
+
+    /// <summary>
+    /// Order rules of the collection that were left out because they contradict its other rules. Set by the job.
+    /// </summary>
+    public IReadOnlyList<CollectionOrderConflict> OrderConflicts { get; private set; } = [];
+
+    /// <summary>
+    /// The mods that couldn't be installed. The job carries on with the others.
+    /// </summary>
+    public ConcurrentBag<FailedMod> Failures { get; } = [];
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
 
     /// <summary>
@@ -103,6 +114,9 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
         var isFullyDownloaded = CollectionDownloader.IsFullyDownloaded(items, db: Connection.Db);
         if (!isFullyDownloaded) throw new InvalidOperationException("The collection hasn't fully been downloaded!");
 
+        var allRequiredItems = CollectionDownloader.GetItems(RevisionMetadata, CollectionDownloader.ItemType.Required);
+        var wasInstalled = g.HasValue && CollectionDownloader.IsFullyInstalled(allRequiredItems, g, Connection.Db);
+
         var root = await NexusModsLibrary.ParseCollectionJsonFile(SourceCollection, context.CancellationToken);
         var modsAndDownloads = GatherDownloads(items, root);
 
@@ -143,45 +157,42 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
         var game = (loadout.InstallationInstance.Game as IGame)!;
         var fallbackInstaller = FallbackCollectionDownloadInstaller.Create(ServiceProvider, loadout, game);
 
-        await Parallel.ForEachAsync(modsAndDownloads, context.CancellationToken, async (modAndDownload, _) =>
+        // Installers with saved choices can check for files of the other mods, so they run last
+        foreach (var batch in modsAndDownloads.GroupBy(static x => x.Mod.Choices is { Type: ChoicesType.fomod }).OrderBy(static batch => batch.Key))
         {
-            try
+            await Parallel.ForEachAsync(batch, context.CancellationToken, async (modAndDownload, _) =>
             {
-                Logger.LogDebug("Installing `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
-                await InstallMod(modAndDownload, collectionGroup, fallbackInstaller, game.GetFallbackCollectionInstallDirectory(loadout.InstallationInstance));
-            }
-            catch (Exception e)
-            {
-                Logger.LogError(e, "Failed to install `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
-            }
-        });
+                try
+                {
+                    Logger.LogDebug("Installing `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+                    await InstallMod(modAndDownload, collectionGroup, fallbackInstaller, game.GetFallbackCollectionInstallDirectory(loadout.InstallationInstance));
+                }
+                catch (Exception e)
+                {
+                    Logger.LogError(e, "Failed to install `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+                    Failures.Add(FailedMod.Create(modAndDownload.Mod.Name, e));
+                }
+            });
+        }
 
         await AddLoadOrderFiles(root, game, collectionGroup);
 
-        var allRequiredItems = CollectionDownloader.GetItems(RevisionMetadata, CollectionDownloader.ItemType.Required);
-        var allRequiredItemsInstalled = allRequiredItems.All(item => CollectionDownloader
-            .GetStatus(item, collectionGroup.AsCollectionGroup(), db: Connection.Db)
-            .IsInstalled(out _));
+        // The collection is added switched off, and switched on once it's complete. From then on, that's the user's choice.
+        if (!wasInstalled && CollectionDownloader.IsFullyInstalled(allRequiredItems, collectionGroup.AsCollectionGroup(), Connection.Db))
         {
-            await LoadoutManager.ApplyCollectionDownloadRules(collectionGroup);
-
             using var tx = Connection.BeginTransaction();
-
-            if (allRequiredItemsInstalled)
-            {
-                tx.Retract(collectionGroup.Id, LoadoutItem.Disabled, Null.Instance);
-
-            }
-            else
-            {
-                tx.Add(collectionGroup.Id, LoadoutItem.Disabled, Null.Instance);
-            }
-
-            var result = await tx.Commit();
-            collectionGroup = NexusCollectionLoadoutGroup.Load(result.Db, collectionGroup.Id);
+            tx.Retract(collectionGroup.Id, LoadoutItem.Disabled, Null.Instance);
+            await tx.Commit();
         }
 
-        return collectionGroup;
+        OrderConflicts = await LoadoutManager.ApplyCollectionDownloadRules(collectionGroup);
+        foreach (var conflict in OrderConflicts)
+        {
+            Logger.LogWarning("Left out the order rule `{Before}` before `{After}` of `{CollectionName}/{RevisionNumber}`: it contradicts other rules of the collection",
+                conflict.Before, conflict.After, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+        }
+
+        return NexusCollectionLoadoutGroup.Load(Connection.Db, collectionGroup.Id);
     }
 
     /// <summary>

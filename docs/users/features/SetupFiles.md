@@ -19,7 +19,9 @@ fingerprint** of the game folder, so the other computer can check that it ends u
     much larger). Close the app first, then run
     `LilypadModManager as-main loadout export -l "<loadout id>" -o "<file>.lpd" --embed-all`
     (`LilypadModManager as-main loadouts list` shows the ids).
-    The app's export button doesn't offer this yet.
+    The app's export button doesn't offer this yet. The mods keep their link to Nexus Mods on the other computer, so
+    update checks work there. Setup files made with an older version of Lilypad don't hold that link: importing one
+    warns you which mods lost it.
 
 ## Importing a setup file
 1. Add the game on the new computer first (see [Managing Games](../gettingstarted/AddGames.md)).

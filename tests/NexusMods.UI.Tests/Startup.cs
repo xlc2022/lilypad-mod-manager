@@ -42,5 +42,10 @@ public class Startup
                 .AddLogging(builder => builder.AddXunitOutput().SetMinimumLevel(LogLevel.Debug))
                 .Validate();
     }
+
+    /// <summary>
+    /// Starts Avalonia before the first test: a test that uses its dispatcher earlier would leave it without a main loop.
+    /// </summary>
+    public void Configure(AvaloniaApp avaloniaApp) { }
 }
 

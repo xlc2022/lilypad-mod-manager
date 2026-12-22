@@ -22,7 +22,7 @@ internal sealed class DiagnosticManager : IDiagnosticManager
     private readonly ILogger<DiagnosticManager> _logger;
 
     private static readonly object Lock = new();
-    private readonly SourceCache<ConnectableObservable<Diagnostic[]>, LoadoutId> _observableCache = new(_ => throw new NotSupportedException());
+    private readonly SourceCache<BehaviorSubject<LoadoutDiagnostics>, LoadoutId> _observableCache = new(_ => throw new NotSupportedException());
 
     private bool _isDisposed;
     private readonly CompositeDisposable _compositeDisposable = new();
@@ -34,7 +34,7 @@ internal sealed class DiagnosticManager : IDiagnosticManager
         _connection = connection;
     }
 
-    public IObservable<Diagnostic[]> GetLoadoutDiagnostics(LoadoutId loadoutId)
+    public IObservable<LoadoutDiagnostics> GetLoadoutDiagnostics(LoadoutId loadoutId)
     {
         ObjectDisposedException.ThrowIf(_isDisposed, typeof(DiagnosticManager));
 
@@ -43,40 +43,48 @@ internal sealed class DiagnosticManager : IDiagnosticManager
             var existingObservable = _observableCache.Lookup(loadoutId);
             if (existingObservable.HasValue) return existingObservable.Value.AsSystemObservable();
 
-            var connectableObservable = LoadoutQueries2.RevisionsWithChildUpdates(_connection, loadoutId)
+            var subject = new BehaviorSubject<LoadoutDiagnostics>(new LoadoutDiagnostics(LoadoutDiagnosticsState.Checking, []));
+
+            var subscription = LoadoutQueries2.RevisionsWithChildUpdates(_connection, loadoutId)
                 .ToObservable()
                 .Debounce(TimeSpan.FromMilliseconds(250))
-                .SelectAwait(async (_, cancellationToken) =>
+                .SubscribeAwait(async (_, cancellationToken) =>
                     {
-                        var db = _connection.Db;
-                        var loadout = Loadout.Load(db, loadoutId);
-                        if (!loadout.IsValid()) return [];
+                        subject.OnNext(new LoadoutDiagnostics(LoadoutDiagnosticsState.Checking, subject.Value.Diagnostics));
 
-                        try
-                        {
-                            return await GetLoadoutDiagnostics(loadout, cancellationToken);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            return [];
-                        }
-                        catch (Exception e)
-                        {
-                            _logger.LogError(e, "Exception while diagnosing loadout {Loadout}", loadout.Name);
-                            return [];
-                        }
+                        var result = await Check(cancellationToken);
+
+                        // A newer check is running, and publishes its own result
+                        if (!cancellationToken.IsCancellationRequested) subject.OnNext(result);
                     },
                     AwaitOperation.Switch
-                )
-                .Replay(bufferSize: 1);
-            
-            _compositeDisposable.Add(connectableObservable.Connect());
-            _observableCache.Edit(updater => updater.AddOrUpdate(connectableObservable, loadoutId));
-            return connectableObservable.AsSystemObservable();
+                );
+
+            _compositeDisposable.Add(subscription);
+            _compositeDisposable.Add(subject);
+            _observableCache.Edit(updater => updater.AddOrUpdate(subject, loadoutId));
+            return subject.AsSystemObservable();
+        }
+
+        async ValueTask<LoadoutDiagnostics> Check(CancellationToken cancellationToken)
+        {
+            var db = _connection.Db;
+            var loadout = Loadout.Load(db, loadoutId);
+            if (!loadout.IsValid()) return new LoadoutDiagnostics(LoadoutDiagnosticsState.Completed, []);
+
+            try
+            {
+                return await GetLoadoutDiagnostics(loadout, cancellationToken);
+            }
+            catch (Exception e)
+            {
+                if (!cancellationToken.IsCancellationRequested) _logger.LogError(e, "Exception while diagnosing loadout {Loadout}", loadout.Name);
+                return new LoadoutDiagnostics(LoadoutDiagnosticsState.Failed, []);
+            }
         }
     }
 
-    private async Task<Diagnostic[]> GetLoadoutDiagnostics(Loadout.ReadOnly loadout, CancellationToken cancellationToken)
+    private async Task<LoadoutDiagnostics> GetLoadoutDiagnostics(Loadout.ReadOnly loadout, CancellationToken cancellationToken)
     {
         var diagnosticEmitters = loadout.InstallationInstance.GetGame().DiagnosticEmitters;
         
@@ -94,63 +102,55 @@ internal sealed class DiagnosticManager : IDiagnosticManager
         var baseSyncTree = synchronizer.BuildSyncTree(lastScannedDiskState, previousDiskState, loadout);
         var syncTree = baseSyncTree.ToFrozenDictionary();
         
-        try
-        {
-            List<Diagnostic> diagnostics = [];
-            
-            await Parallel.ForEachAsync(diagnosticEmitters.OfType<ILoadoutDiagnosticEmitter>(), cancellationToken, async (emitter, token) =>
-            {
-                var start = DateTimeOffset.UtcNow;
+        List<Diagnostic> diagnostics = [];
+        var hasFailed = false;
 
-                try
+        await Parallel.ForEachAsync(diagnosticEmitters.OfType<ILoadoutDiagnosticEmitter>(), cancellationToken, async (emitter, token) =>
+        {
+            var start = DateTimeOffset.UtcNow;
+
+            try
+            {
+                await foreach (var diagnostic in emitter.Diagnose(loadout, syncTree, token))
                 {
-                    await foreach (var diagnostic in emitter.Diagnose(loadout, syncTree, token))
+                    lock(diagnostics)
                     {
-                        lock(diagnostics)
-                        {
-                            diagnostics.Add(diagnostic);
-                        }
+                        diagnostics.Add(diagnostic);
                     }
                 }
-                catch (OperationCanceledException)
-                {
-                    // ignore
-                }
-                catch (Exception e)
-                {
-                    _logger.LogError(e, "Exception in emitter {Emitter}", emitter.GetType());
-                }
-                finally
-                {
-                    var end = DateTimeOffset.UtcNow;
-                    var duration = end - start;
-                    _logger.LogTrace("Emitter {Emitter} took {Duration} ms", emitter.GetType(), duration.TotalMilliseconds);
-                }
-            });
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // ignore
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Exception in emitter {Emitter}", emitter.GetType());
+                Volatile.Write(ref hasFailed, true);
+            }
+            finally
+            {
+                var end = DateTimeOffset.UtcNow;
+                var duration = end - start;
+                _logger.LogTrace("Emitter {Emitter} took {Duration} ms", emitter.GetType(), duration.TotalMilliseconds);
+            }
+        });
 
-            if (cancellationToken.IsCancellationRequested) return [];
+        var flattened = diagnostics
+            .OrderByDescending(x => x.Severity)
+            .ThenBy(x => x.Id)
+            .ToArray();
 
-            var flattened = diagnostics
-                .OrderByDescending(x => x.Severity)
-                .ThenBy(x => x.Id)
-                .ToArray();
-
-            return flattened;
-        }
-        catch (TaskCanceledException)
-        {
-            // ignore
-            return [];
-        }
+        return new LoadoutDiagnostics(hasFailed ? LoadoutDiagnosticsState.Failed : LoadoutDiagnosticsState.Completed, flattened);
     }
 
     public IObservable<(int NumSuggestions, int NumWarnings, int NumCritical)> CountDiagnostics(LoadoutId loadoutId)
     {
         return GetLoadoutDiagnostics(loadoutId)
-            .Select(diagnostics =>
+            .Select(result =>
             {
                 int numSuggestions = 0, numWarnings = 0, numCritical = 0;
-                foreach (var diagnostic in diagnostics)
+                foreach (var diagnostic in result.Diagnostics)
                 {
                     switch (diagnostic.Severity)
                     {

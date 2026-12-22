@@ -3,6 +3,7 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Ids;
 using NexusMods.Abstractions.Serialization.Attributes;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 
 namespace NexusMods.App.UI.WorkspaceSystem;
@@ -15,6 +16,9 @@ public record LoadoutContext : IWorkspaceContext
     public bool IsValid(IServiceProvider serviceProvider)
     {
         var loadout = Loadout.Load(serviceProvider.GetRequiredService<IConnection>().Db, LoadoutId.Value);
-        return loadout.IsValid();
+        if (!loadout.IsValid()) return false;
+
+        // The pages of a loadout can't be shown without its game
+        return serviceProvider.GetRequiredService<IGameRegistry>().TryGetGameInstallation(loadout, out _);
     }
 }

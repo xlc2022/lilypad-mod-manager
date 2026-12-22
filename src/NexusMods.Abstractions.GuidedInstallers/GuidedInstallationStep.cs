@@ -20,6 +20,11 @@ public record GuidedInstallationStep
     public required string Name { get; init; }
 
     /// <summary>
+    /// Gets the position of the step among all steps of the installer, including the ones that aren't shown.
+    /// </summary>
+    public int Index { get; init; }
+
+    /// <summary>
     /// Gets one or multiple option groups.
     /// </summary>
     public required OptionGroup[] Groups { get; init; }

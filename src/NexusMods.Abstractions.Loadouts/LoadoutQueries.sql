@@ -34,7 +34,8 @@ SELECT
   source_loadout_group.Id AS Source,
   other_loadout_group.Id AS Other,
   source_loadout_group.Parent AS Parent,
-  download_rule.RuleType AS RuleType
+  download_rule.RuleType AS RuleType,
+  download_rule.ArrayIndex AS ArrayIndex
 FROM
   MDB_NEXUSCOLLECTIONITEMLOADOUTGROUP (Db => db) source_loadout_group
   LEFT JOIN loadouts.CollectionDownloadRules (db) download_rule ON download_rule.Source = source_loadout_group.Download

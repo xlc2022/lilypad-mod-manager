@@ -65,12 +65,12 @@ public class SynchronizerService : ISynchronizerService
     public IJobTask<ProcessLoadoutChangesJob, bool> GetShouldSynchronize(LoadoutId loadoutId)
     {
         return _jobMonitor.Begin(new ProcessLoadoutChangesJob(loadoutId),
-            ctx =>
+            async ctx =>
             {
                 var db = _conn.Db;
                 var loadout = Loadout.Load(db, loadoutId);
                 if (!loadout.IsValid())
-                    return ValueTask.FromResult(false);
+                    return false;
                 var synchronizer = loadout.InstallationInstance.GetGame().Synchronizer;
                 var metaData = loadout.Installation;
                 var hasPreviousLoadout = GameInstallMetadata.LastSyncedLoadoutTransaction.TryGetValue(metaData, out var lastId);
@@ -78,7 +78,7 @@ public class SynchronizerService : ISynchronizerService
                 var lastScannedDiskState = synchronizer.GetDiskStateForGame(metaData);
                 var previousDiskState = hasPreviousLoadout ? synchronizer.GetLastScannedDiskState(metaData) : lastScannedDiskState;
         
-                return ValueTask.FromResult(synchronizer.ShouldSynchronize(loadout, previousDiskState, lastScannedDiskState));
+                return await synchronizer.ShouldSynchronize(loadout, previousDiskState, lastScannedDiskState);
             });
     }
     
@@ -211,6 +211,11 @@ public class SynchronizerService : ISynchronizerService
         {
             // This observable may perform heavy diffing operation, so it needs to be shared between all subscribers
             if (_statusObservables.TryGetValue(loadoutId, out var observable)) return observable.AsSystemObservable();
+
+            // Nothing can be applied to a game that can't be found. Not kept, because the game can come back.
+            var loadout = Loadout.Load(_conn.Db, loadoutId);
+            if (loadout.IsValid() && !_gameRegistry.TryGetGameInstallation(loadout, out _))
+                return System.Reactive.Linq.Observable.Return(LoadoutSynchronizerState.OtherLoadoutSynced);
 
             observable = CreateStatusObservable(loadoutId);
             _statusObservables[loadoutId] = observable;

@@ -56,7 +56,7 @@ public class SelectableTreeEntryViewModel : AViewModel<ISelectableTreeEntryViewM
         this.WhenActivated(disposables =>
         {
             this.WhenAnyValue(x => x.InputText)
-                .Select(text => text != string.Empty && RemoveInvalidFolderCharacter(text) != string.Empty)
+                .Select(_ => GetSanitizedInput() != RelativePath.Empty)
                 .BindToVM(this, vm => vm.CanSave)
                 .DisposeWith(disposables);
         });
@@ -64,14 +64,22 @@ public class SelectableTreeEntryViewModel : AViewModel<ISelectableTreeEntryViewM
 
     public RelativePath GetSanitizedInput()
     {
-        return RelativePath.FromUnsanitizedInput(RemoveInvalidFolderCharacter(InputText));
+        var folders = InputText
+            .Split(['/', '\\'])
+            .Select(RemoveInvalidFolderCharacter)
+            .Where(static folder => folder != string.Empty)
+            .ToArray();
+
+        // `.` and `..` would lead to a different folder than the one shown
+        if (folders.Any(static folder => folder.All(static c => c == '.'))) return RelativePath.Empty;
+        return RelativePath.FromUnsanitizedInput(string.Join('/', folders));
     }
 
     /// <summary>
     /// Pattern to match invalid characters in folder names.
     /// </summary>
     private static readonly string InvalidFolderCharsPattern =
-        "[" + String.Concat(Path.GetInvalidFileNameChars().Concat(new[] { '\\', '/' })) + "]";
+        "[" + Regex.Escape(String.Concat(Path.GetInvalidFileNameChars())) + "]";
 
     /// <summary>
     /// Compiled Regex to match invalid characters in folder names.

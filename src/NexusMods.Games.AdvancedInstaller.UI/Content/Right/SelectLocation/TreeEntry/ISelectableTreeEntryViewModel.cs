@@ -80,7 +80,8 @@ public interface ISelectableTreeEntryViewModel : IViewModelInterface, IExpandabl
     public ReactiveCommand<Unit, Unit> DeleteCreatedFolderCommand { get; }
 
     /// <summary>
-    /// Returns the name of the directory after removing invalid characters and trimming.
+    /// Returns the name of the directory after removing invalid characters and trimming. Several names separated by slashes
+    /// are nested directories. Empty if the input isn't valid.
     /// </summary>
     /// <returns></returns>
     public RelativePath GetSanitizedInput();

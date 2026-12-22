@@ -65,6 +65,8 @@ public class NexusModsDownloadJob : INexusModsDownloadJob, IJobDefinitionWithSta
     /// <inheritdoc/>
     public ValueTask AddMetadata(ITransaction tx, LibraryFile.New libraryFile)
     {
+        // The download is written to a temporary file; installers need the name the file has on Nexus Mods.
+        libraryFile.FileName = GetFileName(HttpDownloadJob.JobDefinition.Uri);
         libraryFile.GetLibraryItem(tx).Name = FileMetadata.Name;
 
         // Not using .New here because we can't use the LibraryItem Id and don't have the LibraryItem in this method
@@ -80,4 +82,12 @@ public class NexusModsDownloadJob : INexusModsDownloadJob, IJobDefinitionWithSta
         return ValueTask.CompletedTask;
     }
 
+    private static RelativePath GetFileName(Uri uri)
+    {
+        var name = Uri.UnescapeDataString(uri.Segments[^1]);
+        if (name.Length == 0 || name[^1] == '/')
+            throw new InvalidOperationException($"The download link on `{uri.Host}` doesn't name a file");
+
+        return RelativePath.FromUnsanitizedInput(name).FileName;
+    }
 }

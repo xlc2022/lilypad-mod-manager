@@ -121,9 +121,13 @@ public partial class SearchControl : UserControl
     private void SearchButton_OnClick(object? sender, RoutedEventArgs e) => ToggleSearchPanelVisibility();
 
     /// <summary>
-    /// Toggles the visibility of the search panel.
+    /// Shows the search panel, or clears the search and hides the panel. A hidden panel never keeps filtering the page.
     /// </summary>
-    public void ToggleSearchPanelVisibility() => SearchPanel.IsVisible = !SearchPanel.IsVisible;
+    public void ToggleSearchPanelVisibility()
+    {
+        if (SearchPanel.IsVisible) ClearSearch();
+        else SearchPanel.IsVisible = true;
+    }
 
     /// <summary>
     /// Clears the search text and hides the search panel.

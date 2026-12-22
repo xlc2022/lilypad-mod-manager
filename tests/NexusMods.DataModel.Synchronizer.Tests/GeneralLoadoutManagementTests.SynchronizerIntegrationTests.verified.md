@@ -223,6 +223,10 @@ The loadouts have been deleted and the game folder should be back to its initial
 
 ## 11 - Game Unmanaged:
 The loadouts have been deleted and the game folder should be back to its initial state.
-### Current State - (0)
+### Current State - (4)
 | Path | Hash | Size |
 | --- | --- | --- |
+| `config.ini` | 0xB4108DF91E677789 | 33 B |
+| `Data/image.dds` | 0x9829BF9CBC5991D2 | 85.484 KB |
+| `README.txt` | 0x284B31336E242FFA | 26 B |
+| `StubbedGame.exe` | 0xAD76A8A9233B7238 | 209 KB |
