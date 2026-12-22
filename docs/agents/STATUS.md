@@ -51,7 +51,7 @@ Last reviewed: 2026-12-09.
 | Cleanup of the file store waits for downloads, installs, applies and imports to finish saving, so it can't delete their files; it keeps library files that aren't archives and CLI game file backups | #124 |
 | The rest of the file store (index, streams, cleanup of unused files) moved to Rust; the `NexusMods.App.GarbageCollection*` projects are gone | #126 |
 | Applying a loadout (backing up, deleting and extracting files, tidying folders) moved to Rust; nothing is deleted if a file to extract isn't stored | #127 |
-| Code read, part 1: an apply changes everything or nothing, also when the app is killed; nothing is written outside the game folder; links can't run commands on Windows; uninstall deletes only Lilypad's own files | #PRNUM |
+| Code read, part 1: an apply changes everything or nothing, also when the app is killed; nothing is written outside the game folder; links can't run commands on Windows; uninstall deletes only Lilypad's own files | #128 |
 
 ## Open, in priority order
 
