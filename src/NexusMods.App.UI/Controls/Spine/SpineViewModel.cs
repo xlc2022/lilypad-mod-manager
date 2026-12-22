@@ -17,6 +17,7 @@ using NexusMods.App.UI.Controls.Spine.Buttons.Download;
 using NexusMods.App.UI.Controls.Spine.Buttons.Icon;
 using NexusMods.App.UI.Controls.Spine.Buttons.Image;
 using NexusMods.App.UI.LeftMenu;
+using NexusMods.App.UI.Overlays.Generic.MessageBox.Ok;
 using NexusMods.App.UI.Pages.Downloads;
 using NexusMods.App.UI.Pages.LoadoutPage;
 using NexusMods.App.UI.Pages.MyGames;
@@ -25,6 +26,7 @@ using NexusMods.App.UI.Windows;
 using NexusMods.App.UI.WorkspaceAttachments;
 using NexusMods.App.UI.WorkspaceSystem;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.NexusModsApi;
 using NexusMods.UI.Sdk;
@@ -90,6 +92,7 @@ public class SpineViewModel : AViewModel<ISpineViewModel>, ISpineViewModel
         Downloads.Click = ReactiveCommand.Create(NavigateToDownloads);
 
         var workspaceController = windowManager.ActiveWorkspaceController;
+        var gameRegistry = serviceProvider.GetRequiredService<IGameRegistry>();
 
         this.WhenActivated(disposables =>
             {
@@ -99,15 +102,20 @@ public class SpineViewModel : AViewModel<ISpineViewModel>, ISpineViewModel
                     .Filter(loadout => loadout.IsVisible())
                     .TransformAsync(async loadout =>
                         {
-                            await using var iconStream = await loadout.InstallationInstance.Game.IconImage.GetStreamAsync();
+                            var game = loadout.Game;
+                            var isGameFound = gameRegistry.TryGetGameInstallation(loadout, out _);
+                            await using var iconStream = await game.IconImage.GetStreamAsync();
 
                             var vm = serviceProvider.GetRequiredService<IImageButtonViewModel>();
-                            vm.Name = loadout.InstallationInstance.Game.DisplayName + " - " + loadout.Name;
+                            var name = game.DisplayName + " - " + loadout.Name;
+                            vm.Name = isGameFound ? name : string.Format(Language.Loadout_GameNotFound__0_, name);
                             vm.Image = LoadImageFromStream(iconStream);
                             vm.LoadoutBadgeViewModel = new LoadoutBadgeViewModel(_conn, _syncService, hideOnSingleLoadout: true);
                             vm.LoadoutBadgeViewModel.LoadoutValue = loadout;
                             vm.WorkspaceContext = new LoadoutContext { LoadoutId = loadout.LoadoutId };
-                            vm.Click = ReactiveCommand.Create(() => ChangeToLoadoutWorkspace(loadout.LoadoutId));
+                            vm.Click = isGameFound
+                                ? ReactiveCommand.Create(() => ChangeToLoadoutWorkspace(loadout.LoadoutId))
+                                : ReactiveCommand.CreateFromTask(() => MessageBoxOkViewModel.Show(serviceProvider, Language.Loadout_GameNotFound_Title, string.Format(Language.Loadout_GameNotFound_Description, game.DisplayName)));
                             vm.IsActive = false;
 
                             if (workspaceController.ActiveWorkspace.Context is LoadoutContext activeLoadoutContext &&

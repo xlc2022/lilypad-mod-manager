@@ -218,7 +218,7 @@ public class PanelViewModel : AViewModel<IPanelViewModel>, IPanelViewModel
         var tab = _tabs.FirstOrDefault(tab => tab.Id == id);
         if (tab is null) return;
 
-        if (!tab.Contents.ViewModel.CanClose()) return;
+        if (!tab.Contents.ViewModel.CanClose(() => CloseTab(id))) return;
 
         _tabsList.Edit(updater =>
         {

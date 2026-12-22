@@ -62,8 +62,8 @@ public class DownloadsLeftMenuViewModel : AViewModel<IDownloadsLeftMenuViewModel
             Sdk.Loadouts.Loadout.ObserveAll(connection)
                 .Filter(loadout => loadout.IsVisible())
                 .Group(loadout => loadout.InstallationId)
-                .Transform(group => group.Cache.Items.First().InstallationInstance)
-                .Transform(gameInstallation => CreatePerGameDownloadItem(gameInstallation, workspaceController, workspaceId, logger))
+                .Transform(group => group.Cache.Items.First().Game)
+                .Transform(game => CreatePerGameDownloadItem(game, workspaceController, workspaceId, logger))
                 .DisposeMany()
                 .OnUI()
                 .Bind(out _leftMenuItemsPerGameDownloads)
@@ -73,7 +73,7 @@ public class DownloadsLeftMenuViewModel : AViewModel<IDownloadsLeftMenuViewModel
     }
 
     private static ILeftMenuItemViewModel CreatePerGameDownloadItem(
-        GameInstallation gameInstallation,
+        IGameData game,
         IWorkspaceController workspaceController,
         WorkspaceId workspaceId,
         ILogger<DownloadsLeftMenuViewModel> logger)
@@ -84,16 +84,16 @@ public class DownloadsLeftMenuViewModel : AViewModel<IDownloadsLeftMenuViewModel
             new PageData
             {
                 FactoryId = DownloadsPageFactory.StaticId,
-                Context = new DownloadsPageContext { GameScope = gameInstallation.Game.NexusModsGameId },
+                Context = new DownloadsPageContext { GameScope = game.NexusModsGameId },
             }
         )
         {
-            Text = new StringComponent(string.Format(Language.DownloadsLeftMenu_GameSpecificDownloads, gameInstallation.Game.DisplayName)),
+            Text = new StringComponent(string.Format(Language.DownloadsLeftMenu_GameSpecificDownloads, game.DisplayName)),
             Icon = IconValues.FolderEditOutline, // Initial fallback icon
         };
 
         // Load game icon asynchronously
-        R3.Observable.Return((IGame)gameInstallation.Game)
+        R3.Observable.Return((IGame)game)
             .SelectAwait((game, _) => ImageHelper.LoadGameIconAsync(game, (int)ImageSizes.LeftMenuIcon.Width, logger))
             .AsSystemObservable()
             .WhereNotNull()

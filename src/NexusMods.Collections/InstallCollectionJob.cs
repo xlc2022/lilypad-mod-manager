@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Hashing;
 using System.Text;
@@ -54,6 +55,11 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
     /// Order rules of the collection that were left out because they contradict its other rules. Set by the job.
     /// </summary>
     public IReadOnlyList<CollectionOrderConflict> OrderConflicts { get; private set; } = [];
+
+    /// <summary>
+    /// The mods that couldn't be installed. The job carries on with the others.
+    /// </summary>
+    public ConcurrentBag<FailedMod> Failures { get; } = [];
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
 
     /// <summary>
@@ -153,18 +159,21 @@ public class InstallCollectionJob : IJobDefinitionWithStart<InstallCollectionJob
 
         // Installers with saved choices can check for files of the other mods, so they run last
         foreach (var batch in modsAndDownloads.GroupBy(static x => x.Mod.Choices is { Type: ChoicesType.fomod }).OrderBy(static batch => batch.Key))
-        await Parallel.ForEachAsync(batch, context.CancellationToken, async (modAndDownload, _) =>
         {
-            try
+            await Parallel.ForEachAsync(batch, context.CancellationToken, async (modAndDownload, _) =>
             {
-                Logger.LogDebug("Installing `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
-                await InstallMod(modAndDownload, collectionGroup, fallbackInstaller, game.GetFallbackCollectionInstallDirectory(loadout.InstallationInstance));
-            }
-            catch (Exception e)
-            {
-                Logger.LogError(e, "Failed to install `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
-            }
-        });
+                try
+                {
+                    Logger.LogDebug("Installing `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+                    await InstallMod(modAndDownload, collectionGroup, fallbackInstaller, game.GetFallbackCollectionInstallDirectory(loadout.InstallationInstance));
+                }
+                catch (Exception e)
+                {
+                    Logger.LogError(e, "Failed to install `{DownloadName}` (index={Index}) into `{CollectionName}/{RevisionNumber}`", modAndDownload.Mod.Name, modAndDownload.Download.ArrayIndex, RevisionMetadata.Collection.Name, RevisionMetadata.RevisionNumber);
+                    Failures.Add(FailedMod.Create(modAndDownload.Mod.Name, e));
+                }
+            });
+        }
 
         await AddLoadOrderFiles(root, game, collectionGroup);
 

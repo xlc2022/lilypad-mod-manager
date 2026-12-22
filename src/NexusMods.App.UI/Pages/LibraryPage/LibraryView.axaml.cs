@@ -153,7 +153,7 @@ public partial class LibraryView : ReactiveUserControl<ILibraryViewModel>
                 this.Bind(ViewModel, vm => vm.SelectedInstallationTarget, view => view.InstallationTargetSelector.SelectedItem)
                     .AddTo(disposables);
 
-                InstallationTargetSelector.SelectedIndex = 0;
+                if (InstallationTargetSelector.SelectedIndex < 0) InstallationTargetSelector.SelectedIndex = 0;
 
                 this.WhenAnyValue(view => view.ViewModel!.SelectionCount)
                     .WhereNotNull()

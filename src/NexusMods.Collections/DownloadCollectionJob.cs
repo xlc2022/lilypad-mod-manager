@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.NexusModsLibrary.Models;
 using NexusMods.MnemonicDB.Abstractions;
@@ -13,6 +14,11 @@ public class DownloadCollectionJob : IJobDefinitionWithStart<DownloadCollectionJ
     public required CollectionDownloader Downloader { get; init; }
     public required IDb Db { get; init; }
     public required int MaxDegreeOfParallelism { get; init; }
+
+    /// <summary>
+    /// The mods that couldn't be downloaded. The job carries on with the others.
+    /// </summary>
+    public ConcurrentBag<FailedMod> Failures { get; } = [];
 
     public async ValueTask<R3.Unit> StartAsync(IJobContext<DownloadCollectionJob> context)
     {
@@ -46,6 +52,7 @@ public class DownloadCollectionJob : IJobDefinitionWithStart<DownloadCollectionJ
             catch (Exception e)
             {
                 Logger.LogError(e, "Exception while downloading `{DownloadName}` from `{CollectionName}/{RevisionNumber}`", download.Name, download.CollectionRevision.Collection.Slug, download.CollectionRevision.RevisionNumber);
+                Failures.Add(FailedMod.Create(download.Name, e));
             }
         });
 

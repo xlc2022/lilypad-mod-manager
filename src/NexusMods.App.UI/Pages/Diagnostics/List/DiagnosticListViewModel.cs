@@ -22,6 +22,8 @@ internal class DiagnosticListViewModel : APageViewModel<IDiagnosticListViewModel
 {
     [Reactive] private Diagnostic[] Diagnostics { get; set; } = Array.Empty<Diagnostic>();
 
+    [Reactive] public LoadoutDiagnosticsState State { get; private set; } = LoadoutDiagnosticsState.Checking;
+
     [Reactive] public IDiagnosticEntryViewModel[] DiagnosticEntries { get; private set; } = Array.Empty<IDiagnosticEntryViewModel>();
 
     [Reactive] public LoadoutId LoadoutId { get; set; }
@@ -65,7 +67,11 @@ internal class DiagnosticListViewModel : APageViewModel<IDiagnosticListViewModel
                     serialDisposable.Disposable = diagnosticManager
                         .GetLoadoutDiagnostics(loadoutId)
                         .OnUI()
-                        .BindToVM(this, vm => vm.Diagnostics);
+                        .SubscribeWithErrorLogging(result =>
+                        {
+                            Diagnostics = result.Diagnostics;
+                            State = result.State;
+                        });
                 })
                 .SubscribeWithErrorLogging()
                 .DisposeWith(disposable);

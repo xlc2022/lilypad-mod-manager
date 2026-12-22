@@ -16,6 +16,9 @@ Diagnostics are divided into several types:
 
 An **Original Game Files Unavailable** warning means Apply may leave the listed paths missing or modified. It does not mean the game cannot launch. A mod or an external tool can replace a file without changing its name. If those changes are intentional and the game works, don't run your store's repair feature just to clear the warning: it can overwrite them.
 
+The page says that the check is still running until every check has finished. If a check itself fails, the page says so
+instead of reporting that your loadout passed; the log file has the details.
+
 When a diagnostic asks you to paste something elsewhere, such as Steam launch options, the text is shown in a box with a :material-content-copy: copy button. Click it to copy the text, then paste it where the diagnostic says. You can also select any text in a diagnostic with the mouse and copy it with ++ctrl+c++.
 
 To get more information on the specific Health Check diagnostics for the game you are managing, please see the [Games](../games/index.md) section.

@@ -11,9 +11,9 @@ namespace NexusMods.Abstractions.Diagnostics;
 public interface IDiagnosticManager : IDisposable
 {
     /// <summary>
-    /// Returns an observable stream of all diagnostics for a loadout.
+    /// Returns an observable stream of all diagnostics for a loadout. The current state comes first.
     /// </summary>
-    IObservable<Diagnostic[]> GetLoadoutDiagnostics(LoadoutId loadoutId);
+    IObservable<LoadoutDiagnostics> GetLoadoutDiagnostics(LoadoutId loadoutId);
 
     /// <summary>
     /// Returns the counts of the diagnostics per severity level.

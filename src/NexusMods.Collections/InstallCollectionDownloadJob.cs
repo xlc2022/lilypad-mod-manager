@@ -99,6 +99,10 @@ public class InstallCollectionDownloadJob : IJobDefinitionWithStart<InstallColle
         // Patched files are stored before the records that use them are saved
         await using var heldOffCleanup = await ServiceProvider.GetRequiredService<IGarbageCollectorRunner>().HoldOffAsync(context.CancellationToken);
 
+        // Another job can have installed it since this one was created
+        if (CollectionDownloader.GetStatus(Item, Group, Connection.Db).IsInstalled(out var installedItem))
+            return LoadoutItemGroup.Load(Connection.Db, installedItem.Id);
+
         var (group, patchedFiles) = await Install(context);
 
         using var tx = Connection.BeginTransaction();

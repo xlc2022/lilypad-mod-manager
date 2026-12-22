@@ -11,6 +11,7 @@ using NexusMods.App.UI.Overlays;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.MnemonicDB.Abstractions.TxFunctions;
 using NexusMods.Sdk;
+using NexusMods.Sdk.Library;
 using R3;
 using ReactiveUI.Fody.Helpers;
 
@@ -28,6 +29,11 @@ public interface IManualDownloadRequiredOverlayViewModel : IOverlayViewModel
     bool IsCheckingFile { get; }
     bool IsIncorrectFile { get; }
     string ReceivedHash { get; }
+
+    /// <summary>
+    /// Why the chosen file couldn't be read, or an empty string.
+    /// </summary>
+    string UnreadableFileError { get; }
 
     ReactiveCommand CommandCancel { get; }
     ReactiveCommand CommandOpenBrowser { get; }
@@ -47,6 +53,7 @@ public class ManualDownloadRequiredOverlayDesignViewModel : AOverlayViewModel<IM
     public bool IsIncorrectFile => false;
 
     public string ReceivedHash => "456def";
+    public string UnreadableFileError => string.Empty;
     public ReactiveCommand CommandCancel { get; } = new();
     public ReactiveCommand CommandOpenBrowser { get; } = new();
     public ReactiveCommand CommandAddFile { get; } = new();
@@ -92,7 +99,19 @@ public class ManualDownloadRequiredOverlayViewModel : AOverlayViewModel<IManualD
 
                 IsCheckingFile = true;
 
-                var localFile = await libraryService.AddLocalFile(file);
+                LocalFile.ReadOnly localFile;
+                try
+                {
+                    localFile = await libraryService.AddLocalFile(file);
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "Unable to read `{Path}` for download `{DownloadName}`", file, downloadEntity.AsCollectionDownload().Name);
+                    UnreadableFileError = e.Message;
+                    IsCheckingFile = false;
+                    return;
+                }
+
                 var receivedHash = localFile.AsLibraryFile().Md5.Value;
                 ReceivedHash = receivedHash.ToString();
 
@@ -124,6 +143,7 @@ public class ManualDownloadRequiredOverlayViewModel : AOverlayViewModel<IManualD
             IsCheckingFile = false;
             IsIncorrectFile = false;
             ReceivedHash = string.Empty;
+            UnreadableFileError = string.Empty;
         });
 
         CommandReportBug = new ReactiveCommand(execute: _ => osInterop.OpenUri(revisionBugsUri));
@@ -139,6 +159,7 @@ public class ManualDownloadRequiredOverlayViewModel : AOverlayViewModel<IManualD
     [Reactive] public bool IsCheckingFile { get; private set; }
     [Reactive] public bool IsIncorrectFile { get; private set; }
     [Reactive] public string ReceivedHash { get; private set; } = string.Empty;
+    [Reactive] public string UnreadableFileError { get; private set; } = string.Empty;
 
     public ReactiveCommand CommandCancel { get; }
     public ReactiveCommand CommandOpenBrowser { get; }

@@ -2,6 +2,7 @@ using System.Reactive.Disposables;
 using DynamicData;
 using DynamicData.Kernel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Collections;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Abstractions.Loadouts.Extensions;
@@ -94,6 +95,7 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
     public bool EnableCollectionSharing { get; }
 
     private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger _logger;
     private readonly NexusModsLibrary _nexusModsLibrary;
     private readonly IConnection _connection;
     private readonly IAvaloniaInterop _avaloniaInterop;
@@ -108,6 +110,7 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
         Optional<LoadoutPageSubTabs> selectedSubTab = default) : base(windowManager)
     {
         _serviceProvider = serviceProvider;
+        _logger = serviceProvider.GetRequiredService<ILogger<LoadoutViewModel>>();
         _connection = serviceProvider.GetRequiredService<IConnection>();
         _nexusModsLibrary = serviceProvider.GetRequiredService<NexusModsLibrary>();
         _avaloniaInterop = serviceProvider.GetRequiredService<IAvaloniaInterop>();
@@ -334,7 +337,7 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
 
                     var shareDialogResult = await windowManager.ShowDialog(shareDialog, DialogWindowType.Modal);
 
-                    if (shareDialogResult.ButtonId == ButtonDefinitionId.Cancel) return;
+                    if (shareDialogResult.ButtonId != ButtonDefinitionId.Accept) return;
 
                     // save the changes to the collection
                     var requestedStatus = shareViewModel.IsListed
@@ -363,6 +366,7 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
                     }
                     else
                     {
+                        _logger.LogError("Unable to change the visibility of the collection: {Errors}", string.Join("; ", result.Errors.Select(static kv => kv.Value.Message)));
                         _notificationService.ShowToast(
                             string.Format(Language.ToastNotification_Collection_status_change_failed__0_, string.Join(' ', result.Errors.Select(static error => error.Value.Message))),
                             ToastNotificationVariant.Failure
@@ -421,7 +425,7 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
 
             CommandDeleteGroup = canDelete.ToReactiveCommand<Unit>(async (_, _) =>
             {
-                var confirmed = await CollectionDeleteHelpers.ShowDeleteConfirmationDialogAsync(collectionGroup.Name, WindowManager);
+                var confirmed = await CollectionDeleteHelpers.ShowDeleteConfirmationDialogAsync(CollectionName.Value, WindowManager);
                 if (confirmed)
                 {
                     await CollectionDeleteHelpers.DeleteCollectionAsync(collectionGroupId.Value, _loadoutManager, GetWorkspaceController(), _connection, _notificationService);
@@ -568,15 +572,17 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
                 ).AddTo(disposables);
 
                 // Update the selection count based on the selected models
+                // (the adapter drops the selection when the page is left, so the count starts over on return)
                 Adapter.SelectedModels
-                    .ObserveChanged()
+                    .ObserveCountChanged(notifyCurrentCount: true)
                     .Select(Adapter, static (_, adapter) => adapter.SelectedModels
                         .SelectMany(GetLoadoutItemIds)
                         .Distinct()
                         .Count()
                     )
                     .ObserveOnUIThreadDispatcher()
-                    .Subscribe(this, (count, self) => self.SelectionCount.Value = count);
+                    .Subscribe(this, (count, self) => self.SelectionCount.Value = count)
+                    .AddTo(disposables);
 
                 // Compute the target group for the ViewFilesCommand
                 Adapter.SelectedModels
@@ -846,14 +852,17 @@ public class LoadoutViewModel : APageViewModel<ILoadoutViewModel>, ILoadoutViewM
     {
         var graphQlResult = await _nexusModsLibrary.GetLastPublishedRevisionNumber(managedCollectionLoadoutGroup.Collection, cancellationToken);
 
-        // TODO: handle errors
-        var lastPublishedRevisionNumber = graphQlResult.AssertHasData();
+        if (!graphQlResult.TryGetData(out var lastPublishedRevisionNumber))
+        {
+            _logger.LogWarning("Unable to get the last published revision number of collection `{Slug}`: {Errors}", managedCollectionLoadoutGroup.Collection.Slug, string.Join("; ", graphQlResult.Errors.Select(static kv => kv.Value.Message)));
+            return;
+        }
+
+        if (!lastPublishedRevisionNumber.HasValue) return;
 
         using var tx = _connection.BeginTransaction();
-        if (lastPublishedRevisionNumber.HasValue)
-        {
-            tx.Add(managedCollectionLoadoutGroup, ManagedCollectionLoadoutGroup.LastPublishedRevisionNumber, lastPublishedRevisionNumber.Value);
-        }
+        tx.Add(managedCollectionLoadoutGroup, ManagedCollectionLoadoutGroup.LastPublishedRevisionNumber, lastPublishedRevisionNumber.Value);
+        await tx.Commit();
     }
 
     private static IEnumerable<LoadoutItemId> GetLoadoutItemIds(CompositeItemModel<EntityId> itemModel)

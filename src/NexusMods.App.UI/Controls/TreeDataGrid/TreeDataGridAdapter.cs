@@ -96,6 +96,9 @@ public abstract class TreeDataGridAdapter<TModel, TKey> : ReactiveR3Object, ISea
                 .ObserveOnUIThreadDispatcher()
                 .Do(self, static (viewHierarchical, self) =>
                 {
+                    // The new source has its own selection, which starts empty
+                    self.ResetSelectedModels();
+
                     foreach (var root in self.Roots)
                     {
                         root.Dispose();
@@ -106,16 +109,7 @@ public abstract class TreeDataGridAdapter<TModel, TKey> : ReactiveR3Object, ISea
                     var (source, selection, selectionObservable, selectionResetObservable) = self.CreateSource(self.RootsCollectionChangedView, createHierarchicalSource: viewHierarchical);
                     self._selectionModel = selection;
 
-                    var selectionResetDisposable = selectionResetObservable.Subscribe(self, static (_, self) =>
-                    {
-                        foreach (var item in self.SelectedModels)
-                        {
-                            if (item.IsDisposed) continue;
-                            item.IsSelected.Value = false;
-                        }
-
-                        self.SelectedModels.Clear();
-                    });
+                    var selectionResetDisposable = selectionResetObservable.Subscribe(self, static (_, self) => self.ResetSelectedModels());
 
                     var selectionDisposable = selectionObservable.Subscribe(self, static (eventArgs, self) =>
                     {
@@ -196,6 +190,8 @@ public abstract class TreeDataGridAdapter<TModel, TKey> : ReactiveR3Object, ISea
 
             Disposable.Create(self, static self =>
             {
+                self.ResetSelectedModels();
+
                 foreach (var root in self.Roots)
                 {
                     root.Dispose();
@@ -207,6 +203,17 @@ public abstract class TreeDataGridAdapter<TModel, TKey> : ReactiveR3Object, ISea
     }
 
     public void ClearSelection() => _selectionModel?.Clear();
+
+    private void ResetSelectedModels()
+    {
+        foreach (var item in SelectedModels)
+        {
+            if (item.IsDisposed) continue;
+            item.IsSelected.Value = false;
+        }
+
+        SelectedModels.Clear();
+    }
     
     public void SelectAll()
     {
