@@ -136,16 +136,8 @@ public class PanelViewModel : AViewModel<IPanelViewModel>, IPanelViewModel
                 .DisposeWith(disposables);
 
             // handle when a tab gets selected
-            // 1) set SelectedTabId
-            _tabsList
-                .Connect()
-                .WhenPropertyChanged(item => item.Header.IsSelected)
-                .Where(propertyValue => propertyValue.Value)
-                .Select(propertyValue => propertyValue.Sender.Id)
-                .BindToVM(this, vm => vm.SelectedTabId)
-                .DisposeWith(disposables);
-
-            // 2) update the visibility of the tabs
+            // NOTE: tabs start out selected, so clear the others before listening for a new selection
+            // 1) update the visibility of the tabs
             this.WhenAnyValue(vm => vm.SelectedTabId)
                 .SubscribeWithErrorLogging(selectedTabId =>
                 {
@@ -155,6 +147,15 @@ public class PanelViewModel : AViewModel<IPanelViewModel>, IPanelViewModel
                         tab.Header.IsSelected = tab.Id == selectedTabId;
                     }
                 })
+                .DisposeWith(disposables);
+
+            // 2) set SelectedTabId
+            _tabsList
+                .Connect()
+                .WhenPropertyChanged(item => item.Header.IsSelected)
+                .Where(propertyValue => propertyValue.Value)
+                .Select(propertyValue => propertyValue.Sender.Id)
+                .BindToVM(this, vm => vm.SelectedTabId)
                 .DisposeWith(disposables);
         });
     }
@@ -279,7 +280,9 @@ public class PanelViewModel : AViewModel<IPanelViewModel>, IPanelViewModel
         }
         else
         {
-            SelectedTabId = data.SelectedTabId;
+            // the selected tab isn't restored if it was a "New Tab" page or if its page couldn't be created
+            var selectedTab = _tabs.FirstOrDefault(tab => tab.Id == data.SelectedTabId) ?? _tabs[^1];
+            SelectedTabId = selectedTab.Id;
         }
     }
 }

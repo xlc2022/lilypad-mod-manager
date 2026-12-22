@@ -93,14 +93,6 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
 
         this.WhenActivated(disposables =>
         {
-            // Workspace resizing, see Arrange method for details
-            this.WhenAnyValue(vm => vm.IsHorizontal)
-                .Where(newValue => newValue != _lastIsHorizontal)
-                .Do(_ => ResetGridIfBroken(forceReset: true))
-                .Do(_ => UpdateStates())
-                .Do(_ => UpdateResizers())
-                .SubscribeWithErrorLogging(logger: _logger);
-
             // Adding a panel
             _addPanelButtonViewModelSource
                 .Connect()
@@ -128,14 +120,7 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
                 .DisposeWith(disposables);
 
             // selecting a panel
-            _panelSource
-                .Connect()
-                .WhenPropertyChanged(panel => panel.IsSelected)
-                .Where(propertyValue => propertyValue.Value)
-                .Select(propertyValue => propertyValue.Sender)
-                .BindToVM(this, vm => vm.SelectedPanel)
-                .DisposeWith(disposables);
-
+            // NOTE: panels start out selected, so clear the others before listening for a new selection
             this.WhenAnyValue(vm => vm.SelectedPanel)
                 .SubscribeWithErrorLogging(selectedPanel =>
                 {
@@ -144,6 +129,14 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
                         panel.IsSelected = panel.Id == selectedPanel.Id;
                     }
                 })
+                .DisposeWith(disposables);
+
+            _panelSource
+                .Connect()
+                .WhenPropertyChanged(panel => panel.IsSelected)
+                .Where(propertyValue => propertyValue.Value)
+                .Select(propertyValue => propertyValue.Sender)
+                .BindToVM(this, vm => vm.SelectedPanel)
                 .DisposeWith(disposables);
 
             // selected tab
@@ -278,7 +271,6 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
     }
 
     private Size _lastWorkspaceSize;
-    private bool _lastIsHorizontal;
 
     [Reactive] public bool IsHorizontal { get; private set; }
 
@@ -287,12 +279,21 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
     {
         // NOTE(erri120): don't change the panel sizes if the workspace size hasn't changed.
         if (workspaceSize.Equals(_lastWorkspaceSize)) return;
+
+        // A new view has no size until its first layout, which says nothing about the orientation.
+        if (workspaceSize.Width <= 0 || workspaceSize.Height <= 0) return;
+
         _lastWorkspaceSize = workspaceSize;
 
-        // NOTE(erri120): If this VM gets re-activated, we don't want to reset the panel
-        // sizes if the orientation didn't change from what we had before.
-        IsHorizontal = workspaceSize.Width > workspaceSize.Height;
-        _lastIsHorizontal = IsHorizontal;
+        // Only a change of orientation resets the panel sizes.
+        var isHorizontal = workspaceSize.Width > workspaceSize.Height;
+        if (isHorizontal != IsHorizontal)
+        {
+            IsHorizontal = isHorizontal;
+            ResetGridIfBroken(forceReset: true);
+            UpdateStates();
+            UpdateResizers();
+        }
 
         foreach (var panelViewModel in Panels)
         {
@@ -519,6 +520,9 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
                 }
             }
         });
+
+        // Pages can be opened in this workspace before it's shown for the first time.
+        SelectedPanel ??= _panels.First();
     }
 
     internal void ClosePanel(PanelId panelToClose)
@@ -551,6 +555,8 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
             Id = Id,
             Context = Context,
             Panels = _panels.Select(panel => panel.ToData()).ToArray(),
+            IsHorizontal = IsHorizontal,
+            SelectedPanelIndex = _panels.IndexOf(SelectedPanel),
         };
 
         return workspaceData;
@@ -559,6 +565,7 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
     public void FromData(WorkspaceData data)
     {
         _panelSource.Clear();
+        IsHorizontal = data.IsHorizontal;
 
         _panelSource.Edit(updater =>
         {
@@ -590,6 +597,7 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
         });
 
         ResetGridIfBroken();
+        SelectedPanel = _panels.ElementAtOrDefault(data.SelectedPanelIndex) ?? _panels.First();
     }
 
     private void ResetGridIfBroken(bool forceReset = false)

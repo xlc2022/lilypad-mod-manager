@@ -12,6 +12,20 @@ public record LoadoutGroupFilesPageContext : IPageFactoryContext
     public required LoadoutItemGroupId[] GroupIds { get; init; }
     
     public required bool IsReadOnly { get; init; }
+
+    // The generated equality compares arrays by reference.
+    public virtual bool Equals(LoadoutGroupFilesPageContext? other)
+    {
+        return other is not null && IsReadOnly == other.IsReadOnly && GroupIds.SequenceEqual(other.GroupIds);
+    }
+
+    public override int GetHashCode()
+    {
+        var hashCode = new HashCode();
+        hashCode.Add(IsReadOnly);
+        foreach (var groupId in GroupIds) hashCode.Add(groupId);
+        return hashCode.ToHashCode();
+    }
 }
 
 [UsedImplicitly]

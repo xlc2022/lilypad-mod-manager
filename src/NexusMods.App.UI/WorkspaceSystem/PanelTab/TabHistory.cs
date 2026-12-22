@@ -21,9 +21,9 @@ internal class TabHistory : ReactiveObject
     private readonly PageData[] _history = new PageData[Limit];
 
     /// <summary>
-    /// Points to the tail, the last position.
+    /// Points to the tail, the oldest position that hasn't been overwritten.
     /// </summary>
-    private int Tail => Math.Max(0, Head - Math.Min(Limit, Head));
+    private int Tail { get; set; }
 
     /// <summary>
     /// Points to the head, the first position.
@@ -106,6 +106,7 @@ internal class TabHistory : ReactiveObject
 
         var index = next % Limit;
         _history[index] = pageData;
+        Tail = Math.Max(Tail, next - Limit + 1);
 
         Position = next;
         Head = next;
