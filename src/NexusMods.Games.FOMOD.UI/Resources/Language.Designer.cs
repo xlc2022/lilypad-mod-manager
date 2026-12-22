@@ -169,6 +169,25 @@ namespace NexusMods.Games.FOMOD.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} was installed, but some parts of its installer didn&apos;t work and were skipped:
+        ///{1}.
+        /// </summary>
+        public static string InstallerWarning_Problems {
+            get {
+                return ResourceManager.GetString("InstallerWarning_Problems", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The installer of {0} needs a certain game version. Your game version isn&apos;t known, so check on the mod&apos;s page that it fits..
+        /// </summary>
+        public static string InstallerWarning_UnknownGameVersion {
+            get {
+                return ResourceManager.GetString("InstallerWarning_UnknownGameVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Multi-Option Mod.
         /// </summary>
         public static string MultiOptionHeader_Multi_Option_Mod {

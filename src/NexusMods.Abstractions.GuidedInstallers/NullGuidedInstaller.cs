@@ -14,7 +14,7 @@ public class NullGuidedInstaller : IGuidedInstaller
     }
 
     /// <inheritdoc />
-    public void SetupInstaller(string name)
+    public Task SetupInstaller(string name, CancellationToken cancellationToken)
     {
         throw new NotSupportedException("Cannot setup the installer, this is a null implementation");
     }

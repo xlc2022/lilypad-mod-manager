@@ -1,8 +1,8 @@
 using System.Collections.Frozen;
 using System.Xml;
 using FluentAssertions;
-using FomodInstaller.Interface;
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.GuidedInstallers;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.RedEngine;
 using NexusMods.Games.RedEngine.Cyberpunk2077;
@@ -22,7 +22,7 @@ public class FomodXmlInstallerTests(ITestOutputHelper outputHelper) : ALibraryAr
     {
         ConfigOptions.RegisterNullGuidedInstaller = false;
         return base.AddServices(services)
-            .AddSingleton<ICoreDelegates, MockDelegates>()
+            .AddSingleton<IGuidedInstaller, TestGuidedInstaller>()
             .AddRedEngineGames()
             .AddUniversalGameLocator<Cyberpunk2077Game>(new Version("1.6.1"));
     }

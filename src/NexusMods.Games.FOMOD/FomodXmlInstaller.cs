@@ -1,11 +1,13 @@
 using System.Collections.Frozen;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using FomodInstaller.Interface;
 using FomodInstaller.Scripting;
 using FomodInstaller.Scripting.XmlScript;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using NexusMods.Abstractions.GuidedInstallers;
 using NexusMods.Abstractions.Library.Installers;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.FOMOD.CoreDelegates;
@@ -19,18 +21,20 @@ using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using IFileSystem = NexusMods.Paths.IFileSystem;
 using FomodMod = FomodInstaller.Interface.Mod;
+using ContextDelegates = NexusMods.Games.FOMOD.CoreDelegates.ContextDelegates;
+using PluginDelegates = NexusMods.Games.FOMOD.CoreDelegates.PluginDelegates;
 
 namespace NexusMods.Games.FOMOD;
 
-public class FomodXmlInstaller : ALibraryArchiveInstaller
+public partial class FomodXmlInstaller : ALibraryArchiveInstaller
 {
-    private readonly ICoreDelegates _delegates;
     private readonly XmlScriptType _scriptType = new();
     private readonly ILogger<FomodXmlInstaller> _logger;
     private readonly GamePath _fomodInstallationPath;
     private readonly IFileSystem _fileSystem;
     private readonly TemporaryFileManager _temporaryFileManager;
     private readonly IFileStore _fileStore;
+    private readonly GuidedInstallerQueue _guidedInstallerQueue;
 
     /// <summary>
     /// Creates a new instance of <see cref="FomodXmlInstaller"/> given the provided <paramref name="provider"/> and <paramref name="fomodInstallationPath"/>.
@@ -51,7 +55,7 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
         _logger = logger;
         _fomodInstallationPath = fomodInstallationPath;
 
-        _delegates = serviceProvider.GetRequiredService<ICoreDelegates>();
+        _guidedInstallerQueue = serviceProvider.GetRequiredService<GuidedInstallerQueue>();
         _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();
         _fileSystem = serviceProvider.GetRequiredService<IFileSystem>();
         _fileStore = serviceProvider.GetRequiredService<IFileStore>();
@@ -100,48 +104,125 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
         // NOTE(erri120): We're loading the script manually, otherwise the FOMOD library will load the script from the file system
         await mod.InitializeWithoutLoadingScript();
 
-        // NOTE(erri120): The FOMOD library calls us, so this is the only way we can pass data along.
-        var installerDelegates = _delegates as InstallerDelegates;
-        if (installerDelegates is not null)
-        {
-            if (options is not null)
-            {
-                // NOTE(halgari) The support for passing in presets to the installer is utterly broken. So we're going to
-                // something different: we will create a new guided installer that will simply emit the user choices based on the
-                // provided options.
-                var installer = new PresetGuidedInstaller(options);
-                installerDelegates.UiDelegates = new UiDelegates(ServiceProvider.GetRequiredService<ILogger<UiDelegates>>(), installer);
-            }
-
-            installerDelegates.UiDelegates.CurrentFomodArchiveFiles = fomodArchiveFiles;
-        }
-
         var rawScript = await LoadScript(xmlFile.AsLibraryFile().Hash, cancellationToken);
-
-        var executor = _scriptType.CreateExecutor(mod, _delegates);
-        var installScript = _scriptType.LoadScript(rawScript, true);
+        var installScript = (XmlScript)_scriptType.LoadScript(rawScript, true);
         FixScript(installScript, fomodArchiveFiles, _logger);
 
-        var instructions = await executor.Execute(installScript, "", null);
+        var modName = libraryArchive.AsLibraryFile().AsLibraryItem().Name;
 
-        // NOTE(err120): Reset the previously provided data
-        if (installerDelegates is not null) installerDelegates.UiDelegates.CurrentFomodArchiveFiles = fomodArchiveFiles;
+        await using var scope = ServiceProvider.CreateAsyncScope();
+        IGuidedInstaller guidedInstaller;
+        IDisposable? turn = null;
+        if (options is not null)
+        {
+            // NOTE(halgari) The support for passing in presets to the installer is utterly broken. So we're going to
+            // something different: we will create a new guided installer that will simply emit the user choices based on the
+            // provided options.
+            guidedInstaller = new PresetGuidedInstaller(options, installScript);
+        }
+        else
+        {
+            guidedInstaller = scope.ServiceProvider.GetRequiredService<IGuidedInstaller>();
+            if (installScript.InstallSteps.Count > 0) turn = await _guidedInstallerQueue.WaitForTurn(cancellationToken);
+        }
+
+        using var guidedInstallerTurn = turn;
+
+        // Other mods may have been installed while this one waited for its turn
+        var currentLoadout = Loadout.Load(loadout.Db.Connection.Db, loadout);
+        var context = new ContextDelegates(ServiceProvider.GetRequiredService<ILogger<ContextDelegates>>(), () => GetGameVersion(currentLoadout));
+        var installedFiles = AsksForFiles(rawScript)
+            ? await InstalledFiles.Load(ServiceProvider, currentLoadout, loadoutGroup.GetLoadoutItem(transaction).ParentId)
+            : InstalledFiles.None;
+        var plugins = new PluginDelegates(_fomodInstallationPath, installedFiles);
+        var ui = new UiDelegates(ServiceProvider.GetRequiredService<ILogger<UiDelegates>>(), guidedInstaller, fomodArchiveFiles);
+        var delegates = new InstallerDelegates(context, plugins, ui);
+
+        // The prerequisites were met where the choices were saved. Here they can be mods of the same collection that aren't
+        // installed yet.
+        if (options is not null && installScript.ModPrerequisites is { } prerequisites)
+        {
+            var state = new ConditionStateManager();
+            if (!prerequisites.GetIsFulfilled(state, delegates))
+                _logger.LogWarning("Installing `{Mod}` with saved choices although a prerequisite isn't met: {Reason}", modName, prerequisites.GetMessage(state, delegates, invert: false));
+            installScript.ModPrerequisites = null;
+        }
+
+        var execution = ExecuteScript(_scriptType.CreateExecutor(mod, delegates), installScript, ui);
+        await ui.RunAsync(cancellationToken);
+        var instructions = await execution;
 
         var errors = instructions.Where(instruction => instruction.type == "error").ToArray();
-        if (errors.Length != 0) throw new Exception(string.Join("; ", errors.Select(err => err.source)));
+        var fatalErrors = errors.Where(error => error.value == "fatal").ToArray();
+        if (fatalErrors.Length != 0) throw new Exception(string.Join("; ", fatalErrors.Select(err => err.source)));
 
         foreach (var warning in instructions.Where(instruction => instruction.type == "unsupported"))
             _logger.LogWarning("Installer uses unsupported function: {}", warning.source);
 
-        InstructionsToLoadoutItems(transaction, loadout, loadoutGroup,instructions, fomodArchiveFiles, _fomodInstallationPath);
+        var problems = errors.Select(error => error.source).ToList();
+        InstructionsToLoadoutItems(transaction, loadout, loadoutGroup,instructions, fomodArchiveFiles, _fomodInstallationPath, problems);
+
+        if (problems.Count > 0)
+        {
+            _logger.LogWarning("Installed `{Mod}` without the parts its installer had problems with: {Problems}", modName, string.Join("; ", problems));
+            ServiceProvider.GetRequiredService<IInstallerWarningReporter>().ReportInstallerProblems(modName, problems);
+        }
+
+        if (context.WasUnknownGameVersionRequested)
+        {
+            _logger.LogWarning("The installer of `{Mod}` checks the game version, which isn't known. Treated the checks as met", modName);
+            ServiceProvider.GetRequiredService<IInstallerWarningReporter>().ReportUnknownGameVersion(modName);
+        }
+
         return new Success();
     }
+
+    private static async Task<IList<Instruction>> ExecuteScript(IScriptExecutor executor, IScript script, UiDelegates ui)
+    {
+        try
+        {
+            return await executor.Execute(script, "", null);
+        }
+        finally
+        {
+            // The library doesn't end the dialog if the script fails before its first step
+            ui.EndDialog();
+        }
+    }
+
+    private string? GetGameVersion(Loadout.ReadOnly loadout)
+    {
+        if (loadout.InstallationInstance.Game is IHaveInstalledGameVersion versionReader)
+        {
+            try
+            {
+                return versionReader.ReadInstalledGameVersion(loadout.InstallationInstance);
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning(e, "Can't read the version of {Game}", loadout.InstallationInstance.Game.DisplayName);
+                return null;
+            }
+        }
+
+        return loadout.GameVersion == VanityVersion.DefaultValue ? null : loadout.GameVersion.Value;
+    }
+
+    /// <summary>
+    /// Whether the script has conditions on files, so that their state is only gathered if needed. Old scripts spell them
+    /// <c>dependancy</c> or <c>fileDependancy</c>.
+    /// </summary>
+    private static bool AsksForFiles(string rawScript) => FileConditionRegex().IsMatch(rawScript);
+
+    [GeneratedRegex("fileDepend|<dependancy", RegexOptions.IgnoreCase)]
+    private static partial Regex FileConditionRegex();
 
     private async ValueTask<string> LoadScript(Hash hash, CancellationToken cancellationToken = default)
     {
         await using var stream = await _fileStore.GetFileStream(hash, cancellationToken);
-        using var streamReader = new StreamReader(stream);
-        return await streamReader.ReadToEndAsync(cancellationToken);
+        using var memoryStream = new MemoryStream();
+        await stream.CopyToAsync(memoryStream, cancellationToken);
+        return FomodScriptText.Decode(memoryStream.ToArray());
     }
 
     private static void FixScript(
@@ -204,13 +285,26 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
         LoadoutItemGroup.New loadoutGroup,
         IList<Instruction> instructions,
         FrozenDictionary<RelativePath, LibraryArchiveFileEntry.ReadOnly> fomodArchiveFiles,
-        GamePath gamePath)
+        GamePath gamePath,
+        List<string> problems)
     {
+        // The library only recognizes the same destination in the same spelling. Paths in a loadout ignore the case.
+        var copies = new Dictionary<GamePath, Instruction>();
+
         foreach (var instruction in instructions)
         {
             if (instruction.type == "copy")
             {
-                ConvertInstructionCopy(transaction, instruction, loadoutGroup, loadoutId, fomodArchiveFiles, gamePath);
+                var target = new GamePath(gamePath.LocationId, gamePath.Path.Join(RelativePath.FromUnsanitizedInput(instruction.destination)));
+                if (copies.TryGetValue(target, out var other) && !Overrides(instruction, other)) continue;
+
+                // Removed first to use the spelling of the winner
+                copies.Remove(target);
+                copies.Add(target, instruction);
+            }
+            else if (instruction.type is "error" or "unsupported")
+            {
+                // Handled by the caller
             }
             // TODO: "mkdir" - not sure if we need/want this
             // TODO: "enableallplugins"
@@ -222,22 +316,36 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
                 _logger.LogWarning("Unknown FOMOD instruction type: {Type}", instruction.type);
             }
         }
+
+        foreach (var (target, instruction) in copies)
+        {
+            ConvertInstructionCopy(transaction, instruction, target, loadoutGroup, loadoutId, fomodArchiveFiles, problems);
+        }
+    }
+
+    /// <summary>
+    /// The rule of the library: the higher priority wins, then the source that sorts last.
+    /// </summary>
+    private static bool Overrides(Instruction instruction, Instruction other)
+    {
+        if (instruction.priority != other.priority) return instruction.priority > other.priority;
+        return string.CompareOrdinal(instruction.source, other.source) > 0;
     }
 
     private void ConvertInstructionCopy(
         ITransaction transaction,
         Instruction instruction,
+        GamePath target,
         LoadoutItemGroup.New loadoutGroup,
         LoadoutId loadoutId,
         FrozenDictionary<RelativePath, LibraryArchiveFileEntry.ReadOnly> fomodArchiveFiles,
-        GamePath gamePath)
+        List<string> problems)
     {
         var src = RelativePath.FromUnsanitizedInput(instruction.source);
-        var dest = RelativePath.FromUnsanitizedInput(instruction.destination);
 
         if (!fomodArchiveFiles.TryGetValue(src, out var libraryArchiveFile))
         {
-            _logger.LogError("Didn't find source file `{Path}` in FOMOD archive", src);
+            problems.Add($"Source doesn't match any files: \"{src}\"");
             return;
         }
 
@@ -251,7 +359,7 @@ public class FomodXmlInstaller : ALibraryArchiveInstaller
                     Name = libraryArchiveFile.Path.FileName,
                     ParentId = loadoutGroup,
                 },
-                TargetPath = new GamePath(gamePath.LocationId, gamePath.Path.Join(dest)).ToGamePathParentTuple(loadoutId),
+                TargetPath = target.ToGamePathParentTuple(loadoutId),
             },
             Hash = libraryArchiveFile.AsLibraryFile().Hash,
             Size = libraryArchiveFile.AsLibraryFile().Size,

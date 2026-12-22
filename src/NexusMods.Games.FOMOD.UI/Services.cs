@@ -10,6 +10,7 @@ public static class Services
     {
         return serviceCollection
             .AddTransient<IGuidedInstaller, GuidedInstallerUi>()
+            .AddSingleton<IInstallerWarningReporter, InstallerWarningToasts>()
 
             .AddViewModel<GuidedInstallerWindowViewModel, IGuidedInstallerWindowViewModel>()
             .AddViewModel<GuidedInstallerStepViewModel, IGuidedInstallerStepViewModel>()

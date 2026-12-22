@@ -54,6 +54,7 @@ public class GuidedInstallerGroupDesignViewModel : GuidedInstallerGroupViewModel
                 Id = OptionId.From(Guid.NewGuid()),
                 Name = "Pre-selected Option",
                 Type = OptionType.PreSelected,
+                IsSelected = true,
                 Description = "This option is pre-selected"
             },
             new Option
