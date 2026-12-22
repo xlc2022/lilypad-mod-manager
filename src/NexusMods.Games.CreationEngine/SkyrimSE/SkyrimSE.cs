@@ -88,8 +88,9 @@ public class SkyrimSE : ICreationEngineGame, IGameData<SkyrimSE>
         return new Dictionary<LocationId, AbsolutePath>()
         {
             { LocationId.Game, gameLocatorResult.Path },
-            { LocationId.AppData, fileSystem.GetKnownPath(KnownPath.LocalApplicationDataDirectory) / "Skyrim Special Edition" },
-            { LocationId.Preferences, fileSystem.GetKnownPath(KnownPath.MyGamesDirectory) / ("Skyrim Special Edition" + postfix)},
+            { LocationId.AppData, fileSystem.GetKnownPath(KnownPath.LocalApplicationDataDirectory) / ("Skyrim Special Edition" + postfix) },
+            // The saves and ini files in My Games are not listed: files in these locations are deleted when the game is
+            // removed or its last loadout is deleted, and replaced when another loadout is applied.
         }.ToImmutableDictionary();
     }
 
