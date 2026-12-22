@@ -40,8 +40,8 @@ internal partial class LinuxInterop
             }
             catch (Exception e)
             {
+                // Setting the default handler doesn't need the cache, and many desktops find the desktop file without it
                 _logger.LogError(e, "Exception while updating MIME cache database, see process logs for more details");
-                return;
             }
         }
 
