@@ -55,13 +55,14 @@ public static unsafe class GameFolderWriter
     }
 
     /// <summary>
-    /// Deletes and then extracts files. Nothing is changed if the store misses a file to extract. On Linux, extracted
-    /// files that look like programs are made executable.
+    /// Deletes and extracts files, all or none: if anything fails, the folder is as it was before. Only
+    /// <see cref="Recover"/> can undo a change that was cut off with the app. On Linux, extracted files that look like
+    /// programs are made executable.
     /// </summary>
     /// <param name="store">The file store.</param>
     /// <param name="delete">Files to delete, including those that are replaced.</param>
     /// <param name="extract">Files to extract, with their xxHash3.</param>
-    /// <param name="progress">Counts the deleted and then the extracted files, from worker threads.</param>
+    /// <param name="progress">Counts the extracted and then the deleted files, from worker threads.</param>
     /// <returns>The last write time of every extracted file, in the order given.</returns>
     /// <exception cref="NativeCallException">A file isn't stored or is damaged, or the folder couldn't be changed.</exception>
     public static DateTimeOffset[] Apply(
@@ -88,6 +89,25 @@ public static unsafe class GameFolderWriter
                 NativeFileStore.ReadJson<Applied>);
             return applied.Modified.Select(static ticks => new DateTimeOffset(ticks, TimeSpan.Zero)).ToArray();
         }
+    }
+
+    /// <summary>
+    /// Undoes an <see cref="Apply"/> that was cut off, because the app was killed or the computer lost power. Has to run
+    /// before the folder is scanned: half of a change would look like something the user did.
+    /// </summary>
+    /// <param name="store">The file store that was used for the change.</param>
+    /// <param name="roots">All locations of the game.</param>
+    /// <exception cref="NativeCallException">The files couldn't be put back.</exception>
+    public static void Recover(NativeFileStore store, IEnumerable<AbsolutePath> roots)
+    {
+        var json = ToJson(roots.Select(RealDisk.PathOf));
+
+        using var open = new NativeFileStore.Use(store);
+        LpBuffer output;
+        int code;
+        fixed (byte* request = json)
+            code = NativeMethods.lp_store_recover_game_folder(open.Pointer, request, (nuint)json.Length, &output);
+        LilypadCore.TakeResult(code, output, CancellationToken.None, LilypadCore.ToArray);
     }
 
     /// <summary>

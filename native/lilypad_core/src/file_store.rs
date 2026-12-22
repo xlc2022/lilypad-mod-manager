@@ -144,12 +144,13 @@ impl FileStore {
             std::fs::create_dir_all(folder)
                 .map_err(|e| invalid(format!("couldn't create {}: {e}", folder.display())))?;
         }
+        let mut problems = delete_unfinished(&folders);
         let store = FileStore {
             folders,
             in_use: RwLock::new(()),
             index: RwLock::new(Index::default()),
         };
-        let problems = store.reload()?;
+        problems.extend(store.reload()?);
         Ok((store, problems))
     }
 
@@ -274,6 +275,11 @@ impl FileStore {
         nx_write::write(&path, &files, cancel)?;
         self.write_index().add(Arc::new(Archive::read(&path)?));
         Ok(())
+    }
+
+    /// The folders of the store. Journals of changes to a game folder are kept in the first one.
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.folders
     }
 
     fn new_archive_path(&self, folder: &Path) -> PathBuf {
@@ -440,6 +446,39 @@ impl FileStore {
     }
 }
 
+/// Whether this is the folder in which the app keeps files while it stores them (`NxFileStore.BackupFiles`).
+fn is_staging_folder(item: &walkdir::DirEntry) -> bool {
+    let name = item.file_name().to_string_lossy();
+    let id = name.strip_prefix("staging-").unwrap_or_default();
+    item.file_type().is_dir() && id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Deletes what was left when the app was killed while it stored files.
+fn delete_unfinished(folders: &[PathBuf]) -> Vec<ArchiveProblem> {
+    let ending = format!(".nx{}", nx_write::UNFINISHED);
+    folders
+        .iter()
+        // A folder that can't be listed is reported when the archives are looked for
+        .flat_map(|folder| WalkDir::new(folder).max_depth(1).into_iter())
+        .filter_map(Result::ok)
+        .filter_map(|item| {
+            let is_archive = item.file_name().to_string_lossy().ends_with(&ending);
+            let deleted = if is_staging_folder(&item) {
+                std::fs::remove_dir_all(item.path())
+            } else if is_archive && item.file_type().is_file() {
+                std::fs::remove_file(item.path())
+            } else {
+                Ok(())
+            };
+            let error = deleted.err()?;
+            Some(problem(
+                item.path(),
+                invalid(format!("couldn't delete it: {error}")),
+            ))
+        })
+        .collect()
+}
+
 fn problem(path: &Path, error: ScanError) -> ArchiveProblem {
     ArchiveProblem {
         path: path.to_string_lossy().into_owned(),
@@ -519,6 +558,25 @@ mod tests {
         // A new instance finds the same files
         let (again, _) = FileStore::open(vec![f.dir.path().join("store")]).unwrap();
         assert!(again.have(hash("one")) && again.have(hash("three")));
+    }
+
+    #[test]
+    fn opening_deletes_what_was_never_finished() {
+        let f = Fixture::new();
+        f.add(&["one"], false).unwrap();
+        let archive = f.archives().remove(0);
+        let folder = archive.parent().unwrap();
+        std::fs::write(folder.join("0a1b.nx.writing"), "cut o").unwrap();
+        std::fs::write(folder.join("notes.writing"), "someone else's").unwrap();
+        let staging = folder.join("staging-0123456789abcdef0123456789abcdef");
+        std::fs::create_dir(&staging).unwrap();
+        std::fs::write(staging.join("0a1b"), "cut o").unwrap();
+
+        let (again, problems) = FileStore::open(vec![folder.to_path_buf()]).unwrap();
+        assert!(problems.is_empty());
+        assert!(again.have(hash("one")));
+        assert_eq!(f.archives().len(), 2);
+        assert!(folder.join("notes.writing").exists());
     }
 
     #[test]

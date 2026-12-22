@@ -749,7 +749,7 @@ namespace NexusMods.Native
 
         /// <summary>
         ///  Deletes and extracts files in the game folder. `request` is a UTF-8 JSON `apply::ApplyRequest`, the output a JSON
-        ///  `apply::Applied`. `progress` counts the deleted and then the extracted files, a few times a second. There is no
+        ///  `apply::Applied`. `progress` counts the extracted and then the deleted files, a few times a second. There is no
         ///  cancel token: a half applied loadout is of no use.
         ///
         ///  # Safety
@@ -757,6 +757,16 @@ namespace NexusMods.Native
         /// </summary>
         [DllImport(__DllName, EntryPoint = "lp_store_apply", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         internal static extern int lp_store_apply(LpFileStore* store, byte* request, nuint request_len, delegate* unmanaged[Cdecl]<void*, ulong, ulong, ulong, ulong, void> progress, void* progress_context, LpBuffer* @out);
+
+        /// <summary>
+        ///  Undoes changes of the game folders in `roots`, a UTF-8 JSON list of paths, that were cut off when the app was
+        ///  killed. Has to run before the folders are scanned.
+        ///
+        ///  # Safety
+        ///  `store` must be an open store; `roots` must point to `roots_len` readable bytes; `out` must be writable.
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_store_recover_game_folder", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern int lp_store_recover_game_folder(LpFileStore* store, byte* roots, nuint roots_len, LpBuffer* @out);
 
         /// <summary>
         ///  Deletes folders of the game that hold no known file any more. `request` is a UTF-8 JSON `apply::TidyRequest`.

@@ -18,6 +18,7 @@ pub mod disk_case;
 pub mod file_store;
 pub mod file_store_ffi;
 pub mod fingerprint;
+pub mod folder_change;
 pub mod game_folder;
 pub mod gog_account;
 pub mod gog_files;

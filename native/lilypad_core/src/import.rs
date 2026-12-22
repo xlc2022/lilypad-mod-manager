@@ -261,7 +261,8 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     let sort_order_type = index_of(&special.sort_order_type);
     let sort_order_item_parent = index_of(&special.sort_order_item_parent);
     let file_hash = index_of(&special.file_hash);
-    let target_path = index_of(&special.target_path).filter(|_| request.windows_file_names);
+    let any_target_path = index_of(&special.target_path);
+    let target_path = any_target_path.filter(|_| request.windows_file_names);
 
     let has = |entity: &ManifestEntity, index: Option<usize>| {
         index.is_some_and(|i| entity.datoms.iter().any(|d| d.a == i))
@@ -291,10 +292,15 @@ pub fn plan(request: &PlanRequest) -> Result<Plan, ScanError> {
     let target_paths: Vec<&[u8]> = records
         .iter()
         .flat_map(|e| e.datoms.iter())
-        .filter(|d| Some(d.a) == target_path)
+        .filter(|d| Some(d.a) == any_target_path)
         .map(|d| d.v.0.as_slice())
         .collect();
-    let renames = windows_renames(&target_paths, &mut result.warnings)?;
+    refuse_outside_paths(&target_paths)?;
+    let renames = if request.windows_file_names {
+        windows_renames(&target_paths, &mut result.warnings)?
+    } else {
+        WindowsRenames::new()
+    };
 
     let external: HashMap<u64, u64> = request.external.iter().map(|e| (e.from, e.to)).collect();
     let set_on_import: HashSet<&str> = special.set_on_import.iter().map(String::as_str).collect();
@@ -564,6 +570,23 @@ fn split_target_path(value: &[u8]) -> Result<([u8; 2], &str), ScanError> {
     }
     let path = std::str::from_utf8(&value[TARGET_PATH_PREFIX..]).map_err(|_| damaged())?;
     Ok(([value[8], value[9]], path))
+}
+
+/// A setup file can come from anyone, so none of its files may go outside the game folder.
+fn refuse_outside_paths(values: &[&[u8]]) -> Result<(), ScanError> {
+    for value in values {
+        let (_, path) = split_target_path(value)?;
+        let leads_out = path.starts_with('/')
+            || path
+                .split(['/', '\\'])
+                .any(|name| matches!(name, "." | "..") || name.contains('\0'));
+        if leads_out {
+            return Err(ScanError::Invalid(format!(
+                "Nothing was imported: the setup file has a file with the path `{path}`, which isn't inside the game folder."
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// The new paths of files whose name Windows doesn't accept, by location and lowercase original path.
@@ -1059,6 +1082,18 @@ mod tests {
             BASE64.decode(REAL_LINUX_TARGET_PATH).unwrap()[8..]
         );
         assert!(plan.warnings.iter().all(|w| !w.starts_with("Renamed")));
+    }
+
+    #[test]
+    fn refuses_paths_that_lead_out_of_the_game_folder() {
+        for path in ["../a.txt", "mod/../../a.txt", "mod\\..\\a.txt", "/etc/a"] {
+            for windows in [false, true] {
+                let mut r = request(with_paths(&[json!(target_path(2, path))]), vec![(50, 5000)]);
+                r.windows_file_names = windows;
+                let error = plan(&r).unwrap_err().to_string();
+                assert!(error.contains(path), "{error}");
+            }
+        }
     }
 
     #[test]

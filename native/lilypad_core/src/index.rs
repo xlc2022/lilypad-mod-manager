@@ -18,6 +18,7 @@ use xxhash_rust::xxh3::Xxh3;
 use crate::fingerprint::{
     hash_file, hash_to_hex, relative_path, to_dotnet_ticks, Progress, Root, ScanError, SkippedEntry,
 };
+use crate::folder_change::is_temporary;
 
 /// Block size of the minimal hash. Must match `MinimalHash` in `src/NexusMods.Sdk/Hashes/MinimalHash.cs`.
 const MINIMAL_BLOCK: u64 = 64 * 1024;
@@ -121,7 +122,8 @@ pub fn list(request: &ListRequest, cancel: &AtomicBool) -> Result<Listing, ScanE
                     continue;
                 }
             };
-            if !entry.file_type().is_file() {
+            if !entry.file_type().is_file() || entry.file_name().to_str().is_some_and(is_temporary)
+            {
                 continue;
             }
             let path = match relative_path(root_path, entry.path()) {

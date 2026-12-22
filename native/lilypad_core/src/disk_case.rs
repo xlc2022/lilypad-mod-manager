@@ -6,7 +6,7 @@
 //! differently from the loadout.
 
 use std::collections::hash_map::Entry;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -45,7 +45,7 @@ struct Names {
 }
 
 impl Names {
-    fn read(folder: &Path) -> Result<Names, ScanError> {
+    fn read(folder: &Path, gone: &HashSet<PathBuf>) -> Result<Names, ScanError> {
         let mut names = Names::default();
         let entries = match std::fs::read_dir(folder) {
             Ok(entries) => entries,
@@ -56,6 +56,9 @@ impl Names {
         };
         for entry in entries {
             let entry = entry.map_err(|e| unreadable(folder, &e))?;
+            if !gone.is_empty() && gone.contains(&entry.path()) {
+                continue;
+            }
             // The app can't hold names that aren't Unicode, so none of its paths can mean this one
             if let Ok(name) = entry.file_name().into_string() {
                 names.add(name);
@@ -88,13 +91,31 @@ impl Names {
     }
 }
 
+/// Whether a part of a path is only a name. `..` leads out of the folder, and so do a drive (`C:`) and a backslash on
+/// Windows.
+pub fn is_plain(name: &str) -> bool {
+    !matches!(name, "." | "..")
+        && !name.contains('\0')
+        && !(cfg!(windows) && name.contains(['\\', ':']))
+}
+
 fn unreadable(folder: &Path, error: &std::io::Error) -> ScanError {
     ScanError::Invalid(format!("couldn't read {}: {error}", folder.display()))
 }
 
 /// Spells every path with the folder and file names that exist on disk. Names that don't exist yet are spelled like the
 /// first path of the request that has them.
+///
+/// A path that could leave its root is an error. Paths come from mods, collections and setup files that anyone can make.
 pub fn spell(request: &SpellRequest) -> Result<SpellResult, ScanError> {
+    spell_without(request, &HashSet::new())
+}
+
+/// Like [`spell`], as if the files in `gone` (full paths) had been deleted.
+pub fn spell_without(
+    request: &SpellRequest,
+    gone: &HashSet<PathBuf>,
+) -> Result<SpellResult, ScanError> {
     let mut folders: HashMap<PathBuf, Names> = HashMap::new();
     let mut paths = Vec::with_capacity(request.paths.len());
     for item in &request.paths {
@@ -105,9 +126,15 @@ pub fn spell(request: &SpellRequest) -> Result<SpellResult, ScanError> {
         let mut folder = PathBuf::from(root);
         let mut spelled = String::with_capacity(item.path.len());
         for name in item.path.split('/').filter(|name| !name.is_empty()) {
+            if !is_plain(name) {
+                return Err(ScanError::Invalid(format!(
+                    "\"{}\" isn't a path inside the game folder",
+                    item.path
+                )));
+            }
             let names = match folders.entry(folder.clone()) {
                 Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(Names::read(&folder)?),
+                Entry::Vacant(entry) => entry.insert(Names::read(&folder, gone)?),
             };
             let name = names.spell(name);
             folder.push(&name);
@@ -179,6 +206,23 @@ mod tests {
                 "r6/Scripts/a.reds"
             ]
         );
+    }
+
+    #[test]
+    fn a_path_that_leaves_the_root_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        for path in ["../out", "a/../../out", "a/./b", ".."] {
+            let request = SpellRequest {
+                roots: vec![dir.path().to_string_lossy().into_owned()],
+                paths: vec![PathToSpell {
+                    root: 0,
+                    path: path.to_string(),
+                }],
+            };
+            let error = spell(&request).unwrap_err().to_string();
+            assert!(error.contains(path), "{error}");
+        }
+        assert_eq!(spell_all(dir.path(), &["a..b/...c"]), ["a..b/...c"]);
     }
 
     #[cfg(target_os = "linux")]
