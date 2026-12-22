@@ -231,6 +231,32 @@ public class DownloadsServiceTests(
             .Should().BeTrue("cancelled jobs should not be in ActiveDownloads");
     }
 
+    [Fact]
+    public async Task PausedDownload_ShouldHaveNoTransferRate()
+    {
+        using var disposables = SetupCollectionSubscriptions(out var allDownloads, out _, out _);
+        var context = _jobFactory.CreateAndStartDownloadJob(NexusModsGameId.From(1234u));
+        context.SignalJobsToStart();
+        (await SyncHelpers.WaitForCollectionCount(allDownloads, 1, TimeSpan.FromSeconds(30))).Should().BeTrue();
+        var download = allDownloads.Single();
+        await WaitUntil(() => download.TransferRate.Value.Value == 1000);
+
+        service.PauseDownload(download);
+
+        await WaitUntil(() => download.Status.Value == JobStatus.Paused);
+        await WaitUntil(() => download.TransferRate.Value.Value == 0);
+
+        context.CancelJob();
+        context.CompletionSource.SetCanceled();
+        (await SyncHelpers.WaitForCollectionCount(allDownloads, 0, TimeSpan.FromSeconds(30))).Should().BeTrue();
+
+        static async Task WaitUntil(Func<bool> condition)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (!condition()) await Task.Delay(10, cts.Token);
+        }
+    }
+
     // Nested Startup class for Xunit.DependencyInjection
     public class Startup
     {

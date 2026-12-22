@@ -30,11 +30,12 @@ public sealed class StreamProgressWrapper<TState> : Stream
         _period = period == default(TimeSpan) ? TimeSpan.FromSeconds(1) : period;
         timeProvider ??= TimeProvider.System;
 
-        _timer = timeProvider.CreateTimer(NotifyLoop, state: this, dueTime: TimeSpan.Zero, period: _period);
-        
         var pos = Size.FromLong(_innerStream.Position);
         _currentBytesWritten = pos;
         _lastBytesWritten = pos;
+
+        // Last, because the first report can come before this constructor returns
+        _timer = timeProvider.CreateTimer(NotifyLoop, state: this, dueTime: TimeSpan.Zero, period: _period);
     }
 
     private readonly TimeSpan _period;
