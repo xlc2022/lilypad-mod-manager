@@ -222,6 +222,11 @@ public class LoadoutImporter
             [manifest.InstallationEntity] = metadata.Id,
         };
         foreach (var (from, to) in collectionIds) external.TryAdd(from, to);
+        foreach (var record in manifest.RelatedRecords)
+        {
+            if (TryFindRelatedRecord(_connection.Db, record, out var existing)) external.TryAdd(record.Entity.Id, existing);
+        }
+
         var plan = await PlanRecords(manifestJson, manifest, external, embeddedToCreate, cancellationToken);
         warnings.AddRange(plan.Warnings);
 
@@ -409,7 +414,8 @@ public class LoadoutImporter
 
         foreach (var item in manifest.LibraryItems)
         {
-            if (item.Hash is { } hash && TryFindLibraryFile(_connection.Db, Hash.From(hash), out var existing))
+            // An archive the app made itself, for the bundled mods of a collection, has no hash (0) to find it by
+            if (item.Hash is { } hash and not 0 && TryFindLibraryFile(_connection.Db, Hash.From(hash), out var existing))
             {
                 resolved[item.Id] = existing;
                 reused++;
@@ -489,6 +495,25 @@ public class LoadoutImporter
         return false;
     }
 
+    /// <summary>
+    /// Finds this machine's record of the same thing.
+    /// </summary>
+    private static bool TryFindRelatedRecord(IDb db, PackageRelatedRecord record, out EntityId id)
+    {
+        id = record.Kind switch
+        {
+            PackageRelatedRecordKind.NexusModsFile => First(NexusModsFileMetadata.FindByUid(db, FileUid.FromUlong(record.Key)).Select(x => x.Id)),
+            PackageRelatedRecordKind.NexusModsModPage => First(NexusModsModPageMetadata.FindByUid(db, ModUid.FromUlong(record.Key)).Select(x => x.Id)),
+            PackageRelatedRecordKind.Collection => First(CollectionMetadata.FindByCollectionId(db, CollectionId.From(record.Key)).Select(x => x.Id)),
+            PackageRelatedRecordKind.CollectionCategory => First(CollectionCategory.FindByNexusId(db, record.Key).Select(x => x.Id)),
+            PackageRelatedRecordKind.User => First(User.FindByNexusId(db, record.Key).Select(x => x.Id)),
+            _ => throw new InvalidDataException($"Unknown kind `{record.Kind}` of a related record."),
+        };
+        return id != default(EntityId);
+
+        static EntityId First(IEnumerable<EntityId> ids) => ids.FirstOrDefault();
+    }
+
     private async Task<int> RestoreBlobs(AbsolutePath packagePath, LoadoutPackageManifest manifest, CancellationToken cancellationToken)
     {
         var missing = new List<PackageBlob>();
@@ -533,7 +558,11 @@ public class LoadoutImporter
         CollectionReadOnly: CollectionReadOnly,
         NexusCollectionNamespace: NexusCollectionNamespace,
         SetOnImport: LoadoutAttributesSetOnImport.ToArray(),
-        TargetPath: LoadoutItemWithTargetPath.TargetPath.Id.Id);
+        TargetPath: LoadoutItemWithTargetPath.TargetPath.Id.Id,
+        NexusLibraryItemNamespace: NexusModsLibraryItem.FileMetadata.Id.Namespace,
+        LibraryItemName: LibraryItem.Name.Id.Id,
+        SharedCollectionNamespace: ManagedCollectionLoadoutGroup.Collection.Id.Namespace,
+        LoadoutItemName: LoadoutItem.Name.Id.Id);
 
     private Task<ImportPlan> PlanRecords(
         string manifestJson,

@@ -14,6 +14,7 @@ using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.Abstractions.Loadouts.Synchronizers.Conflicts;
 using NexusMods.Abstractions.NexusModsLibrary;
 using NexusMods.App.UI.Controls;
+using NexusMods.App.UI.Controls.Alerts;
 using NexusMods.App.UI.Controls.MarkdownRenderer;
 using NexusMods.App.UI.Dialog;
 using NexusMods.App.UI.Dialog.Enums;
@@ -25,6 +26,7 @@ using Humanizer;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
 using NexusMods.Sdk.Resources;
+using NexusMods.Sdk.Settings;
 using NexusMods.UI.Sdk;
 using R3;
 using ReactiveUI;
@@ -41,6 +43,9 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
     public IReadOnlyBindableReactiveProperty<bool> IsAscending { get; }
 
     public R3.ReactiveCommand SwitchSortDirectionCommand { get; }
+
+    public AlertSettingsWrapper AlertSettingsWrapper { get; }
+    public R3.ReactiveCommand ToggleAlertCommand { get; }
 
     public FileConflictsViewModel(IServiceProvider serviceProvider, IWindowManager windowManager, LoadoutId loadoutId)
     {
@@ -63,6 +68,9 @@ public class FileConflictsViewModel : AViewModel<IFileConflictsViewModel>, IFile
             _sortDirectionCurrent.Value = newDirection;
         });
         
+        AlertSettingsWrapper = new AlertSettingsWrapper(serviceProvider.GetRequiredService<ISettingsManager>(), "FileConflicts Alert");
+        ToggleAlertCommand = new R3.ReactiveCommand(_ => AlertSettingsWrapper.ToggleAlert());
+
         TreeDataGridAdapter = new FileConflictsTreeDataGridAdapter(serviceProvider, connection, synchronizer, SortDirectionCurrent.AsObservable(), loadoutId);
 
         this.WhenActivated(disposables =>

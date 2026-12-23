@@ -1,3 +1,4 @@
+using NexusMods.Abstractions.Loadouts.Synchronizers;
 using NexusMods.App.UI.Dialog;
 using NexusMods.App.UI.Pages.CollectionDownload.Dialogs.PremiumDownloads;
 using NexusMods.App.UI.Resources;
@@ -32,4 +33,17 @@ public static class CollectionDialogs
         );
     }
 
+    public static IDialog OrderConflictsDialog(IReadOnlyList<CollectionOrderConflict> conflicts)
+    {
+        var rules = string.Join('\n', conflicts.Select(static conflict => string.Format(Language.CollectionDownloadView_OrderConflicts_Rule, conflict.Before, conflict.After)));
+
+        return DialogFactory.CreateStandardDialog(
+            title: Language.CollectionDownloadView_OrderConflicts_Title,
+            new StandardDialogParameters
+            {
+                Text = string.Format(Language.CollectionDownloadView_OrderConflicts_Message, rules),
+            },
+            buttonDefinitions: [DialogStandardButtons.Ok]
+        );
+    }
 }

@@ -52,6 +52,7 @@ Last reviewed: 2026-12-09.
 | The rest of the file store (index, streams, cleanup of unused files) moved to Rust; the `NexusMods.App.GarbageCollection*` projects are gone | #126 |
 | Applying a loadout (backing up, deleting and extracting files, tidying folders) moved to Rust; nothing is deleted if a file to extract isn't stored | #127 |
 | Code read, part 1: an apply changes everything or nothing, also when the app is killed; nothing is written outside the game folder; links can't run commands on Windows; uninstall deletes only Lilypad's own files | #128 |
+| Code read, part 2: FOMOD installs keep their own choices; collections, setup files (format 4) and order rules; replaced original game files are always kept; undo touches only its own loadout; failed downloads and installs are listed; the text editor keeps unsaved text | #129 |
 
 ## Open, in priority order
 

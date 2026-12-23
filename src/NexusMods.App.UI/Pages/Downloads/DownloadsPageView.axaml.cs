@@ -5,6 +5,7 @@ using NexusMods.Abstractions.Downloads;
 using NexusMods.App.UI.Controls;
 using NexusMods.App.UI.Controls.Search;
 using NexusMods.MnemonicDB.Abstractions;
+using R3;
 using ReactiveUI;
 
 namespace NexusMods.App.UI.Pages.Downloads;
@@ -50,6 +51,24 @@ public partial class DownloadsPageView : ReactiveUserControl<IDownloadsPageViewM
                 .DisposeWith(disposables);
                 
             this.BindCommand(ViewModel, vm => vm.CancelSelectedCommand, view => view.CancelSelectedButton)
+                .DisposeWith(disposables);
+
+            // Only show the buttons that do something for the selected downloads
+            if (ViewModel is not { } viewModel) return;
+
+            viewModel.SelectionHasRunningItems
+                .ObserveOnUIThreadDispatcher()
+                .Subscribe(PauseSelectedButton, static (hasItems, button) => button.IsVisible = hasItems)
+                .DisposeWith(disposables);
+
+            viewModel.SelectionHasPausedItems
+                .ObserveOnUIThreadDispatcher()
+                .Subscribe(ResumeSelectedButton, static (hasItems, button) => button.IsVisible = hasItems)
+                .DisposeWith(disposables);
+
+            viewModel.SelectionHasActiveItems
+                .ObserveOnUIThreadDispatcher()
+                .Subscribe(CancelSelectedButton, static (hasItems, button) => button.IsVisible = hasItems)
                 .DisposeWith(disposables);
         });
     }

@@ -19,6 +19,6 @@ public class GuidedInstallerOptionViewModel : AViewModel<IGuidedInstallerOptionV
         Option = option;
         Group = group;
         IsEnabled = option.Type is not OptionType.Disabled and not OptionType.Required;
-        IsChecked = option.Type is OptionType.PreSelected or OptionType.Required;
+        IsChecked = option.Type is OptionType.Required || (option.IsSelected && option.Type is not OptionType.Disabled);
     }
 }

@@ -69,7 +69,8 @@ public class AvaloniaApp : IDisposable
             catch (Exception e)
             {
                 _logger.LogError(e, "While setting up AvaloniaApp");
-                tcs.SetException(e);
+                // After the setup nobody waits for it any more, so it has to surface by itself
+                if (!tcs.TrySetException(e)) throw;
             }
         })
         {

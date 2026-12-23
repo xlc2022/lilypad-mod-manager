@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using NexusMods.Abstractions.Games;
 using NexusMods.Abstractions.Loadouts;
 using NexusMods.Backend;
+using NexusMods.Games.FOMOD;
 using NexusMods.Games.TestFramework;
 using NexusMods.Paths;
 using NexusMods.Sdk;
@@ -22,6 +23,7 @@ public class Startup
         container
             .AddDefaultServicesForTesting()
             .AddUniversalGameLocator<StardewValley>(new Version(1, 0), gameFiles)
+            .AddFomod()
             .AddStardewValley()
             .AddLogging(builder => builder.AddXUnit())
             .AddGames()

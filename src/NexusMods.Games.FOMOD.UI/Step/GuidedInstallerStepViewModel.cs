@@ -93,33 +93,17 @@ public class GuidedInstallerStepViewModel : AViewModel<IGuidedInstallerStepViewM
             this.WhenAnyValue(vm => vm.HighlightedOptionViewModel)
                 .Select(static x => x?.Option.Image)
                 .Do(_ => CleanupImage())
-                .WhereNotNull()
-                .OffUi()
-                .SelectMany(async optionImage =>
-                {
-                    try
-                    {
-                        var resource = await optionImage.Match(
-                            f0: uri => remoteImagePipeline.LoadResourceAsync(uri, CancellationToken.None),
-                            f1: imageHash => fileImagePipeline.LoadResourceAsync(imageHash.FileHash, CancellationToken.None)
-                        );
-
-                        var didLoad = resource.Data.Size.Width <= 0 || resource.Data.Size.Height <= 0;
-                        if (!didLoad) return resource;
-
-                        logger.LogWarning("Image didn't load properly");
-                        return null;
-
-                    }
-                    catch (Exception e)
-                    {
-                        logger.LogWarning(e, "Failed to load image");
-                        return null;
-                    }
-                })
-                .WhereNotNull()
-                .Select(static resource => resource.Data)
-                .OnUI()
+                .Select(optionImage => optionImage is null
+                    ? Observable.Empty<IImage>()
+                    : Observable
+                        .Return(optionImage)
+                        .OffUi()
+                        .SelectMany(LoadImage)
+                        .WhereNotNull()
+                        .OnUI()
+                )
+                // drops the image of the previous option, even if it is still loading
+                .Switch()
                 .Subscribe(image =>
                 {
                     HighlightedOptionImage = image;
@@ -209,6 +193,30 @@ public class GuidedInstallerStepViewModel : AViewModel<IGuidedInstallerStepViewM
 
             Disposable.Create(CleanupImage).DisposeWith(disposables);
         });
+
+        return;
+
+        async Task<IImage?> LoadImage(OptionImage optionImage)
+        {
+            try
+            {
+                var resource = await optionImage.Match(
+                    f0: uri => remoteImagePipeline.LoadResourceAsync(uri, CancellationToken.None),
+                    f1: imageHash => fileImagePipeline.LoadResourceAsync(imageHash.FileHash, CancellationToken.None)
+                );
+
+                var didLoad = resource.Data.Size is { Width: > 0, Height: > 0 };
+                if (didLoad) return resource.Data;
+
+                logger.LogWarning("Image didn't load properly");
+                return null;
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Failed to load image");
+                return null;
+            }
+        }
     }
 
     private void CleanupImage()

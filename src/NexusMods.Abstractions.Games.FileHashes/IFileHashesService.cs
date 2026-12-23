@@ -53,9 +53,10 @@ public interface IFileHashesService
     public bool TryGetVanityVersion(LocatorIdsWithGameStore locatorIdsWithGameStore, out VanityVersion version);
 
     /// <summary>
-    /// Tries to get all locator IDs for the given store and vanity version.
+    /// Gets the locator IDs of a version by its name, for the game, store and system of the installation. More than one
+    /// result means that the name isn't unique; none means that the version isn't known.
     /// </summary>
-    public bool TryGetLocatorIdsForVanityVersion(GameStore gameStore, VanityVersion version, out LocatorId[] locatorIds);
+    public IReadOnlyList<LocatorId[]> GetLocatorIdsForVanityVersion(GameInstallation installation, VanityVersion version);
 
     /// <summary>
     /// Gets all locator IDs for a given store and <see cref="VersionDefinition"/>.

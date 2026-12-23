@@ -78,7 +78,7 @@ public static class CollectionComponents
                 downloadJobStatusObservable.CombineLatest(isDownloadedObservable, static (a, b) => (a, b)).ObserveOnUIThreadDispatcher().Subscribe(self, static (tuple, self) =>
                 {
                     var (downloadStatus, isDownloaded) = tuple;
-                    self._canDownload.OnNext(!isDownloaded && downloadStatus < JobStatus.Running);
+                    self._canDownload.OnNext(!isDownloaded && downloadStatus is not (JobStatus.Created or JobStatus.Running or JobStatus.Paused));
                     self._downloadStatus.Value = downloadStatus;
                     self._buttonText.Value = self.GetButtonText(isDownloading: downloadStatus == JobStatus.Running, isDownloaded);
                 }).AddTo(disposables);
@@ -203,18 +203,20 @@ public static class CollectionComponents
         private readonly IDisposable _activationDisposable;
         public InstallAction(
             CollectionDownloadEntity.ReadOnly downloadEntity,
-            Observable<bool> isInstalledObservable)
+            Observable<bool> isInstalledObservable,
+            Observable<bool> isInstallingObservable)
         {
             CommandInstall = _canInstall
                 .ToReactiveCommand<Unit, CollectionDownloadEntity.ReadOnly>(_ => downloadEntity);
 
-            _activationDisposable = this.WhenActivated((downloadEntity, isInstalledObservable), static (self, state, disposables) =>
+            _activationDisposable = this.WhenActivated((isInstalledObservable, isInstallingObservable), static (self, state, disposables) =>
             {
-                var (_, isInstalledObservable) = state;
+                var (isInstalledObservable, isInstallingObservable) = state;
 
-                isInstalledObservable.ObserveOnUIThreadDispatcher().Subscribe(self, static (isInstalled, self) =>
+                isInstalledObservable.CombineLatest(isInstallingObservable, static (a, b) => (a, b)).ObserveOnUIThreadDispatcher().Subscribe(self, static (tuple, self) =>
                 {
-                    self._canInstall.OnNext(!isInstalled);
+                    var (isInstalled, isInstalling) = tuple;
+                    self._canInstall.OnNext(!isInstalled && !isInstalling);
                     self._isInstalled.Value = isInstalled;
                     self._buttonText.Value = LibraryComponents.InstallAction.GetButtonText(isInstalled);
                 }).AddTo(disposables);

@@ -415,7 +415,7 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
             return;
         }
 
-        if (!tab.Contents.ViewModel.CanClose()) return;
+        if (!tab.Contents.ViewModel.CanClose(() => OpenPageReplaceTab(pageData, replaceTab, selectTab, checkOtherPanels))) return;
 
         // Replace the tab contents
 
@@ -523,6 +523,14 @@ public class WorkspaceViewModel : AViewModel<IWorkspaceViewModel>, IWorkspaceVie
 
     internal void ClosePanel(PanelId panelToClose)
     {
+        if (_panelSource.Lookup(panelToClose).TryGet(out var closingPanel))
+        {
+            foreach (var tab in closingPanel.Tabs)
+            {
+                if (!tab.Contents.ViewModel.CanClose(() => ClosePanel(panelToClose))) return;
+            }
+        }
+
         var currentState = WorkspaceGridState.From(_panels, IsHorizontal);
         var newState = GridUtils.GetStateWithoutPanel(currentState, panelToClose);
 

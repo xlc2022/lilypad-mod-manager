@@ -36,7 +36,8 @@ public class PanelTabViewModel : AViewModel<IPanelTabViewModel>, IPanelTabViewMo
         History = new TabHistory(
             openPageFunc: pageData => {
                 workspaceController.OpenPage(workspaceId, pageData, behavior: new OpenPageBehavior(new OpenPageBehavior.ReplaceTab(panelId, Header.Id)), selectTab: true, checkOtherPanels: false);
-            }
+            },
+            canClosePageFunc: close => Contents!.ViewModel.CanClose(close)
         );
 
         this.WhenAnyValue(vm => vm.Contents)

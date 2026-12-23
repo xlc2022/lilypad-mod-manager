@@ -1,30 +1,19 @@
 using FomodInstaller.Interface;
 using FomodInstaller.Interface.ui;
-using JetBrains.Annotations;
-using Microsoft.Extensions.Logging;
-using NexusMods.Abstractions.GuidedInstallers;
 
 namespace NexusMods.Games.FOMOD.CoreDelegates;
 
-[UsedImplicitly]
-public sealed class InstallerDelegates : ICoreDelegates
+/// <summary>
+/// What the FOMOD library calls while it runs the script of one mod. Holds the state of that installation, so every
+/// installation needs its own.
+/// </summary>
+public sealed class InstallerDelegates(
+    IContextDelegates context,
+    IPluginDelegates plugin,
+    IUIDelegates ui) : ICoreDelegates
 {
-    public IContextDelegates context { get; }
+    public IContextDelegates context { get; } = context;
     public IIniDelegates ini => throw new NotImplementedException();
-    public IPluginDelegates plugin { get; }
-
-    public IUIDelegates ui => UiDelegates;
-    public UiDelegates UiDelegates;
-
-    public InstallerDelegates(
-        ILoggerFactory loggerFactory,
-        IGuidedInstaller guidedInstaller)
-    {
-        context = new ContextDelegates(loggerFactory.CreateLogger<ContextDelegates>());
-        plugin = new PluginDelegates(loggerFactory.CreateLogger<PluginDelegates>());
-        UiDelegates = new UiDelegates(
-            loggerFactory.CreateLogger<UiDelegates>(),
-            guidedInstaller
-        );
-    }
+    public IPluginDelegates plugin { get; } = plugin;
+    public IUIDelegates ui { get; } = ui;
 }

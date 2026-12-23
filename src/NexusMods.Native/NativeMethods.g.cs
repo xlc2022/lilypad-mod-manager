@@ -34,6 +34,17 @@ namespace NexusMods.Native
         internal static extern ulong lp_xxh3_64(byte* data, nuint len);
 
         /// <summary>
+        ///  Writes the key that the UTF-8 path of `len` bytes at `path` matches by (see `sync_plan::path_key`) to `out` and
+        ///  returns its length. Writes nothing if that is more than `capacity`.
+        ///
+        ///  # Safety
+        ///  `path` must point to `len` readable bytes and `out` to `capacity` writable ones (each may be null when its length
+        ///  is 0).
+        /// </summary>
+        [DllImport(__DllName, EntryPoint = "lp_path_key", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        internal static extern nuint lp_path_key(byte* path, nuint len, byte* @out, nuint capacity);
+
+        /// <summary>
         ///  Frees a buffer returned by this library. Does nothing for an empty buffer.
         ///
         ///  # Safety

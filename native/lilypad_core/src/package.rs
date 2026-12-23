@@ -222,8 +222,12 @@ pub fn write(
     let result = write_to(&temp, request, &blobs, bytes_total, cancel, report);
     match result {
         Ok(stored) => {
-            std::fs::rename(&temp, &output)
-                .map_err(|e| invalid(format!("couldn't move the package into place: {e}")))?;
+            if let Err(e) = std::fs::rename(&temp, &output) {
+                let _ = std::fs::remove_file(&temp);
+                return Err(invalid(format!(
+                    "couldn't move the package into place: {e}"
+                )));
+            }
             let package_size = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
             Ok(WriteResult {
                 blobs: stored,
@@ -550,6 +554,17 @@ mod tests {
             "{error}"
         );
         assert!(!fx.package().exists());
+        assert!(!fx.package().with_file_name("setup.lpd.tmp").exists());
+    }
+
+    #[test]
+    fn a_package_that_cannot_be_moved_into_place_leaves_nothing() {
+        let fx = Fixture::new();
+        // A folder with a file in it can't be replaced
+        fs::create_dir(fx.package()).unwrap();
+        fs::write(fx.package().join("file"), b"in the way").unwrap();
+        let error = write(&fx.write_request(), &not_cancelled(), &no_report).unwrap_err();
+        assert!(error.to_string().contains("into place"), "{error}");
         assert!(!fx.package().with_file_name("setup.lpd.tmp").exists());
     }
 

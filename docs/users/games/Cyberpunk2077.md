@@ -59,7 +59,9 @@ When mods using the official REDmod system are installed, it may be necessary to
 Lilypad places the files of every Cyberpunk 2077 mod you install the same way Vortex does, using the rules of
 Vortex's Cyberpunk extension. Most Cyberpunk collections are built and tested with Vortex, and they list only which
 mods to install, not where their files go, so following the same rules is what makes a collection work as its
-curators intended. Mods that come with their own installer (FOMOD) use the choices you or the collection make.
+curators intended. Mods that come with their own installer (FOMOD) use the choices you or the collection make. If
+such an installer names files that are missing from the mod, the rest is installed and a notification lists what was
+skipped.
 
 - Files already in the game's folders (`archive`, `bin`, `r6`, `red4ext`, `engine`, `mods`) keep their paths, even
   when the mod wraps them in one extra folder.

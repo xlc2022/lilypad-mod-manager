@@ -20,6 +20,11 @@ public record Option
     public required OptionType Type { get; init; }
 
     /// <summary>
+    /// Gets whether the option is selected when the step is shown: by default, or because the user selected it earlier.
+    /// </summary>
+    public bool IsSelected { get; init; }
+
+    /// <summary>
     /// Gets the name of the option.
     /// </summary>
     public required string Name { get; init; }

@@ -29,6 +29,10 @@ public record ImportExternalId(ulong From, ulong To);
 /// <param name="NexusCollectionNamespace">The namespace of a Nexus Mods collection's link.</param>
 /// <param name="SetOnImport">Loadout attributes set fresh for this machine.</param>
 /// <param name="TargetPath">Where a file goes in the game folder.</param>
+/// <param name="NexusLibraryItemNamespace">The namespace of a library item's link to its file on Nexus Mods.</param>
+/// <param name="LibraryItemName">The name of a library item.</param>
+/// <param name="SharedCollectionNamespace">The namespace of the link of a collection shared from the app.</param>
+/// <param name="LoadoutItemName">The name of a mod or collection in the loadout.</param>
 [PublicAPI]
 public record ImportSpecialAttributes(
     string SortOrderParent,
@@ -38,7 +42,11 @@ public record ImportSpecialAttributes(
     string CollectionReadOnly,
     string NexusCollectionNamespace,
     IReadOnlyList<string> SetOnImport,
-    string TargetPath);
+    string TargetPath,
+    string NexusLibraryItemNamespace,
+    string LibraryItemName,
+    string SharedCollectionNamespace,
+    string LoadoutItemName);
 
 /// <summary>
 /// A record id inside a value that the caller fills in: the 8 bytes at <paramref name="Offset"/> become the new id of
@@ -95,7 +103,7 @@ public static class NativeSetupImport
     /// <summary>
     /// Checks the manifest's format version.
     /// </summary>
-    /// <exception cref="NativeCallException">The manifest is damaged or from another format version; the message is for the user.</exception>
+    /// <exception cref="NativeCallException">The manifest is damaged or from a format version this build doesn't read; the message is for the user.</exception>
     public static void CheckVersion(string manifest, int formatVersion)
     {
         LilypadCore.ImportCheckVersion(JsonSerializer.SerializeToUtf8Bytes(new VersionRequest(manifest, formatVersion), SetupFingerprint.JsonOptions));
@@ -113,7 +121,7 @@ public static class NativeSetupImport
     /// <param name="windowsFileNames">This machine runs Windows: file paths with characters Windows refuses in a file
     /// name are renamed (each such character becomes <c>_</c>), with a warning per file.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <exception cref="NativeCallException">The manifest is damaged or from another format version.</exception>
+    /// <exception cref="NativeCallException">The manifest is damaged or from a format version this build doesn't read.</exception>
     public static ImportPlan Plan(
         string manifest,
         int formatVersion,

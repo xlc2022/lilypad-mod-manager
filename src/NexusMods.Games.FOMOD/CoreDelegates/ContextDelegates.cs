@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FomodInstaller.Interface;
 using Microsoft.Extensions.Logging;
 
@@ -6,13 +7,25 @@ namespace NexusMods.Games.FOMOD.CoreDelegates;
 // TODO: This entire class needs to be implemented properly.
 // Vortex: https://github.com/Nexus-Mods/Vortex/blob/b80d5b6d1b53e0dc6e0199c5371394261f8040b9/src/extensions/installer_fomod/delegates/Context.ts
 
-public class ContextDelegates : IContextDelegates
+public partial class ContextDelegates : IContextDelegates
 {
     private readonly ILogger<ContextDelegates> _logger;
+    private readonly Lazy<string?> _gameVersion;
 
-    public ContextDelegates(ILogger<ContextDelegates> logger)
+    /// <summary>
+    /// Whether the script asked for the game version and it isn't known.
+    /// </summary>
+    public bool WasUnknownGameVersionRequested { get; private set; }
+
+    /// <summary>
+    /// Constructor.
+    /// </summary>
+    /// <param name="logger">Logger.</param>
+    /// <param name="readGameVersion">Returns the version of the game, or null if it isn't known.</param>
+    public ContextDelegates(ILogger<ContextDelegates> logger, Func<string?> readGameVersion)
     {
         _logger = logger;
+        _gameVersion = new Lazy<string?>(() => readGameVersion() is { } gameVersion ? ToScriptVersion(gameVersion) : null);
     }
 
     /// <summary>
@@ -33,9 +46,27 @@ public class ContextDelegates : IContextDelegates
     {
         // Usage: https://github.com/Nexus-Mods/fomod-installer/blob/bfd8d4dee8e6e75c450d1b8bb5f66f243ab5d1ca/InstallScripting/XmlScript/GameVersionCondition.cs#L36-L54
         // NOTE(erri120): The returned string gets parsed as a System.Version and compared to a minimum version.
-        _logger.LogWarning($"NotImplemented: {nameof(GetCurrentGameVersion)}. Using default value: empty string");
-        return Task.FromResult(string.Empty);
+        if (_gameVersion.Value is { } gameVersion) return Task.FromResult(gameVersion);
+
+        // The user is told about it. Scripts only ask for a minimum version, and an unknown one must not block the mod.
+        WasUnknownGameVersionRequested = true;
+        return Task.FromResult(new Version(int.MaxValue, 0, 0, 0).ToString());
     }
+
+    /// <summary>
+    /// Turns a display version, such as <c>2.12a</c>, into one with 4 numbers. A <see cref="Version"/> with fewer numbers is
+    /// lower than the same version with trailing zeros, so <c>1.6.1170</c> wouldn't meet a minimum of <c>1.6.1170.0</c>.
+    /// </summary>
+    internal static string? ToScriptVersion(string displayVersion)
+    {
+        var match = VersionRegex().Match(displayVersion);
+        if (!match.Success) return null;
+
+        return string.Join('.', match.Value.Split('.').Concat(["0", "0", "0"]).Take(4));
+    }
+
+    [GeneratedRegex(@"\d{1,9}(\.\d{1,9}){0,3}")]
+    private static partial Regex VersionRegex();
 
     /// <summary>
     /// Returns the version of a script extender.
@@ -50,8 +81,9 @@ public class ContextDelegates : IContextDelegates
         // Even Vortex doesn't have this implemented correctly: https://github.com/Nexus-Mods/Vortex/blob/b80d5b6d1b53e0dc6e0199c5371394261f8040b9/src/extensions/installer_fomod/delegates/Context.ts#L71-L82
         // They do have a list of extenders: https://github.com/Nexus-Mods/Vortex/blob/b80d5b6d1b53e0dc6e0199c5371394261f8040b9/src/extensions/installer_fomod/delegates/Context.ts#L21-L33
 
-        _logger.LogWarning($"NotImplemented: {nameof(GetExtenderVersion)} with extender='{{Extender}}'. Using default value: empty string", extender);
-        return Task.FromResult(string.Empty);
+        _logger.LogWarning($"NotImplemented: {nameof(GetExtenderVersion)} with extender='{{Extender}}'. Using default value: 0.0.0.0", extender);
+        // Must be a valid version, the library can't describe an unmet condition otherwise
+        return Task.FromResult("0.0.0.0");
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using NexusMods.App.UI.Controls.Alerts;
 using NexusMods.UI.Sdk;
 using R3;
 
@@ -13,4 +14,14 @@ public interface IFileConflictsViewModel : IViewModelInterface
     IReadOnlyBindableReactiveProperty<ListSortDirection> SortDirectionCurrent { get; }
 
     IReadOnlyBindableReactiveProperty<bool> IsAscending { get; }
+
+    /// <summary>
+    /// Whether the user dismissed the help.
+    /// </summary>
+    AlertSettingsWrapper AlertSettingsWrapper { get; }
+
+    /// <summary>
+    /// Shows or hides the help.
+    /// </summary>
+    R3.ReactiveCommand ToggleAlertCommand { get; }
 }

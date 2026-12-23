@@ -378,7 +378,7 @@ public partial class NexusModsLibrary
         );
     }
 
-    private static void AddCollectionDownloadRules(
+    internal static void AddCollectionDownloadRules(
         ITransaction tx,
         CollectionRoot collectionRoot,
         CollectionRevisionMetadata.ReadOnly revisionMetadata)
@@ -387,11 +387,11 @@ public partial class NexusModsLibrary
 
         var modsAndDownloads = GatherDownloads(collectionDownloads, collectionRoot);
 
-        var md5ToDownload = modsAndDownloads
+        var md5ToDownloads = modsAndDownloads
             .Select(static tuple => (tuple.Mod.Source.Md5, tuple.Download))
             .Where(static tuple => tuple.Md5 != default(Md5Value))
-            .DistinctBy(static tuple => tuple.Md5)
-            .ToFrozenDictionary(static tuple => tuple.Md5, static tuple => tuple.Download);
+            .GroupBy(static tuple => tuple.Md5, static tuple => tuple.Download)
+            .ToFrozenDictionary(static group => group.Key, static group => group.ToArray());
 
         var tagToDownload = modsAndDownloads
             .Select(static tuple => (tuple.Mod.Source.Tag, tuple.Download))
@@ -409,11 +409,14 @@ public partial class NexusModsLibrary
         for (var i = 0; i < collectionRoot.ModRules.Length; i++)
         {
             var rule = collectionRoot.ModRules[i];
-            var sourceDownload = VortexModReferenceToCollectionDownload(rule.Source, md5ToDownload, tagToDownload, fileExpressionToDownload);
-            var otherDownload = VortexModReferenceToCollectionDownload(rule.Other, md5ToDownload, tagToDownload, fileExpressionToDownload);
+            var sourceDownload = VortexModReferenceToCollectionDownload(rule.Source, md5ToDownloads, tagToDownload, fileExpressionToDownload);
+            var otherDownload = VortexModReferenceToCollectionDownload(rule.Other, md5ToDownloads, tagToDownload, fileExpressionToDownload);
             var ruleType = ToRuleType(rule.Type);
 
             if (!sourceDownload.HasValue || !otherDownload.HasValue || !ruleType.HasValue) continue;
+
+            // A mod can't come before or after itself
+            if (sourceDownload.Value.Id == otherDownload.Value.Id) continue;
 
             _ = new CollectionDownloadRules.New(tx)
             {
@@ -437,21 +440,27 @@ public partial class NexusModsLibrary
 
     private static Optional<CollectionDownload.ReadOnly> VortexModReferenceToCollectionDownload(
         VortexModReference reference,
-        FrozenDictionary<Md5Value, CollectionDownload.ReadOnly> md5ToDownload,
+        FrozenDictionary<Md5Value, CollectionDownload.ReadOnly[]> md5ToDownloads,
         FrozenDictionary<string, CollectionDownload.ReadOnly> tagToDownload,
         FrozenDictionary<string, CollectionDownload.ReadOnly> fileExpressionToDownload)
     {
         // https://github.com/Nexus-Mods/Vortex/blob/1bc2a0bca27353df617f5a0b0f331cf9d23eea9c/src/extensions/mod_management/util/dependencies.ts#L28-L62
         // https://github.com/Nexus-Mods/Vortex/blob/1bc2a0bca27353df617f5a0b0f331cf9d23eea9c/src/extensions/mod_management/util/testModReference.ts#L285-L299
 
-        var md5 = reference.FileMD5;
-        if (md5 != default(Md5Value) && md5ToDownload.TryGetValue(md5, out var download)) return download;
+        var hasTag = tagToDownload.TryGetValue(reference.Tag ?? string.Empty, out var taggedDownload);
 
-        var tag = reference.Tag;
-        if (!string.IsNullOrWhiteSpace(tag) && tagToDownload.TryGetValue(tag, out download)) return download;
+        var md5 = reference.FileMD5;
+        if (md5 != default(Md5Value) && md5ToDownloads.TryGetValue(md5, out var downloads))
+        {
+            // A collection can list one archive several times (installed with different options); the tag tells which
+            if (hasTag && downloads.Any(x => x.Id == taggedDownload.Id)) return taggedDownload;
+            return downloads[0];
+        }
+
+        if (hasTag) return taggedDownload;
 
         var fileExpression = reference.FileExpression;
-        if (!string.IsNullOrWhiteSpace(fileExpression) && fileExpressionToDownload.TryGetValue(fileExpression, out download)) return download;
+        if (!string.IsNullOrWhiteSpace(fileExpression) && fileExpressionToDownload.TryGetValue(fileExpression, out var download)) return download;
 
         return Optional<CollectionDownload.ReadOnly>.None;
     }

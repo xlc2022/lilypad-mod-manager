@@ -312,6 +312,57 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Are you sure you want to delete revision {1} of '{0}'? The mods it downloaded stay in your library..
+        /// </summary>
+        public static string CollectionDownloadView_DeleteRevision_Message {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_DeleteRevision_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to 
+        ///
+        ///It is installed in the loadouts below. It will be removed from them, with every change you made to it there:
+        ///
+        ///{0}.
+        /// </summary>
+        public static string CollectionDownloadView_DeleteRevision_AffectedLoadouts {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_DeleteRevision_AffectedLoadouts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to - {0} before {1}.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Rule {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Rule", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some order rules contradict each other.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Title {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some load order rules of this collection contradict each other. Lilypad left out the rules below and applied the rest. If these mods change the same files, check which one should win:
+        ///
+        ///{0}.
+        /// </summary>
+        public static string CollectionDownloadView_OrderConflicts_Message {
+            get {
+                return ResourceManager.GetString("CollectionDownloadView_OrderConflicts_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Open JSON file.
         /// </summary>
         public static string CollectionDownloadView_Menu_OpenJsonFile {
@@ -372,6 +423,51 @@ namespace NexusMods.App.UI.Resources {
         public static string CollectionDownloadViewModel_InstallOptional {
             get {
                 return ResourceManager.GetString("CollectionDownloadViewModel_InstallOptional", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some mods weren't downloaded.
+        /// </summary>
+        public static string CollectionDownloadViewModel_SomeModsNotDownloaded_Title {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_SomeModsNotDownloaded_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to These mods couldn't be downloaded:.
+        /// </summary>
+        public static string CollectionDownloadViewModel_SomeModsNotDownloaded_Description {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_SomeModsNotDownloaded_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some mods weren't installed.
+        /// </summary>
+        public static string CollectionDownloadViewModel_SomeModsNotInstalled_Title {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_SomeModsNotInstalled_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to These mods couldn't be installed:.
+        /// </summary>
+        public static string CollectionDownloadViewModel_SomeModsNotInstalled_Description {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_SomeModsNotInstalled_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The collection stays switched off until all required mods are installed. These mods couldn't be installed:.
+        /// </summary>
+        public static string CollectionDownloadViewModel_SomeRequiredModsNotInstalled_Description {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_SomeRequiredModsNotInstalled_Description", resourceCulture);
             }
         }
         
@@ -529,6 +625,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to How file conflicts work.
+        /// </summary>
+        public static string FileConflictsView_Help_Title {
+            get {
+                return ResourceManager.GetString("FileConflictsView_Help_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to When several mods contain the same file, only one of them can be used. The mod with the higher priority number wins. Drag a mod or use its arrows to change its number, and use "View conflicts" to see which files it shares with other mods..
+        /// </summary>
+        public static string FileConflictsView_Help_Body {
+            get {
+                return ResourceManager.GetString("FileConflictsView_Help_Body", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Uninstall Collection.
         /// </summary>
         public static string CollectionLoadoutView_UninstallCollection {
@@ -651,6 +765,33 @@ namespace NexusMods.App.UI.Resources {
         public static string DiagnosticListView_DiagnosticListView_There_are_no_diagnostics {
             get {
                 return ResourceManager.GetString("DiagnosticListView_DiagnosticListView_There_are_no_diagnostics", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Checking your loadout….
+        /// </summary>
+        public static string DiagnosticListView_Checking {
+            get {
+                return ResourceManager.GetString("DiagnosticListView_Checking", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The health check couldn't be completed.
+        /// </summary>
+        public static string DiagnosticListView_Failed_Title {
+            get {
+                return ResourceManager.GetString("DiagnosticListView_Failed_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Some checks failed, so there may be problems that aren't listed here. The log file has the details..
+        /// </summary>
+        public static string DiagnosticListView_Failed_Text {
+            get {
+                return ResourceManager.GetString("DiagnosticListView_Failed_Text", resourceCulture);
             }
         }
         
@@ -2068,6 +2209,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Some mods weren't installed.
+        /// </summary>
+        public static string Library_SomeModsNotInstalled_Title {
+            get {
+                return ResourceManager.GetString("Library_SomeModsNotInstalled_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to These mods couldn't be installed:.
+        /// </summary>
+        public static string Library_SomeModsNotInstalled_Description {
+            get {
+                return ResourceManager.GetString("Library_SomeModsNotInstalled_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Some Mod Updates Failed to Install.
         /// </summary>
         public static string Library_Update_SomeInstallsFailed_Title {
@@ -2698,6 +2857,15 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The file couldn't be read.
+        /// </summary>
+        public static string ManualDownloadRequiredOverlayView_UnreadableTitle {
+            get {
+                return ResourceManager.GetString("ManualDownloadRequiredOverlayView_UnreadableTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Please check you added the correct file and version..
         /// </summary>
         public static string ManualDownloadRequiredOverlayView_ErrorStep1 {
@@ -2968,6 +3136,33 @@ namespace NexusMods.App.UI.Resources {
         public static string MyLoadoutsGameSectionHeading {
             get {
                 return ResourceManager.GetString("MyLoadoutsGameSectionHeading", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} (game not found).
+        /// </summary>
+        public static string Loadout_GameNotFound__0_ {
+            get {
+                return ResourceManager.GetString("Loadout_GameNotFound__0_", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Game not found.
+        /// </summary>
+        public static string Loadout_GameNotFound_Title {
+            get {
+                return ResourceManager.GetString("Loadout_GameNotFound_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} couldn't be found on this computer. Install it again or connect the drive it is on, then restart the app. The loadout is kept until then..
+        /// </summary>
+        public static string Loadout_GameNotFound_Description {
+            get {
+                return ResourceManager.GetString("Loadout_GameNotFound_Description", resourceCulture);
             }
         }
         
@@ -3444,6 +3639,15 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Couldn't change the collection status: {0}.
+        /// </summary>
+        public static string ToastNotification_Collection_status_change_failed__0_ {
+            get {
+                return ResourceManager.GetString("ToastNotification_Collection_status_change_failed__0_", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Download failed.
         /// </summary>
         public static string ToastNotification_Download_failed__An_unknown_error_occurred {
@@ -3854,6 +4058,87 @@ namespace NexusMods.App.UI.Resources {
         public static string ViewModFilesView_Locations {
             get {
                 return ResourceManager.GetString("ViewModFilesView_Locations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file is no longer in the loadout, so changes can't be saved. Copy any text you want to keep..
+        /// </summary>
+        public static string TextEditorPage_FileRemoved {
+            get {
+                return ResourceManager.GetString("TextEditorPage_FileRemoved", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file is larger than {0} and can't be opened in the text editor..
+        /// </summary>
+        public static string TextEditorPage_FileTooLarge {
+            get {
+                return ResourceManager.GetString("TextEditorPage_FileTooLarge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file isn't Unicode text (UTF-8, UTF-16 or UTF-32), so it can't be opened here: saving it would damage it..
+        /// </summary>
+        public static string TextEditorPage_NotUnicodeText {
+            get {
+                return ResourceManager.GetString("TextEditorPage_NotUnicodeText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file couldn't be opened: {0}.
+        /// </summary>
+        public static string TextEditorPage_LoadFailed {
+            get {
+                return ResourceManager.GetString("TextEditorPage_LoadFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your changes couldn't be saved: {0}.
+        /// </summary>
+        public static string TextEditorPage_SaveFailed {
+            get {
+                return ResourceManager.GetString("TextEditorPage_SaveFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unsaved changes.
+        /// </summary>
+        public static string TextEditorPage_UnsavedChanges_Title {
+            get {
+                return ResourceManager.GetString("TextEditorPage_UnsavedChanges_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has changes that aren't saved. Do you want to save them?.
+        /// </summary>
+        public static string TextEditorPage_UnsavedChanges_Description {
+            get {
+                return ResourceManager.GetString("TextEditorPage_UnsavedChanges_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Discard changes.
+        /// </summary>
+        public static string TextEditorPage_UnsavedChanges_Discard {
+            get {
+                return ResourceManager.GetString("TextEditorPage_UnsavedChanges_Discard", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Save.
+        /// </summary>
+        public static string TextEditorPage_UnsavedChanges_Save {
+            get {
+                return ResourceManager.GetString("TextEditorPage_UnsavedChanges_Save", resourceCulture);
             }
         }
         

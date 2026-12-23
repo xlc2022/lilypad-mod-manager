@@ -174,6 +174,10 @@ whether they are enabled in the load order or not.
 - is plugin active (args: filename; returns: true/false)
 - get full list of plugins (args: onlyActive; returns: list of names) (not used in xml installers)
 
+XML installers ask for any kind of file, not only plugins (`fileDependency`). Lilypad answers from the loadout
+(`InstalledFiles`): the game's own files and the files of enabled mods are active, the files of disabled mods are only
+present. Files of the collection that is being installed count as active even though the collection is still disabled.
+
 ## Interface: Ini Files (`IIniDelegates`)
 
 C# based scripts retrieve info from ini files
@@ -193,6 +197,26 @@ library)
 - file exists (args: filepath; returns: true/false) (c# only)
 - get data file content (args: filepath; returns: byte[]) (c# only)
 - get data file list (args: path, filter, isRecursive,; returns: list of names) (c# only)
+
+If the game version isn't known, Lilypad treats version conditions as met and tells the user.
+
+## Lilypad: one state per installation
+
+A game has one `FomodXmlInstaller`, and collections install several mods at the same time. Everything the library calls
+back (`InstallerDelegates` and what it holds) belongs to one installation and is created for each of them. The windows of
+several installations are shown one after another (`GuidedInstallerQueue`).
+
+The library answers each call (`select`, `cont`) from a background task. `UiDelegates.RunAsync` takes exactly one answer per
+call. An exception inside such a background task is lost, and the installation would wait forever, so the delegates must
+not throw.
+
+## Lilypad: saved choices of collections
+
+Vortex saves the choices of every page, including the ones that were hidden, so `PresetGuidedInstaller` matches pages by
+position and checks the name. Groups and options are matched by name, and by position if several share a name. Choices
+that don't fit the installer are an error. Pages and options that were used in the saved choices stay available even if a
+condition on another mod isn't met, because that mod can be part of the same collection and not installed yet. A
+"select exactly one" group without a saved choice wasn't seen by the curator and keeps the installer's default.
 
 ## Output
 
@@ -216,7 +240,7 @@ As such, the output of the installer is a list of "instructions" (`Instruction`)
 - edit ini file (args: file, section, key, value)
 - enable plugin (args: name)
 - enable all plugins
-- error (args: severity, message)
+- error (args: severity, message); Lilypad stops for severity `fatal`, and otherwise installs the rest and tells the user
 - unsupported function called (args: function)
 
 There are a few instructions that Vortex never supported that weren't really missed:

@@ -825,16 +825,19 @@ public class BodyViewModel : AViewModel<IBodyViewModel>, IBodyViewModel
         if (folderName == RelativePath.Empty)
             return;
 
-        var newPath = new GamePath(foundNode.Item.GamePath.LocationId,
-            foundNode.Item.GamePath.Parent.Path.Join(folderName));
+        // The input can name nested folders, so every folder up to the last one needs a node
+        var newPaths = new List<GamePath>();
+        foreach (var name in folderName.ToString().Split('/'))
+        {
+            var parent = newPaths.Count == 0 ? foundNode.Item.GamePath.Parent : newPaths[^1];
+            newPaths.Add(new GamePath(parent.LocationId, parent.Path.Join(name)));
+        }
 
         // If it doesn't exist yet, create a new node
-        if (foundNode.Parent.Value.Children.All(child => child.Item.GamePath != newPath))
+        foreach (var path in newPaths.Where(path => !SelectLocationViewModel.TreeEntriesCache.Lookup(path).HasValue))
         {
             // Create a new child node in the parent with the given name.
-            var newNode = new SelectableTreeEntryViewModel(
-                new GamePath(foundNode.Item.GamePath.LocationId, foundNode.Item.GamePath.Parent.Path.Join(folderName)),
-                SelectableDirectoryNodeStatus.Created);
+            var newNode = new SelectableTreeEntryViewModel(path, SelectableDirectoryNodeStatus.Created);
 
             // Add a new CreateFolder node under it.
             var newNestedCreateFolder = new SelectableTreeEntryViewModel(
@@ -849,8 +852,9 @@ public class BodyViewModel : AViewModel<IBodyViewModel>, IBodyViewModel
         foundNode.Item.Status = SelectableDirectoryNodeStatus.Create;
         foundNode.Item.InputText = string.Empty;
 
-        // Expand the new node
-        SelectLocationViewModel.TreeRoots.GetTreeNode(newPath).Value.Item.IsExpanded = true;
+        // Expand the new nodes
+        foreach (var path in newPaths)
+            SelectLocationViewModel.TreeRoots.GetTreeNode(path).Value.Item.IsExpanded = true;
     }
 
     /// <summary>
