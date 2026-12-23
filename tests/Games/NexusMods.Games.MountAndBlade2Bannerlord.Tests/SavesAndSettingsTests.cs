@@ -56,6 +56,8 @@ public class SavesAndSettingsTests(ITestOutputHelper helper) : ABannerlordTest<S
             await tx.Commit();
         }
 
+        // Managing the game already backed up its own files
+        var backedUpBefore = GameBackedUpFile.All(Connection.Db).Select(file => file.Hash).ToArray();
         var migration = ServiceProvider.GetRequiredService<_0003_DropSavesAndSettings>();
         await migration.Prepare(Connection.Db);
         using (var tx = Connection.BeginTransaction())
@@ -73,7 +75,8 @@ public class SavesAndSettingsTests(ITestOutputHelper helper) : ABannerlordTest<S
             .Should().NotContain([save, config]);
 
         // What is on disk is safe there; the rest is only in the file store and stays there
-        GameBackedUpFile.All(loadout.Db).Select(file => file.Hash).Should().Equal(System.Text.Encoding.UTF8.GetBytes(takenOffTheDisk.Path).xxHash3());
+        GameBackedUpFile.All(loadout.Db).Select(file => file.Hash).Except(backedUpBefore)
+            .Should().Equal(System.Text.Encoding.UTF8.GetBytes(takenOffTheDisk.Path).xxHash3());
 
         // Nothing left in the loadout is in a location the game doesn't have
         await Synchronizer.BuildSyncTree(loadout);

@@ -90,6 +90,8 @@ public class LaunchFailureTests(IServiceProvider provider) : AUiTest(provider)
     {
         public IEnumerable<NexusMods.Sdk.Games.GameId> GameIds => [];
         public string Name => "Run the game";
+        public R3.ReadOnlyReactiveProperty<bool> IsWaitingForGameToStart { get; } = new R3.ReactiveProperty<bool>(false);
+        public void StopWaitingForGameToStart() { }
 
         public IJobTask<ITool, R3.Unit> StartJob(Loadout.ReadOnly loadout, IJobMonitor monitor, CancellationToken cancellationToken)
         {
