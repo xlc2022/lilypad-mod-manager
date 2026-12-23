@@ -10,7 +10,7 @@ namespace NexusMods.SingleProcess;
 /// A shared file that is used to synchronize the main process and client processes. It holds the id and start time of
 /// the main process, and the port it listens on.
 /// </summary>
-public class SyncFile
+public sealed class SyncFile : IDisposable
 {
     // The process id in the upper half, the port in the lower half
     private const int ProcessAndPort = 0;
@@ -85,6 +85,9 @@ public class SyncFile
         if ((int)(_sharedArray.Get(ProcessAndPort) >> 32) == Environment.ProcessId)
             Write(ProcessAndPort, 0);
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => _sharedArray.Dispose();
 
     private void Write(int index, ulong value)
     {

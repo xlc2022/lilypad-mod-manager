@@ -60,13 +60,15 @@ public class Program
             gameLocatorSettings = settingsManager.Get<GameLocatorSettings>();
 
             // Has to come before anything that the main process owns: its log file and the database
-            syncFile = settingsHost.Services.GetRequiredService<SyncFile>();
             var singleInstance = settingsHost.Services.GetRequiredService<SingleInstance>();
             var otherCopy = (startupMode.RunAsMain ? singleInstance.TryBecomeMain() : singleInstance.CheckRunningCopy()).GetAwaiter().GetResult();
             if (otherCopy is RunningCopyState.Stuck || (startupMode.RunAsMain && otherCopy is RunningCopyState.Ready))
                 return singleInstance.HandOver(startupMode, otherCopy).GetAwaiter().GetResult();
 
             closedProcessId = singleInstance.ClosedProcessId;
+
+            // One of its own: the services of both hosts are gone when it is needed
+            syncFile = ActivatorUtilities.CreateInstance<SyncFile>(settingsHost.Services);
         }
 
         try
@@ -77,6 +79,7 @@ public class Program
         {
             // Only now is the database closed
             if (startupMode.RunAsMain) syncFile.ClearMain();
+            syncFile.Dispose();
         }
     }
 

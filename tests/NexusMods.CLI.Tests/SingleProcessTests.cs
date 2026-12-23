@@ -75,10 +75,10 @@ public sealed class SingleProcessTests : IAsyncLifetime
     [Fact]
     public void TheMainProcessIsFoundUntilItClearsTheFile()
     {
-        var main = OpenSyncFile();
+        using var main = OpenSyncFile();
         main.TrySetMain(port: 0).Should().BeTrue();
 
-        var other = OpenSyncFile();
+        using var other = OpenSyncFile();
         other.GetSyncInfo().Process!.Id.Should().Be(Environment.ProcessId);
         other.IsMainRunning.Should().BeFalse("it doesn't accept commands yet");
 
@@ -99,10 +99,11 @@ public sealed class SingleProcessTests : IAsyncLifetime
         try
         {
             // A file from an earlier run, whose process id was given to another program since
-            OpenSyncFile().TrySetMain(port: 1234).Should().BeTrue();
+            using (var earlier = OpenSyncFile())
+                earlier.TrySetMain(port: 1234).Should().BeTrue();
             WriteSyncFile(unrelated.Id, port: 1234);
 
-            var syncFile = OpenSyncFile();
+            using var syncFile = OpenSyncFile();
             syncFile.GetSyncInfo().Process.Should().BeNull();
             syncFile.TrySetMain(port: 5678).Should().BeTrue();
         }
@@ -115,7 +116,7 @@ public sealed class SingleProcessTests : IAsyncLifetime
     [Fact]
     public void AFileThatStaysLockedIsAnError()
     {
-        var syncFile = OpenSyncFile();
+        using var syncFile = OpenSyncFile();
         using var locked = File.Open(SyncFilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
         var sw = Stopwatch.StartNew();
