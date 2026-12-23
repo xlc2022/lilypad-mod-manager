@@ -27,6 +27,9 @@ public interface IRunGameTool : ITool
     /// the launcher). Does nothing when the tool isn't waiting.
     /// </summary>
     void StopWaitingForGameToStart();
+
+    /// <inheritdoc />
+    bool IJobDefinition.IsFailureReportedByCaller => true;
 }
 
 /// <summary>

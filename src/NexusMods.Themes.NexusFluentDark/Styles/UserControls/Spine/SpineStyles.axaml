@@ -51,7 +51,7 @@
             <Setter Property="Direction" Value="Column" />
         </Style>
 
-        <Style Selector="^ ScrollViewer#LoadoutSelectorSroller">
+        <Style Selector="^ ScrollViewer#LoadoutSelectorScroller">
             <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
         </Style>
 

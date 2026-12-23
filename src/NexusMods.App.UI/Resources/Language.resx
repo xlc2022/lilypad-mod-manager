@@ -653,14 +653,8 @@
         <value>About</value>
     </data>
 
-    <data name="OpenDiscordMenuItem.Header" xml:space="preserve">
-        <value>Discord</value>
-    </data>
     <data name="OpenGitHubMenuItem.Header" xml:space="preserve">
         <value>GitHub</value>
-    </data>
-    <data name="OpenForumsMenuItem.Header" xml:space="preserve">
-        <value>Nexus Mods forums</value>
     </data>
     <data name="OpenStatusPageMenuItem.Header" xml:space="preserve">
         <value>Status page</value>
@@ -1244,7 +1238,7 @@ Keep the downloaded files in your library in case you want to retry the installa
         <value>Retry failed downloads</value>
     </data>
         <data name="Loadout_Dialog_CollectionPublished_FirstPublish_Listed" xml:space="preserve">
-        <value>"{0}" has been published as listed. It will appear in search results and may be featured."</value>
+        <value>"{0}" has been published as listed. It will appear in search results and may be featured.</value>
     </data>
     <data name="Loadout_Dialog_CollectionPublished_FirstPublish_Unlisted" xml:space="preserve">
         <value>"{0}" has been published as unlisted. Only people with the link can view it.</value>
@@ -1431,7 +1425,7 @@ Keep the downloaded files in your library in case you want to retry the installa
         <value>Nexus Mods</value>
     </data>
     <data name="CollectionLoadoutView_ReadOnly_ToolTip" xml:space="preserve">
-        <value>Collections downloaded from Nexus Mods are currently not editable. However, the ability to create local, editable copies will be available soon.</value>
+        <value>Collections downloaded from Nexus Mods can't be changed. To change this one, open the menu next to this label and choose “Make an editable local copy”.</value>
     </data>
     <data name="CollectionLoadoutView_ReadOnly" xml:space="preserve">
         <value>Read only</value>

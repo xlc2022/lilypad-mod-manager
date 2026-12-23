@@ -43,10 +43,15 @@ public class NavigationControl : StandardButton
         set => CommandParameter = value;
     }
 
+    // Used when the click doesn't come from the mouse or the context menu, such as Enter or Space.
+    private static readonly NavigationInformation DefaultNavigationInformation = NavigationInformation.From(NavigationInput.Default);
+
     private readonly ReactiveCommand<OpenPageBehaviorType, Unit> _contextMenuCommand;
 
     public NavigationControl()
     {
+        NavigationInformation = DefaultNavigationInformation;
+
         _contextMenuCommand = ReactiveCommand.Create<OpenPageBehaviorType>(openPageBehaviorType =>
         {
             NavigationInformation = NavigationInformation.From(openPageBehaviorType);
@@ -129,6 +134,15 @@ public class NavigationControl : StandardButton
 
     /// <inheritdoc/>
     protected override Type StyleKeyOverride => typeof(StandardButton);
+
+    /// <inheritdoc/>
+    protected override void OnClick()
+    {
+        base.OnClick();
+
+        // the next click can come from the keyboard, which doesn't set this
+        NavigationInformation = DefaultNavigationInformation;
+    }
 
     private bool _wasOnPointerPressedCalled;
 

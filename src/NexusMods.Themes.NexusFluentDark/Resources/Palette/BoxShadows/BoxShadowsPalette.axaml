@@ -58,17 +58,17 @@
                            VerticalLength="5"
                            BlurRadius="6"
                            SpreadRadius="0"
-                           ShadowColor="#00000080"
+                           ShadowColor="#80000000"
                            HorizontalLength1="0"
                            VerticalLength1="3"
                            BlurRadius1="16"
                            SpreadRadius1="2"
-                           ShadowColor1="#0000001F"
+                           ShadowColor1="#1F000000"
                            HorizontalLength2="0"
                            VerticalLength2="9"
                            BlurRadius2="12"
                            SpreadRadius2="1"
-                           ShadowColor2="#00000024" />
+                           ShadowColor2="#24000000" />
 
     <!-- :focus BoxShadow style -->
     <extensions:BoxShadows x:Key="FocusBoxShadow"

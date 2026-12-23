@@ -12,6 +12,12 @@ public interface IJobDefinition
     bool SupportsPausing => false;
 
     /// <summary>
+    /// Gets whether the code that starts this job always tells the user when the job fails.
+    /// When true, the job monitor logs a failure as a warning, because the app shows every logged error to the user.
+    /// </summary>
+    bool IsFailureReportedByCaller => false;
+
+    /// <summary>
     /// Get the job state data for external access. Returns null if job has no externally visible state.
     /// </summary>
     IPublicJobStateData? GetJobStateData() => null;

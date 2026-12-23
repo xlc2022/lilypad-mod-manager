@@ -41,7 +41,7 @@ public sealed class ProtocolRegistrationTestPageViewModel : APageViewModel<IProt
 
         CommandStopTest = IsTestRunning.AsObservable().ToReactiveCommand(_ => _isTestRunning.Value = false);
 
-        _disposable = eventBus.ObserveMessages<CliMessages.TestProtocolRegistration>().Subscribe(this, static (message, self) =>
+        _disposable = eventBus.ObserveMessages<CliMessages.TestProtocolRegistration>().ObserveOnUIThreadDispatcher().Subscribe(this, static (message, self) =>
         {
             self._isTestRunning.Value = false;
             self._hasTestResult.Value = true;
