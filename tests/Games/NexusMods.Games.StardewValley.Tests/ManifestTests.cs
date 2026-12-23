@@ -10,6 +10,7 @@ using NexusMods.Games.StardewValley.WebAPI;
 using NexusMods.Games.TestFramework;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.Paths;
+using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.IO;
@@ -46,6 +47,8 @@ public class ManifestTests(ITestOutputHelper helper) : ALoadoutDiagnosticEmitter
                 LoadoutItem = new LoadoutItem.New(tx, id) { Name = "SMAPI", LoadoutId = loadout },
             },
         };
+        // The stubbed version isn't one SMAPI can read
+        tx.Add(loadout.Id, Loadout.GameVersion, VanityVersion.From("1.6.14"));
         await tx.Commit();
         return loadout.Rebase();
     }
