@@ -57,8 +57,10 @@ public record TestHttpDownloadJob : IJobDefinitionWithStart<TestHttpDownloadJob,
         // Yield to allow other operations
         await context.YieldAsync();
         
+        context.SetRateOfProgress(1000);
+
         // Wait for completion signal from test
-        return await CompletionSource.Task;
+        return await CompletionSource.Task.WaitAsync(context.CancellationToken);
     }
     
     public ValueTask AddMetadata(ITransaction transaction, LibraryFile.New libraryFile)

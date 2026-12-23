@@ -59,16 +59,25 @@ public sealed class SvgLoader<TResourceIdentifier, TInnerType> : ANestedResource
         }
     }
 
+    // Older Inkscape and Illustrator exports have a DOCTYPE, which can define entities. Nothing is fetched for it.
+    private static readonly XmlReaderSettings XmlReaderSettings = new()
+    {
+        DtdProcessing = DtdProcessing.Parse,
+        XmlResolver = null,
+        MaxCharactersFromEntities = 1024 * 1024,
+    };
+
     private static bool IsSvg(byte[] data)
     {
-        using var stream = new MemoryStream(data, writable: false);
+        // quick check, so that other images don't go through the XML reader
+        var text = data.AsSpan();
+        if (text.StartsWith("\uFEFF"u8)) text = text["\uFEFF"u8.Length..];
+        if (!text.TrimStart(" \t\r\n"u8).StartsWith("<"u8)) return false;
+
         try
         {
-            var firstByte = stream.ReadByte();
-            if (firstByte != ('<' & 0xFF)) return false;
-
-            stream.Seek(0, SeekOrigin.Begin);
-            using var xmlReader = XmlReader.Create(stream);
+            using var stream = new MemoryStream(data, writable: false);
+            using var xmlReader = XmlReader.Create(stream, XmlReaderSettings);
             return xmlReader.MoveToContent() == XmlNodeType.Element && "svg".Equals(xmlReader.Name, StringComparison.OrdinalIgnoreCase);
         }
         catch

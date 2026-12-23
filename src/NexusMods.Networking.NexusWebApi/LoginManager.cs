@@ -33,7 +33,7 @@ public sealed class LoginManager : IDisposable, ILoginManager
     public Observable<UserInfo?> UserInfoObservable => _userInfo;
 
     /// <inheritdoc/>
-    public UserInfo? UserInfo => _cachedUserInfo.Get();
+    public UserInfo? UserInfo => _userInfo.Value;
 
     private readonly IDisposable _observeDatomDisposable;
 
@@ -85,14 +85,18 @@ public sealed class LoginManager : IDisposable, ILoginManager
             {
                 if (!hasValue)
                 {
-                    _cachedUserInfo.Evict();
-                    _userInfo.OnNext(value: null);
+                    ForgetUser();
+                    return;
                 }
-                else
+
+                try
                 {
-                    var userInfo = await Verify(cancellationToken);
-                    _cachedUserInfo.Store(userInfo);
-                    _userInfo.OnNext(userInfo);
+                    await Verify(cancellationToken);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // Tried again when the window gets focus
+                    _logger.LogWarning(e, "Couldn't check the saved Nexus Mods sign-in");
                 }
             }, awaitOperation: AwaitOperation.Sequential, configureAwait: false);
 
@@ -110,6 +114,18 @@ public sealed class LoginManager : IDisposable, ILoginManager
     private readonly IDisposable _periodicRefreshDisposable;
     private readonly IConnection _conn;
 
+    /// <summary>
+    /// Goes up when the user logs out, so a check that was still running doesn't bring them back.
+    /// </summary>
+    private int _logoutCount;
+
+    private void ForgetUser()
+    {
+        Interlocked.Increment(ref _logoutCount);
+        _cachedUserInfo.Evict();
+        _userInfo.OnNext(value: null);
+    }
+
     private async ValueTask<UserInfo?> Verify(CancellationToken cancellationToken)
     {
         var cachedValue = _cachedUserInfo.Get();
@@ -119,13 +135,27 @@ public sealed class LoginManager : IDisposable, ILoginManager
         cachedValue = _cachedUserInfo.Get();
         if (cachedValue is not null) return cachedValue;
 
+        return await FetchUserInfo(cancellationToken);
+    }
+
+    /// <summary>
+    /// Asks Nexus Mods who is signed in. The known user is only replaced when that succeeds.
+    /// The caller holds <see cref="_verifySemaphore"/>.
+    /// </summary>
+    private async ValueTask<UserInfo?> FetchUserInfo(CancellationToken cancellationToken)
+    {
+        var logoutCount = Volatile.Read(ref _logoutCount);
+
         var isAuthenticated = await _msgFactory.IsAuthenticated();
         if (!isAuthenticated) return null;
 
         var userInfo = await _msgFactory.Verify(_nexusApiClient, cancellationToken);
-        _cachedUserInfo.Store(userInfo);
+        if (userInfo is null || logoutCount != Volatile.Read(ref _logoutCount)) return null;
 
-        if (userInfo is not null) await AddUserToDb(userInfo);
+        _cachedUserInfo.Store(userInfo);
+        _userInfo.OnNext(userInfo);
+
+        await AddUserToDb(userInfo);
         return userInfo;
     }
 
@@ -138,18 +168,15 @@ public sealed class LoginManager : IDisposable, ILoginManager
         {
             try
             {
-                // Force cache eviction to trigger a fresh API call
-                _cachedUserInfo.Evict();
-                var userInfo = await Verify(cancellationToken);
+                using (await _verifySemaphore.WaitAsyncDisposable(cancellationToken))
+                {
+                    if (await FetchUserInfo(cancellationToken) is not null) return; // Success, exit retry loop
+                }
 
-                if (userInfo is null) 
-                    continue;
-
-                _cachedUserInfo.Store(userInfo);
-                _userInfo.OnNext(userInfo);
-                return; // Success, exit retry loop
+                // Logged out, or the sign-in is no longer accepted: nothing to retry
+                if (!await _msgFactory.IsAuthenticated()) return;
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // Cancellation requested, exit gracefully
                 return;
@@ -158,15 +185,16 @@ public sealed class LoginManager : IDisposable, ILoginManager
             {
                 _logger.LogWarning(ex, "Error refreshing user info, attempt {Attempt}/{MaxAttempts}", 
                     attempt + 1, maxRetries);
-                
-                // Exponential backoff for all retryable exceptions
-                // Base delay: 3s, multiplied by 2^attempt
-                // Attempt 0: 3s, Attempt 1: 6s, Attempt 2: 12s
-                // Total delay if all retries fail: 21 seconds
-                var exponentialDelay = TimeSpan.FromMilliseconds(
-                    delay.TotalMilliseconds * Math.Pow(2, attempt));
-                await Task.Delay(exponentialDelay, cancellationToken);
             }
+
+            if (attempt == maxRetries - 1) break;
+
+            // Exponential backoff
+            // Base delay: 3s, multiplied by 2^attempt
+            // Attempt 0: 3s, Attempt 1: 6s
+            var exponentialDelay = TimeSpan.FromMilliseconds(
+                delay.TotalMilliseconds * Math.Pow(2, attempt));
+            await Task.Delay(exponentialDelay, cancellationToken);
         }
         
         _logger.LogWarning("Failed to refresh user info after {MaxAttempts} attempts", maxRetries);
@@ -176,8 +204,8 @@ public sealed class LoginManager : IDisposable, ILoginManager
     {
         try
         {
-            // Only refresh if we have a cached value (user is logged in)
-            if (_cachedUserInfo.Get() is not null)
+            // The user may still be unknown although a sign-in is saved, if Nexus Mods couldn't be reached before
+            if (await _msgFactory.IsAuthenticated())
                 await RefreshUserInfoWithRetry(cancellationToken);
         }
         catch (Exception ex)
@@ -248,9 +276,9 @@ public sealed class LoginManager : IDisposable, ILoginManager
         {
             jwtToken = await _oauth.AuthorizeRequest(token);
         }
-        catch (TaskCanceledException e)
+        catch (OperationCanceledException)
         {
-            _logger.LogError(e, "Unable to login: task was canceled");
+            _logger.LogInformation("The login was cancelled");
             return;
         }
         catch (Exception e)
@@ -274,7 +302,10 @@ public sealed class LoginManager : IDisposable, ILoginManager
             return;
         }
 
+        // The user may be someone else now. A new token reuses the saved record, so nothing else notices the change.
+        _cachedUserInfo.Evict();
         await tx.Commit();
+        await Verify(token);
     }
 
     /// <summary>
@@ -282,7 +313,7 @@ public sealed class LoginManager : IDisposable, ILoginManager
     /// </summary>
     public async Task Logout()
     {
-        _cachedUserInfo.Evict();
+        ForgetUser();
         var tokenEntities = JWTToken.All(_conn.Db).Select(e => e.Id).ToArray();
 
         // Retract the entities first, so the UI updates, then excise them

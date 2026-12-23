@@ -93,7 +93,12 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
-        ViewModel?.OnClose();
+        // A page with unsaved edits keeps the window open and asks first
+        if (ViewModel?.CanClose(Close) == false)
+            e.Cancel = true;
+        else
+            ViewModel?.OnClose();
+
         base.OnClosing(e);
     }
     

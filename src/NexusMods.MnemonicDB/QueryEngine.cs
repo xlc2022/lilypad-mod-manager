@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NexusMods.HyperDuck;
 using NexusMods.HyperDuck.Adaptor;
 using NexusMods.HyperDuck.Adaptor.Impls;
@@ -40,7 +41,8 @@ public class QueryEngine : IQueryEngine, IAsyncDisposable
             services.GetServices<IValueAdaptorFactory>(),
             services.GetServices<IBindingConverter>(),
             services.GetServices<AmbientSqlFragment>());
-        _db = HyperDuck.DuckDB.Open(_registry, services.GetServices<ATableFunction>(), services.GetServices<AScalarFunction>());
+        _db = HyperDuck.DuckDB.Open(_registry, services.GetServices<ATableFunction>(), services.GetServices<AScalarFunction>(),
+            services.GetRequiredService<ILogger<QueryEngine>>());
         _declaredAttributes = services.GetServices<IAttribute>().OrderBy(a => a.Id.Id).ToArray();
 
         _models = services.GetServices<ModelDefinition>().ToArray();

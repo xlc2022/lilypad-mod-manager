@@ -73,15 +73,13 @@ public class BannerlordRunGameTool : RunGameTool<Bannerlord>
 
     // TODO: Refactor Bannerlord.LauncherManager so we don't have to copy (some) of the commandline logic.
     //       (Since LauncherManager has dependencies on code we don't need/want to provide).
-    private async Task<string[]> GetBannerlordExeCommandlineArgs(Loadout.ReadOnly loadout, string[] commandLineArgs, CancellationToken cancellationToken)
+    internal async Task<string[]> GetBannerlordExeCommandlineArgs(Loadout.ReadOnly loadout, string[] commandLineArgs, CancellationToken cancellationToken)
     {
         // Set the (automatic) load order.
         // Copied from Bannerlord.LauncherManager
         var manifestPipeline = Pipelines.GetManifestPipeline(_serviceProvider);
-        var modules = (await Helpers.GetAllManifestsAsync(_logger, loadout, manifestPipeline, cancellationToken).ToArrayAsync(cancellationToken))
-            .Select(x => x.Item2);
-        var sortedModules = SortHelper.AutoSort(Hack.GetDummyBaseGameModules()
-            .Concat(modules)).Select(x => x.Id).ToArray();
+        var modules = await Helpers.GetEnabledModulesAsync(_logger, loadout, manifestPipeline, cancellationToken);
+        var sortedModules = SortHelper.AutoSort(modules).Select(x => x.Id).ToArray();
         var loadOrderCli = sortedModules.Length > 0 ? $"_MODULES_*{string.Join("*", sortedModules)}*_MODULES_" : string.Empty;
 
         // Add the new arguments

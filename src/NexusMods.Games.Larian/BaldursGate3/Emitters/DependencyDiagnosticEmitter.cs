@@ -208,7 +208,7 @@ public class DependencyDiagnosticEmitter : ILoadoutDiagnosticEmitter
     {
         return LoadoutItem.FindByLoadout(loadout.Db, loadout)
             .OfTypeLoadoutItemGroup()
-            .Where(group => !onlyEnabledMods || !group.AsLoadoutItem().IsDisabled)
+            .Where(group => !onlyEnabledMods || group.AsLoadoutItem().IsEnabled())
             // TODO: Quite inefficient way to find pak files, need to add markers on pak LoadoutFiles and mods containing them
             .SelectMany(group => group.Children.OfTypeLoadoutItemWithTargetPath()
                 .OfTypeLoadoutFile()

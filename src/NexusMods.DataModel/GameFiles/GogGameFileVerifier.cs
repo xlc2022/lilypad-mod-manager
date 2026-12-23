@@ -201,7 +201,10 @@ internal class GogGameFileVerifier : IStoreGameFileVerifier
     /// </summary>
     private static async Task<Md5Value?[]> HashFiles(GameInstallation installation, GamePath[] paths, CancellationToken cancellationToken)
     {
-        var fullPaths = paths.Select(path => installation.Locations.ToAbsolutePath(path)).Select(RealDisk.PathOf).ToArray();
+        // GOG can spell a path with other casing than the disk
+        var fullPaths = DiskCasing.Resolve(paths.Select(path => (installation.Locations[path.LocationId].Path, path.Path)).ToArray())
+            .Select(RealDisk.PathOf)
+            .ToArray();
         var hex = await Task.Run(() => NativeFileIndexer.Md5Files(fullPaths, cancellationToken: cancellationToken), cancellationToken);
         return hex.Select(h => h is null ? (Md5Value?)null : Md5Value.FromHex(h)).ToArray();
     }

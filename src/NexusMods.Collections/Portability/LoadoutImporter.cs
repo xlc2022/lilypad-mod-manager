@@ -227,7 +227,7 @@ public class LoadoutImporter
             if (TryFindRelatedRecord(_connection.Db, record, out var existing)) external.TryAdd(record.Entity.Id, existing);
         }
 
-        var plan = await PlanRecords(manifestJson, manifest, external, embeddedToCreate, cancellationToken);
+        var plan = await PlanRecords(manifestJson, manifest, installation, external, embeddedToCreate, cancellationToken);
         warnings.AddRange(plan.Warnings);
 
         // 5. Make sure every file of the loadout is now available.
@@ -567,6 +567,7 @@ public class LoadoutImporter
     private Task<ImportPlan> PlanRecords(
         string manifestJson,
         LoadoutPackageManifest manifest,
+        GameInstallation installation,
         Dictionary<ulong, EntityId> external,
         List<PackageLibraryItem> embeddedToCreate,
         CancellationToken cancellationToken)
@@ -582,13 +583,14 @@ public class LoadoutImporter
 
         var externalIds = external.Select(kv => new ImportExternalId(kv.Key, kv.Value.Value)).ToArray();
         var embedded = embeddedToCreate.Select(item => item.Id).ToArray();
+        var knownLocations = installation.Locations.Keys.Select(location => location.Value).ToArray();
 
         return Task.Run(() =>
         {
             try
             {
                 // On Windows the plan renames file paths with characters Windows refuses (a Linux setup can hold them).
-                return NativeSetupImport.Plan(manifestJson, LoadoutPackage.CurrentFormatVersion, attributes, embedded, externalIds, SpecialAttributes, _osInformation.IsWindows, cancellationToken);
+                return NativeSetupImport.Plan(manifestJson, LoadoutPackage.CurrentFormatVersion, attributes, embedded, externalIds, SpecialAttributes, _osInformation.IsWindows, knownLocations, cancellationToken);
             }
             catch (NativeCallException e)
             {

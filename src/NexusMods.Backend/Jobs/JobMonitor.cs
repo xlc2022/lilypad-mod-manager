@@ -155,10 +155,11 @@ public sealed class JobMonitor : IJobMonitor, IDisposable
             var job = ((IJob)ctx);
             if (job.Status == JobStatus.Failed)
             {
+                var level = job.Definition.IsFailureReportedByCaller ? LogLevel.Warning : LogLevel.Error;
                 if (ctx.TryGetException(out var ex))
-                    _logger.LogError(ex!, "Job {JobId} of type {JobType} failed", job.Id, ctx.JobType);
+                    _logger.Log(level, ex!, "Job {JobId} of type {JobType} failed", job.Id, ctx.JobType);
                 else
-                    _logger.LogError("Job {JobId} of type {JobType} failed", job.Id, ctx.JobType);
+                    _logger.Log(level, "Job {JobId} of type {JobType} failed", job.Id, ctx.JobType);
             }
             
             if (((IJob)ctx).Status != JobStatus.Paused)

@@ -230,6 +230,16 @@ public class CollectionDownloader
     }
 
     /// <summary>
+    /// Counts the items that aren't in the library and can't be downloaded, because they aren't on Nexus Mods any more.
+    /// </summary>
+    public static int CountUnavailableItems(CollectionRevisionMetadata.ReadOnly revisionMetadata, ItemType itemType, IDb db)
+    {
+        return revisionMetadata.Downloads
+            .Where(download => DownloadMatchesItemType(download, itemType))
+            .Count(download => download.TryGetAsCollectionDownloadNexusMods(out var nexusModsDownload) && nexusModsDownload.IsUnavailable && !GetStatus(download, db).IsDownloaded());
+    }
+
+    /// <summary>
     /// Returns whether the item matches the given item type.
     /// </summary>
     internal static bool DownloadMatchesItemType(CollectionDownload.ReadOnly download, ItemType itemType)

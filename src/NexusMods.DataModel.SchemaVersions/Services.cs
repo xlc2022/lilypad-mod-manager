@@ -14,6 +14,7 @@ public static class Services
         // Lilypad's own migrations, numbered from `_0001_` in the `Migrations` folder.
         services.AddMigration<_0001_AddMissingLoadoutGameVersion>();
         services.AddMigration<_0002_RepairLibraryFiles>();
+        services.AddMigration<_0003_DropSavesAndSettings>();
         return services;
     }
 

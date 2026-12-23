@@ -50,26 +50,13 @@ public class DepotChunkProvider : NexusMods.Sdk.IO.IChunkedStreamSource
                 var chunkData = new DepotManifest.ChunkData(chunk.ChunkId.AsSpan().ToArray(), chunk.Checksum.Value, chunk.Offset,
                     (uint)chunk.CompressedSize.Value, (uint)chunk.UncompressedSize.Value
                 );
-                var server = await _session.CDNPool.GetServer();
                 var depotKey = await _session.GetDepotKey(_appId, _depotId, token);
-                string? cdnAuthToken = null;
-
                 var rented = ArrayPool<byte>.Shared.Rent(buffer.Length);
-                var read = 0;
-                try
-                {
-                    if (server.Type == "CDN")
-                        cdnAuthToken = await _session.CDNPool.GetCDNAuthTokenAsync(_appId, _depotId, server);
-
-                    read = await _session.CDNClient.DownloadDepotChunkAsync(_depotId.Value, chunkData, server,
+                var read = await _session.CDNPool.Download(_appId, _depotId, (server, cdnAuthToken) =>
+                    _session.CDNClient.DownloadDepotChunkAsync(_depotId.Value, chunkData, server,
                         rented, depotKey, cdnAuthToken: cdnAuthToken
-                    );
-                }
-                catch (Exception)
-                {
-                    _session.CDNPool.FailServer();
-                    throw;
-                }
+                    ), token
+                );
 
                 if (read != chunkData.UncompressedLength)
                     throw new InvalidOperationException("Failed to read the entire chunk");

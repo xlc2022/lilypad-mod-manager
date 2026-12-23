@@ -9,7 +9,7 @@ namespace NexusMods.App.UI.Settings;
 public record LanguageSettings : ISettings
 {
     [JsonConverter(typeof(CultureInfoConverter))]
-    public CultureInfo UICulture { get; set; } = CultureInfo.CurrentUICulture;
+    public CultureInfo UICulture { get; set; } = GetDefaultCulture(CultureInfo.CurrentUICulture);
 
     private static readonly CultureInfo[] SupportedLanguages;
 
@@ -23,6 +23,7 @@ public record LanguageSettings : ISettings
             new("en"),      // English
             new("pl"),      // Polish
             new("de"),      // German
+            new("fr"),      // French
             new("it"),      // Italian
             new("pt-br"),   // Portuguese (Brazil)
             new("uk"),      // Ukrainian
@@ -32,6 +33,16 @@ public record LanguageSettings : ISettings
 
         Array.Sort(supportedLanguages, (a, b) => string.Compare(a.NativeName, b.NativeName, StringComparison.InvariantCulture));
         SupportedLanguages = supportedLanguages;
+    }
+
+    /// <summary>
+    /// The language of the system, or English if the app isn't translated into it.
+    /// </summary>
+    internal static CultureInfo GetDefaultCulture(CultureInfo systemCulture)
+    {
+        return SupportedLanguages.Any(language => CultureInfoComparer.Instance.Equals(language, systemCulture))
+            ? systemCulture
+            : new CultureInfo("en");
     }
 
     public static ISettingsBuilder Configure(ISettingsBuilder settingsBuilder)
@@ -63,6 +74,9 @@ public record LanguageSettings : ISettings
             if (x is null || y is null) return false;
 
             if (x.Equals(y)) return true;
+
+            // the invariant culture is the parent of every language
+            if (x.Equals(CultureInfo.InvariantCulture) || y.Equals(CultureInfo.InvariantCulture)) return false;
 
             // en_US should equal en
             if (x.Parent.Equals(y)) return true;

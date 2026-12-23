@@ -28,10 +28,21 @@ public partial class ChangelogPageView : ReactiveUserControl<IChangelogPageViewM
                     .Prepend(firstItem)
                     .ToArray()
                 )
-                .BindToView(this, view => view.ComboBox.ItemsSource)
+                .SubscribeWithErrorLogging(items =>
+                {
+                    ComboBox.ItemsSource = items;
+                    // the index can only be selected once its item is there
+                    ComboBox.SelectedIndex = ViewModel!.SelectedIndex;
+                })
                 .DisposeWith(disposables);
 
-            this.Bind(ViewModel, vm => vm.SelectedIndex, view => view.ComboBox.SelectedIndex)
+            this.OneWayBind(ViewModel, vm => vm.SelectedIndex, view => view.ComboBox.SelectedIndex)
+                .DisposeWith(disposables);
+
+            // the ComboBox has no selection (-1) while its items change
+            this.WhenAnyValue(view => view.ComboBox.SelectedIndex)
+                .Where(index => index >= 0)
+                .BindTo(this, view => view.ViewModel!.SelectedIndex)
                 .DisposeWith(disposables);
         });
     }

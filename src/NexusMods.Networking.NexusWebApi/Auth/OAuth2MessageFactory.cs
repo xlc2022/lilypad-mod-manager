@@ -4,6 +4,7 @@ using NexusMods.Abstractions.NexusWebApi;
 using NexusMods.Abstractions.NexusWebApi.DTOs.OAuth;
 using NexusMods.Abstractions.NexusWebApi.Types;
 using NexusMods.MnemonicDB.Abstractions;
+using NexusMods.Sdk.Threading;
 
 namespace NexusMods.Networking.NexusWebApi.Auth;
 
@@ -30,21 +31,16 @@ public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessa
 
     private readonly IConnection _conn;
 
+    // Nexus Mods may accept a refresh token only once, so parallel requests must share one refresh.
+    private readonly SemaphoreSlim _refreshSemaphore = new(initialCount: 1, maxCount: 1);
+
     /// <inheritdoc/>
-    public override AuthenticationHeaderValue? GetAuthenticationHeaderValue()
+    public override async ValueTask<AuthenticationHeaderValue?> GetAuthenticationHeaderValue(CancellationToken cancellationToken)
     {
-        var token = GetToken();
+        var token = await GetOrRefreshToken(cancellationToken);
         if (token is null) return null;
 
         return new AuthenticationHeaderValue("Bearer", token);
-    }
-
-    private string? GetToken()
-    {
-        if (!JWTToken.TryFind(_conn.Db, out var token)) return null;
-        if (!token.HasExpired) return token.AccessToken;
-
-        return null;
     }
 
     private async ValueTask<string?> GetOrRefreshToken(CancellationToken cancellationToken)
@@ -52,13 +48,24 @@ public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessa
         if (!JWTToken.TryFind(_conn.Db, out var token)) return null;
         if (!token.HasExpired) return token.AccessToken;
 
+        using var _ = await _refreshSemaphore.WaitAsyncDisposable(cancellationToken);
+        if (!JWTToken.TryFind(_conn.Db, out token)) return null;
+        if (!token.HasExpired) return token.AccessToken;
+
         _logger.LogDebug("Refreshing expired OAuth token");
 
-        var newToken = await _auth.RefreshToken(token.RefreshToken, cancellationToken);
+        var usedRefreshToken = token.RefreshToken;
+        var newToken = await _auth.RefreshToken(usedRefreshToken, cancellationToken);
+        if (newToken is null) return null;
+
+        // The user logged out or in again in the meantime: the new token belongs to a sign-in that's gone.
         var db = _conn.Db;
+        if (!JWTToken.TryFind(db, out token)) return null;
+        if (token.RefreshToken != usedRefreshToken) return token.HasExpired ? null : token.AccessToken;
+
         using var tx = _conn.BeginTransaction();
 
-        var newTokenEntity = JWTToken.Create(db, tx, newToken!);
+        var newTokenEntity = JWTToken.Create(db, tx, newToken);
         if (!newTokenEntity.HasValue)
         {
             _logger.LogError("Invalid new token in OAuth2MessageFactory");
@@ -100,7 +107,7 @@ public class OAuth2MessageFactory : BaseHttpMessageFactory, IAuthenticatingMessa
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "Exception while fetching OAuth user info");
+            _logger.LogWarning(e, "Exception while fetching OAuth user info");
             return null;
         }
 

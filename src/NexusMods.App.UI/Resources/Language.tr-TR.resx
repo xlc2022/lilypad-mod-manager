@@ -571,14 +571,8 @@
     <data name="ShowWelcomeMessageMenuItem.Header" xml:space="preserve">
         <value>Hakkında</value>
     </data>
-    <data name="OpenDiscordMenuItem.Header" xml:space="preserve">
-        <value>Discord</value>
-    </data>
     <data name="OpenGitHubMenuItem.Header" xml:space="preserve">
         <value>GitHub</value>
-    </data>
-    <data name="OpenForumsMenuItem.Header" xml:space="preserve">
-        <value>Nexus Mods forumları</value>
     </data>
     <data name="OpenStatusPageMenuItem.Header" xml:space="preserve">
         <value>Durum sayfası</value>

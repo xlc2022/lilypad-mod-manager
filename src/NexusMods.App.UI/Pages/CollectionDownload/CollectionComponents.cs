@@ -24,6 +24,7 @@ public static class CollectionColumns
             if (CompareImpl<CollectionComponents.ManualDownloadAction>(ManualDownloadComponentKey, a, b).TryGet(out value)) return value;
             if (CompareImpl<CollectionComponents.ExternalDownloadAction>(ExternalDownloadComponentKey, a, b).TryGet(out value)) return value;
             if (CompareImpl<CollectionComponents.NexusModsDownloadAction>(NexusModsDownloadComponentKey, a, b).TryGet(out value)) return value;
+            if (CompareImpl<CollectionComponents.UnavailableDownload>(UnavailableDownloadComponentKey, a, b).TryGet(out value)) return value;
             return 0;
 
             static Optional<int> CompareImpl<TComponent>(ComponentKey key, CompositeItemModel<TKey> a, CompositeItemModel<TKey> b)
@@ -44,6 +45,7 @@ public static class CollectionColumns
 
         public const string ColumnTemplateResourceKey = nameof(CollectionColumns) + "_" + nameof(Actions);
         public static readonly ComponentKey NexusModsDownloadComponentKey = ComponentKey.From(ColumnTemplateResourceKey + "_" + nameof(CollectionColumns) + "_" + "NexusModsDownload");
+        public static readonly ComponentKey UnavailableDownloadComponentKey = ComponentKey.From(ColumnTemplateResourceKey + "_" + nameof(CollectionColumns) + "_" + "UnavailableDownload");
         public static readonly ComponentKey ExternalDownloadComponentKey = ComponentKey.From(ColumnTemplateResourceKey + "_" + nameof(CollectionColumns) + "_" + "ExternalDownload");
         public static readonly ComponentKey ManualDownloadComponentKey = ComponentKey.From(ColumnTemplateResourceKey + "_" + nameof(CollectionColumns) + "_" + "ManualDownload");
         public static readonly ComponentKey InstallComponentKey = ComponentKey.From(ColumnTemplateResourceKey + "_" + nameof(CollectionColumns) + "_" + "Install");
@@ -131,6 +133,14 @@ public static class CollectionComponents
             Observable<JobStatus> downloadJobStatusObservable,
             Observable<bool> isDownloadedObservable)
             : base(downloadEntity, downloadJobStatusObservable, isDownloadedObservable) { }
+    }
+
+    /// <summary>
+    /// Shown instead of the download button when the file isn't on Nexus Mods any more.
+    /// </summary>
+    public sealed class UnavailableDownload : ReactiveR3Object, IItemModelComponent<UnavailableDownload>, IComparable<UnavailableDownload>
+    {
+        public int CompareTo(UnavailableDownload? other) => other is null ? 1 : 0;
     }
 
     public sealed class ExternalDownloadAction : ADownloadAction<ExternalDownloadAction, CollectionDownloadExternal.ReadOnly>

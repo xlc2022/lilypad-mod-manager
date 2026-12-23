@@ -90,6 +90,18 @@ public class CommandLineConfiguratorTests
         Assert.Null(second.Received);
     }
 
+    [Fact]
+    public async Task AFailingProtocolHandlerIsAnError()
+    {
+        using var services = MakeServices(new ProtocolHandler("first") { Error = new InvalidOperationException("Expected failure") });
+        var renderer = new LoggingRenderer();
+
+        var exitCode = await services.GetRequiredService<CommandLineConfigurator>().RunAsync(["first://example/path"], renderer, CancellationToken.None);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("Expected failure", RenderedText(renderer));
+    }
+
     private static ServiceProvider MakeServices(params IIpcProtocolHandler[] handlers)
     {
         var services = new ServiceCollection()
@@ -133,11 +145,12 @@ public class CommandLineConfiguratorTests
     {
         public string Protocol => protocol;
         public (string Url, CancellationToken Token)? Received { get; private set; }
+        public Exception? Error { get; init; }
 
         public Task Handle(string url, CancellationToken cancellationToken)
         {
             Received = (url, cancellationToken);
-            return Task.CompletedTask;
+            return Error is null ? Task.CompletedTask : Task.FromException(Error);
         }
     }
 }

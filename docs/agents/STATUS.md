@@ -53,6 +53,7 @@ Last reviewed: 2026-12-09.
 | Applying a loadout (backing up, deleting and extracting files, tidying folders) moved to Rust; nothing is deleted if a file to extract isn't stored | #127 |
 | Code read, part 1: an apply changes everything or nothing, also when the app is killed; nothing is written outside the game folder; links can't run commands on Windows; uninstall deletes only Lilypad's own files | #128 |
 | Code read, part 2: FOMOD installs keep their own choices; collections, setup files (format 4) and order rules; replaced original game files are always kept; undo touches only its own loadout; failed downloads and installs are listed; the text editor keeps unsaved text | #129 |
+| Code read, part 3: per-game support, database, startup and command line, Nexus Mods and store sign-ins, downloads, windows and settings; saves and settings are no longer game locations (migration 3) | #130 |
 
 ## Open, in priority order
 

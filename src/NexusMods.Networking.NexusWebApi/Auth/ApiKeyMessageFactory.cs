@@ -42,15 +42,6 @@ public class ApiKeyMessageFactory(IConnection conn) : BaseHttpMessageFactory, IA
         return ValueTask.FromResult(dataStoreResult || EnvironmentApiKey != null);
     }
 
-    /// <summary>
-    /// Sets the API key used for future requests.
-    /// </summary>
-    /// <param name="apiKey">The new API key set.</param>
-    public async ValueTask SetApiKey(string apiKey)
-    {
-        await Auth.ApiKey.Set(conn, apiKey);
-    }
-
     /// <inheritdoc/>
     public async ValueTask<UserInfo?> Verify(INexusApiClient nexusApiNexusApiClient, CancellationToken token)
     {

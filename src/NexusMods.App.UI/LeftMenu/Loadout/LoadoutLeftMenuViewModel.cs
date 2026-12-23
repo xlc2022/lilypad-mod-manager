@@ -55,6 +55,9 @@ public class LoadoutLeftMenuViewModel : AViewModel<ILoadoutLeftMenuViewModel>, I
     
     [Reactive] private int NewDownloadModelCount { get; set; }
 
+    // Kept while this menu isn't shown, so that downloads that finish in another workspace count as new.
+    private int? _previousLibraryItemCount;
+
     public LoadoutLeftMenuViewModel(
         LoadoutContext loadoutContext,
         WorkspaceId workspaceId,
@@ -287,9 +290,6 @@ public class LoadoutLeftMenuViewModel : AViewModel<ILoadoutLeftMenuViewModel>, I
                     .Subscribe()
                     .DisposeWith(disposable);
 
-                var previousCount = 0;
-                NewDownloadModelCount = 0;
-
                 LibraryDataProviderHelper
                     .CountAllLibraryItems(serviceProvider, loadoutContext.LoadoutId)
                     .OnUI()
@@ -301,11 +301,12 @@ public class LoadoutLeftMenuViewModel : AViewModel<ILoadoutLeftMenuViewModel>, I
                         }
                         else
                         {
-                            var diff = Math.Max(0, currentCount - previousCount);
+                            // what is already in the library at the start isn't new
+                            var diff = Math.Max(0, currentCount - (_previousLibraryItemCount ?? currentCount));
                             NewDownloadModelCount += diff;
                         }
 
-                        previousCount = currentCount;
+                        _previousLibraryItemCount = currentCount;
                     })
                     .DisposeWith(disposable);
 

@@ -13,9 +13,9 @@ public interface ILinuxCompatabilityDataProvider
     AbsolutePath WinePrefixDirectoryPath { get; }
 
     /// <summary>
-    /// Gets all WINE DLL overrides.
+    /// Gets all WINE DLL overrides, or <c>null</c> if they can't be read.
     /// </summary>
-    ValueTask<ImmutableArray<WineDllOverride>> GetWineDllOverrides(CancellationToken cancellationToken);
+    ValueTask<ImmutableArray<WineDllOverride>?> GetWineDllOverrides(CancellationToken cancellationToken);
 
     /// <summary>
     /// Gets all installed winetricks components.

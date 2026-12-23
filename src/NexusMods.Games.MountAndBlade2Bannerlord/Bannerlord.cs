@@ -11,7 +11,6 @@ using NexusMods.Games.MountAndBlade2Bannerlord.Utils;
 using NexusMods.Paths;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.IO;
-using static NexusMods.Games.MountAndBlade2Bannerlord.BannerlordConstants;
 
 namespace NexusMods.Games.MountAndBlade2Bannerlord;
 
@@ -68,12 +67,11 @@ public sealed class Bannerlord : IGame, IGameData<Bannerlord>
 
     public ImmutableDictionary<LocationId, AbsolutePath> GetLocations(IFileSystem fileSystem, GameLocatorResult gameLocatorResult)
     {
-        var documentsFolder = fileSystem.GetKnownPath(KnownPath.MyDocumentsDirectory);
         return new Dictionary<LocationId, AbsolutePath>
         {
             { LocationId.Game, gameLocatorResult.Store == GameStore.XboxGamePass ? gameLocatorResult.Path.Combine("Content") : gameLocatorResult.Path },
-            { LocationId.Saves, documentsFolder.Combine($"{DocumentsFolderName}/Game Saves") },
-            { LocationId.Preferences, documentsFolder.Combine($"{DocumentsFolderName}/Configs") },
+            // The saves and settings in Documents are not listed: files in these locations are deleted when the game is
+            // removed or its last loadout is deleted, and replaced when another loadout is applied.
         }.ToImmutableDictionary();
     }
 

@@ -39,7 +39,7 @@ public class SMAPIModDatabaseCompatibilityDiagnosticEmitter : ILoadoutDiagnostic
     private readonly IFileStore _fileStore;
     private readonly IOSInformation _os;
     private readonly ISMAPIWebApi _smapiWebApi;
-    private readonly IResourceLoader<SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
+    private readonly IResourceLoader<LoadoutFile.ReadOnly, SMAPIManifest> _manifestPipeline;
 
     private static readonly NamedLink SMAPIModCompatibilityLink = new("SMAPI website", new Uri("https://smapi.io/mods"));
 
@@ -73,7 +73,7 @@ public class SMAPIModDatabaseCompatibilityDiagnosticEmitter : ILoadoutDiagnostic
         if (modDatabase is null) yield break;
 
         var manifests = await Helpers.GetAllManifestsAsync(_logger, loadout.Db, loadout, onlyEnabled: true, _manifestPipeline, cancellationToken);
-        var list = new List<(SMAPIManifestLoadoutFile.ReadOnly, SMAPIManifest manifest, ModDataRecordVersionedFields versionedFields)>();
+        var list = new List<(LoadoutFile.ReadOnly, SMAPIManifest manifest, ModDataRecordVersionedFields versionedFields)>();
 
         foreach (var tuple in manifests)
         {
@@ -111,16 +111,16 @@ public class SMAPIModDatabaseCompatibilityDiagnosticEmitter : ILoadoutDiagnostic
             if (versionedFields.Status == ModStatus.Obsolete)
             {
                 yield return Diagnostics.CreateModCompatabilityObsolete(
-                    SMAPIMod: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
-                    SMAPIModName: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
+                    SMAPIMod: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
+                    SMAPIModName: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
                     ReasonPhrase: reasonPhrase ?? "the feature/fix has been integrated into SMAPI or Stardew Valley or has otherwise been made obsolete.",
                     SMAPIModList: SMAPIModCompatibilityLink
                 );
             } else if (versionedFields.Status == ModStatus.AssumeBroken)
             {
                 yield return Diagnostics.CreateModCompatabilityAssumeBroken(
-                    SMAPIMod: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
-                    SMAPIModName: manifestLoadoutItem.AsLoadoutFile().AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
+                    SMAPIMod: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.ToReference(loadout),
+                    SMAPIModName: manifestLoadoutItem.AsLoadoutItemWithTargetPath().AsLoadoutItem().Parent.AsLoadoutItem().Name,
                     ReasonPhrase: reasonPhrase ?? "it's no longer compatible",
                     ModLink:apiMods.GetLink(manifest.UniqueID, defaultValue: SMAPIModCompatibilityLink),
                     ModVersion: manifest.Version.ToString()

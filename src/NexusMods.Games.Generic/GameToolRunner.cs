@@ -1,5 +1,6 @@
 using CliWrap;
 using Microsoft.Extensions.DependencyInjection;
+using NexusMods.Abstractions.Games;
 using NexusMods.Games.Generic.Dependencies;
 using NexusMods.Paths;
 using NexusMods.Sdk;
@@ -37,6 +38,7 @@ public class GameToolRunner
     /// <param name="command">The command to execute.</param>
     /// <param name="logProcessOutput">Whether to log the process output.</param>
     /// <param name="cancellationToken">Allows you to cancel the task, killing the process prematurely.</param>
+    /// <exception cref="CannotStartProgramException">This is Linux, and there is no way to run the program for this game.</exception>
     public async Task<CommandResult> ExecuteAsync(Loadout.ReadOnly loadout, Command command, bool logProcessOutput = true, CancellationToken cancellationToken = default)
     {
         var isLinux = FileSystem.Shared.OS.IsLinux;
@@ -45,11 +47,15 @@ public class GameToolRunner
 
         // For Linux, if the user is managing the game via Steam, we can use proton (via protontricks)
         var install = loadout.InstallationInstance;
-        if (install.LocatorResult.Store == GameStore.Steam && _protontricks is not null)
-        {
-            var appId = uint.Parse(install.LocatorResult.StoreIdentifier);
-            command = await _protontricks.MakeLaunchCommand(command, appId);
-        }
+        var programName = Path.GetFileName(command.TargetFilePath);
+        if (install.LocatorResult.Store != GameStore.Steam)
+            throw new CannotStartProgramException($"{programName} is a Windows program, and on Linux the app can only run those for games installed with Steam.");
+
+        if (_protontricks is null || !await _protontricks.IsAvailable())
+            throw new CannotStartProgramException($"Protontricks is needed to run {programName} on Linux, and it isn't installed. Install it (https://github.com/Matoking/protontricks) and try again.");
+
+        var appId = uint.Parse(install.LocatorResult.StoreIdentifier);
+        command = await _protontricks.MakeLaunchCommand(command, appId);
 
         return await _processRunner.RunAsync(command, logProcessOutput, cancellationToken: cancellationToken);
     }

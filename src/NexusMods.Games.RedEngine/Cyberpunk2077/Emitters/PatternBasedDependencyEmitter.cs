@@ -101,7 +101,11 @@ public class PatternBasedDependencyEmitter : ILoadoutDiagnosticEmitter
             // Ignore disabled files
             if (!file.AsLoadoutItem().GetThisAndParents().All(f => f.IsEnabled()))
                 continue;
-            
+
+            // A record that a file was deleted has no contents and needs nothing
+            if (!file.TryGetAsLoadoutFile(out var loadoutFile))
+                continue;
+
             // Check if the file is part of a dependency mod
             foreach (var (pattern, searchPattern) in patterns)
             {
@@ -111,7 +115,7 @@ public class PatternBasedDependencyEmitter : ILoadoutDiagnosticEmitter
                 if (((GamePath)file.TargetPath).InFolder(searchPattern.Path))
                 {
                     // If there is an attached regex, we need to search the file contents
-                    if (searchPattern.Regex.HasValue && file.TryGetAsLoadoutFile(out var loadoutFile))
+                    if (searchPattern.Regex.HasValue)
                     {
                         var (isMatch, matchingSegment, startingLineNumber) = await SearchContents(loadoutFile, searchPattern.Regex.Value);
                         if (isMatch)

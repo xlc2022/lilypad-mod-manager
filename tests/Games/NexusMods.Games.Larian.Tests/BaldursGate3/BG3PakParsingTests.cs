@@ -56,6 +56,44 @@ public class BG3PakParsingTests
             act.Should().Throw<InvalidDataException>();
         }
     }
-    
-    
+
+    [Fact]
+    public void AFileListBeyondTwoGigabytesIsRead()
+    {
+        using var pak = PakFileBuilder.CreateLarge(3L * 1024 * 1024 * 1024, ("Mods/Test/meta.lsx", PakFileBuilder.Meta("Test", "test-id")));
+        PakFileParser.ParsePakMeta(pak).MetaFileData.ModuleShortDesc.Name.Should().Be("Test");
+    }
+
+    [Theory]
+    [InlineData("{ \"RequiredVersion\": 20 }")]
+    [InlineData("\uFEFF{ \"RequiredVersion\": 20 }")]
+    [InlineData("{ // comment\n \"FeatureFlags\": [\"Lua\",], \"RequiredVersion\": 20, }")]
+    public void TheScriptExtenderConfigIsReadLeniently(string config)
+    {
+        using var pak = new MemoryStream(PakFileBuilder.Create(
+            ("Mods/Test/meta.lsx", PakFileBuilder.Meta("Test", "test-id")),
+            ("Mods/Test/ScriptExtender/Config.json", config)));
+        PakFileParser.ParsePakMeta(pak).ScriptExtenderConfigMetadata.Value.SeRequiredVersion.Should().Be(20);
+    }
+
+    [Theory]
+    [InlineData("<save>", "{}")]
+    [InlineData(null, "{ not json")]
+    public void InvalidFilesInThePakMakeItInvalid(string? meta, string config)
+    {
+        using var pak = new MemoryStream(PakFileBuilder.Create(
+            ("Mods/Test/meta.lsx", meta ?? PakFileBuilder.Meta("Test", "test-id")),
+            ("Mods/Test/ScriptExtender/Config.json", config)));
+        var parse = () => PakFileParser.ParsePakMeta(pak);
+        parse.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void PartsOfTheGameAreNotDependencies()
+    {
+        using var pak = new MemoryStream(PakFileBuilder.Create(("Mods/Test/meta.lsx", PakFileBuilder.Meta("Test", "test-id",
+            ("GustavX", "cb555efe-2d9e-131f-8195-a89329d218ea"),
+            ("Library", "library-id")))));
+        PakFileParser.ParsePakMeta(pak).MetaFileData.Dependencies.Select(dependency => dependency.Name).Should().Equal("Library");
+    }
 }

@@ -268,7 +268,6 @@ pub fn find(request: &FindRequest) -> Result<FindResult, ScanError> {
 
     let wanted: HashSet<u32> = request.app_ids.iter().copied().collect();
     let mut seen_libraries = HashSet::new();
-    let mut seen_games = HashSet::new();
     for library in libraries {
         if !seen_libraries.insert(identity(&library)) {
             continue;
@@ -310,15 +309,21 @@ pub fn find(request: &FindRequest) -> Result<FindResult, ScanError> {
             if !wanted.is_empty() && !wanted.contains(&parsed.app_id) {
                 continue;
             }
-            // A game listed in two libraries (left over from a move): the first one wins.
-            if !seen_games.insert(parsed.app_id) {
-                continue;
+            // A game listed in two libraries (left over from a move): the one that has the game folder counts,
+            // otherwise the first.
+            let game_folder = steamapps.join("common").join(&parsed.install_dir);
+            let listed_before = result.games.iter().position(|g| g.app_id == parsed.app_id);
+            if let Some(index) = listed_before {
+                if Path::new(&result.games[index].path).is_dir() || !game_folder.is_dir() {
+                    continue;
+                }
+                result.games.remove(index);
             }
             let prefix_folder = steamapps.join("compatdata").join(parsed.app_id.to_string());
             result.games.push(SteamGame {
                 app_id: parsed.app_id,
                 name: parsed.name,
-                path: display(&steamapps.join("common").join(&parsed.install_dir)),
+                path: display(&game_folder),
                 library: display(&library),
                 manifest_path: display(&manifest_path),
                 state_flags: parsed.state_flags,
@@ -345,11 +350,6 @@ pub fn launch_options(request: &LaunchOptionsRequest) -> Result<LaunchOptionsRes
         .join(account_id(request.owner).to_string())
         .join("config")
         .join("localconfig.vdf");
-    if !path.is_file() {
-        return Ok(LaunchOptionsResult {
-            launch_options: None,
-        });
-    }
     let document = read_vdf(&path).map_err(invalid)?;
     let options = document
         .get("UserLocalConfigStore")
@@ -486,6 +486,47 @@ mod tests {
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_leftover_manifest_does_not_hide_the_installed_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let steam = dir.path().join("Steam");
+        let library = dir.path().join("Library");
+        write(
+            &steam.join("config").join("libraryfolders.vdf"),
+            &format!(
+                r#""libraryfolders" {{ "0" {{ "path" "{}" }} "1" {{ "path" "{}" }} }}"#,
+                display(&steam).replace('\\', "\\\\"),
+                display(&library).replace('\\', "\\\\")
+            ),
+        );
+        for root in [&steam, &library] {
+            write(
+                &root.join("steamapps").join("appmanifest_1091500.acf"),
+                CYBERPUNK,
+            );
+        }
+        let found = || {
+            let games = find(&FindRequest {
+                roots: vec![display(&steam)],
+                app_ids: vec![],
+            })
+            .unwrap()
+            .games;
+            assert_eq!(games.len(), 1);
+            games[0].path.clone()
+        };
+        let folder = |root: &Path| root.join("steamapps").join("common").join("Cyberpunk 2077");
+
+        // Neither has the game folder: the first library
+        assert_eq!(found(), display(&folder(&steam)));
+
+        fs::create_dir_all(folder(&library)).unwrap();
+        assert_eq!(found(), display(&folder(&library)));
+
+        fs::create_dir_all(folder(&steam)).unwrap();
+        assert_eq!(found(), display(&folder(&steam)));
     }
 
     #[test]
@@ -640,6 +681,12 @@ mod tests {
             Some("WINEDLLOVERRIDES=\"winmm,version=n,b\" %command%")
         );
         assert_eq!(launch_options(&request(1)).unwrap().launch_options, None);
+        // Not knowing the options isn't the same as having none.
+        let unknown_account = LaunchOptionsRequest {
+            owner: owner + 1,
+            ..request(1091500)
+        };
+        assert!(launch_options(&unknown_account).is_err());
         assert_eq!(account_id(owner), 22202);
     }
 }

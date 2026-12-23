@@ -24,6 +24,10 @@
       <PackageReference Include="System.IO.Hashing" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="NexusMods.DataModel.Tests" />
+    </ItemGroup>
+
     <PropertyGroup>
         <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);IS_WINDOWS</DefineConstants>
         <DefineConstants Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(DefineConstants);IS_LINUX</DefineConstants>

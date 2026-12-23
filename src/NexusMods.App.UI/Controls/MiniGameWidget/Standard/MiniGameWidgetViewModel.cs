@@ -15,8 +15,6 @@ namespace NexusMods.App.UI.Controls.MiniGameWidget.Standard;
 
 public class MiniGameWidgetViewModel : AViewModel<IMiniGameWidgetViewModel>, IMiniGameWidgetViewModel
 {
-    private static readonly Uri MissingGamesUri = new("https://nexus-mods.github.io/NexusMods.App/users/games/CompatibleGames/");
-
     public MiniGameWidgetViewModel(ILogger<MiniGameWidgetViewModel> logger, IOSInterop osInterop)
     {
         _image = this
@@ -29,7 +27,7 @@ public class MiniGameWidgetViewModel : AViewModel<IMiniGameWidgetViewModel>, IMi
             .WhereNotNull()
             .ToProperty(this, vm => vm.Image, scheduler: RxApp.MainThreadScheduler);
 
-        GiveFeedbackCommand = ReactiveUI.ReactiveCommand.Create(() => osInterop.OpenUri(MissingGamesUri));
+        GiveFeedbackCommand = ReactiveUI.ReactiveCommand.Create(() => osInterop.OpenUri(ConstantLinks.CompatibleGamesUri));
 
         this.WhenActivated(disposables =>
             {

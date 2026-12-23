@@ -50,6 +50,10 @@ For the culture, use the [two letter ISO 639 language code][iso-lang-code], e.g.
 
 Full localized cultures are also supported, so `de-de` (German, Germany) are supported.
 
+Then add the culture to `SupportedLanguages` in `src/NexusMods.App.UI/Settings/LanguageSettings.cs`, so it can be chosen
+in the settings, and to `TranslatedCultures` in `LanguageSettingsTests`, which checks that the translation keeps the
+placeholders (`{0}`) of the English text.
+
 ### Fixing Languages for Avalonia
 
 !!! note "For elements which may be referenced from the UI (Avalonia's `.axaml` files), an additional step is required."

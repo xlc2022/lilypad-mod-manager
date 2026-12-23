@@ -28,11 +28,28 @@ public static class Verbs
             .AddVerb(() => Index);
 
     [Verb("gog login", "Logs into GOG")]
-    private static async Task<int> Login([Injected] IClient client)
+    private static async Task<int> Login(
+        [Injected] IRenderer renderer,
+        [Injected] IGogAccount account,
+        [Injected] CancellationToken token)
     {
-        await client.Login(CancellationToken.None);
-        return 0;
+        // Nothing tells the app that the browser page was closed, and no other GOG sign-in can start while this one waits
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limited.CancelAfter(LoginTimeout);
+
+        try
+        {
+            await account.SignInAsync(limited.Token);
+            return 0;
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            await renderer.TextLine("The GOG sign-in was not completed in time. Run the command again to retry.");
+            return 1;
+        }
     }
+
+    private static readonly TimeSpan LoginTimeout = TimeSpan.FromMinutes(5);
     
     [Verb("gog app index", "Indexes a GOG app and updates the given output folder")]
     private static async Task<int> Index(

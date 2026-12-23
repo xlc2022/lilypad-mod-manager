@@ -77,6 +77,12 @@
             <items:LaunchButtonView x:Name="LaunchButtonView"
                                     HorizontalAlignment="Stretch" />
 
+            <!-- Outside the launch button, which is disabled while the game counts as running -->
+            <Button x:Name="StopWaitingButton"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Center"
+                    Content="{x:Static resources:Language.LaunchButtonViewModel_LaunchGame_StopWaiting}"
+                    ToolTip.Tip="{x:Static resources:Language.LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip}" />
 
         </StackPanel>
     </Border>

@@ -79,7 +79,7 @@ public static class NativeSteam
     /// <summary>
     /// A game's launch options for the account <paramref name="owner"/> (a SteamID64), or <c>null</c> if it has none.
     /// </summary>
-    /// <exception cref="NativeCallException">The config file is damaged, or the native call failed.</exception>
+    /// <exception cref="NativeCallException">The account's config file is missing or damaged, or the native call failed.</exception>
     public static string? LaunchOptions(string steamPath, ulong owner, uint appId, CancellationToken cancellationToken = default)
     {
         var request = new LaunchOptionsRequest(steamPath, owner, appId);

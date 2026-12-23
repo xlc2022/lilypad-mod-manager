@@ -266,6 +266,19 @@ public class StoreGameFileVerifierTests : AIsolatedGameTest<StoreGameFileVerifie
         _steam.Requests.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task FileInAFolderWithOtherCapitalsIsRead()
+    {
+        await Write(new GamePath(LocationId.Game, "Engine/Config/base/engine.ini"), "ini v1");
+        var manifest = ManifestOf(StubbedFileHasherService.UnknownVersionLocatorId);
+        await WriteAppManifest(null, (GameDepot, manifest));
+        _steam.Manifests[(GameDepot, manifest)] = [StoreFile(Ini, "ini v1")];
+
+        var result = await Verifier.VerifyAndRecord(GameInstallation);
+
+        result.Should().Be(new StoreGameFileVerification(StoreFiles: 1, MatchingFiles: 1, DifferentFiles: 0));
+    }
+
     private class FakeSteamAccount : ISteamAccount
     {
         private readonly R3.ReactiveProperty<SteamAccountState> _state = new(new SteamAccountState(true, "someone", 1, null, false));

@@ -91,7 +91,12 @@ public class Cyberpunk2077Synchronizer : ALoadoutSynchronizer
     public override async Task<Loadout.ReadOnly> Synchronize(Loadout.ReadOnly loadout, SynchronizeLoadoutJob? job)
     {
         loadout = await base.Synchronize(loadout, job);
-        if (!MissingRedModEmitter.HasRedMods(loadout, out _, out var numRedModDirs)) return loadout;
+        if (!MissingRedModEmitter.HasRedMods(loadout, out _, out var numRedModDirs))
+        {
+            DeleteRedModDeployOutput(loadout);
+            return loadout;
+        }
+
         if (!MissingRedModEmitter.HasRedModToolInstalled(loadout, out _))
         {
             Logger.LogWarning("RedMod tool isn't installed but the loadout contains `{Count}` red mods", numRedModDirs);
@@ -102,6 +107,18 @@ public class Cyberpunk2077Synchronizer : ALoadoutSynchronizer
         return await base.Synchronize(loadout, job);
     }
 
+    /// <summary>
+    /// The game loads whatever REDmod deployed last, so without this it would keep running REDmods that are gone.
+    /// redscript's compiled scripts are in the same folder; it writes them again on every launch.
+    /// </summary>
+    private static void DeleteRedModDeployOutput(Loadout.ReadOnly loadout)
+    {
+        var folder = loadout.InstallationInstance.Locations.ToAbsolutePath(RedModCacheFolder);
+        if (!folder.DirectoryExists()) return;
+
+        foreach (var file in folder.EnumerateFiles().ToArray())
+            file.Delete();
+    }
 
     public override bool IsIgnoredBackupPath(GamePath path)
     {

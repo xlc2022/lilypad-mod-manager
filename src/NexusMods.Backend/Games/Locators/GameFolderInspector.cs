@@ -75,9 +75,9 @@ internal sealed class GameFolderInspector
 
         if (found.Steam is { } steam)
         {
-            // Same as the Steam locator: a game that has a Proton prefix is the Windows build.
+            // Same as the Steam locator: a game that has a Proton prefix is the Windows build, unless it is left over.
             ILinuxCompatabilityDataProvider? compatibility = null;
-            if (_os.IsLinux && steam.WinePrefix is not null)
+            if (_os.IsLinux && steam.WinePrefix is not null && !IsNativeLinuxBuild(found.Game, found.Root, _logger))
             {
                 // The DLL overrides mods need are in the Steam launch options, which belong to the Steam installation
                 // and not to the library folder the game is in.
@@ -170,6 +170,22 @@ internal sealed class GameFolderInspector
     /// where its main file would be if it were installed in <paramref name="folder"/>.
     /// </summary>
     private bool TryGetPrimaryFile(IGameData game, AbsolutePath folder, out RelativePath primaryFile)
+        => TryGetPrimaryFile(game, folder, OSInformation.Shared.Platform, _logger, out primaryFile);
+
+    /// <summary>
+    /// Whether the folder holds the Linux build of a game that also has a Windows build. Steam keeps the Proton prefix
+    /// when the user goes back to the Linux build, so the prefix alone doesn't say which one is installed.
+    /// </summary>
+    internal static bool IsNativeLinuxBuild(IGameData game, AbsolutePath folder, ILogger logger)
+    {
+        if (!TryGetPrimaryFile(game, folder, OSPlatform.Windows, logger, out var windowsFile)) return false;
+        if (!TryGetPrimaryFile(game, folder, OSPlatform.Linux, logger, out var linuxFile)) return false;
+        if (windowsFile == linuxFile) return false;
+
+        return folder.Combine(linuxFile).FileExists && !folder.Combine(windowsFile).FileExists;
+    }
+
+    private static bool TryGetPrimaryFile(IGameData game, AbsolutePath folder, OSPlatform platform, ILogger logger, out RelativePath primaryFile)
     {
         primaryFile = default(RelativePath);
         try
@@ -182,6 +198,7 @@ internal sealed class GameFolderInspector
                 StoreIdentifier = string.Empty,
                 LocatorIds = ImmutableArray<LocatorId>.Empty,
                 Locator = ProbeLocator.Instance,
+                Platform = platform,
             };
 
             var locations = GameLocations.Create(game.GetLocations(folder.FileSystem, probe));
@@ -194,7 +211,7 @@ internal sealed class GameFolderInspector
         catch (Exception e)
         {
             // Expected for games whose folders can't be worked out on this system (no stack trace: it runs for every check)
-            _logger.LogDebug("Can't tell where the main file of {Game} is, so it can't be found in a folder: {Reason}", game.DisplayName, e.Message);
+            logger.LogDebug("Can't tell where the main file of {Game} is, so it can't be found in a folder: {Reason}", game.DisplayName, e.Message);
             return false;
         }
     }
@@ -213,8 +230,8 @@ internal sealed class GameFolderInspector
         public AbsolutePath WinePrefixDirectoryPath { get; } = winePrefixDirectoryPath;
 
         // The overrides are in the Steam launch options, which can't be read without the Steam installation.
-        public ValueTask<ImmutableArray<WineDllOverride>> GetWineDllOverrides(CancellationToken cancellationToken)
-            => new(ImmutableArray<WineDllOverride>.Empty);
+        public ValueTask<ImmutableArray<WineDllOverride>?> GetWineDllOverrides(CancellationToken cancellationToken)
+            => new((ImmutableArray<WineDllOverride>?)null);
 
         public ValueTask<ImmutableHashSet<string>> GetInstalledWinetricksComponents(CancellationToken cancellationToken)
         {

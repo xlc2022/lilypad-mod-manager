@@ -31,4 +31,10 @@ public partial class CollectionDownloadNexusMods : IModelDefinition
     /// Reference to the file metadata.
     /// </summary>
     public static readonly ReferenceAttribute<NexusModsFileMetadata> FileMetadata = new(Namespace, nameof(FileMetadata));
+
+    /// <summary>
+    /// Whether Nexus Mods didn't return the file when the collection was added, for example because it was removed.
+    /// It can't be downloaded then.
+    /// </summary>
+    public static readonly MarkerAttribute Unavailable = new(Namespace, nameof(Unavailable));
 }

@@ -24,6 +24,12 @@ public partial class ApplyControlView : ReactiveUserControl<IApplyControlViewMod
                 this.OneWayBind(ViewModel, vm => vm.IsLaunchButtonEnabled, v => v.LaunchButtonView.IsEnabled)
                     .DisposeWith(disposables);
                 
+                this.OneWayBind(ViewModel, vm => vm.LaunchButtonViewModel.IsWaitingForGameToStart, v => v.StopWaitingButton.IsVisible)
+                    .DisposeWith(disposables);
+
+                this.OneWayBind(ViewModel, vm => vm.LaunchButtonViewModel.StopWaitingCommand, v => v.StopWaitingButton.Command)
+                    .DisposeWith(disposables);
+
                 this.OneWayBind(ViewModel, vm => vm.IsProcessing, v => v.ProcessingChangesStackPanel.IsVisible)
                     .DisposeWith(disposables);
                 

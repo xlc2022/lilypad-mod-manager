@@ -68,6 +68,57 @@ public class Cyberpunk2077DiagnosticTests(ITestOutputHelper outputHelper) : ACyb
         diagnostic.Summary.Value.Should().Be("Original contents unavailable for {FileCount} game file(s)");
     }
 
+    private async Task<string[]> MissingDependencies(Loadout.ReadOnly loadout)
+    {
+        var emitter = Game.DiagnosticEmitters.OfType<PatternBasedDependencyEmitter>().Single();
+        return await emitter.Diagnose(loadout.Rebase(), CancellationToken.None)
+            .OfType<Diagnostic<Diagnostics.MissingModWithKnownNexusUriMessageData>>()
+            .Select(diagnostic => diagnostic.MessageData.DependencyName)
+            .ToArrayAsync();
+    }
+
+    [Fact]
+    public async Task AScriptNeedsRedscriptOnly()
+    {
+        var loadout = await CreateLoadout();
+        var contents = "module Test"u8.ToArray();
+        using (var tx = Connection.BeginTransaction())
+        {
+            AddFile(tx, loadout, AddEmptyGroup(tx, loadout, "Script"), new GamePath(LocationId.Game, "r6/scripts/Test/test.reds"), "module Test");
+            await FileStore.BackupFiles([new ArchivedFileEntry(new MemoryStreamFactory("test.reds", new MemoryStream(contents)), contents.xxHash3(), Size.FromLong(contents.Length))]);
+            await tx.Commit();
+        }
+
+        (await MissingDependencies(loadout)).Should().Equal("redscript");
+    }
+
+    [Fact]
+    public async Task ADeletedFileNeedsNothing()
+    {
+        var loadout = await CreateLoadout();
+        using (var tx = Connection.BeginTransaction())
+        {
+            var group = AddEmptyGroup(tx, loadout, "External Changes");
+            foreach (var path in new[] { "r6/scripts/deleted.reds", "bin/x64/plugins/cyber_engine_tweaks/mods/Foo/init.lua" })
+            {
+                _ = new DeletedFile.New(tx, out var id)
+                {
+                    Reason = "Test",
+                    LoadoutItemWithTargetPath = new LoadoutItemWithTargetPath.New(tx, id)
+                    {
+                        TargetPath = new GamePath(LocationId.Game, path).ToGamePathParentTuple(loadout.Id),
+                        LoadoutItem = new LoadoutItem.New(tx, id) { Name = path, LoadoutId = loadout, ParentId = group },
+                    },
+                };
+            }
+
+            await tx.Commit();
+        }
+
+        var emitter = Game.DiagnosticEmitters.OfType<PatternBasedDependencyEmitter>().Single();
+        (await emitter.Diagnose(loadout.Rebase(), CancellationToken.None).ToArrayAsync()).Should().BeEmpty();
+    }
+
     [Theory]
     [MemberData(nameof(PathBasedDiagnosticArgs))]
     public async Task PathBasedDiagnosticEmittersLookAtTheCorrectPaths(string diagnosticName)

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using DynamicData.Kernel;
 using Microsoft.AspNetCore.WebUtilities;
@@ -74,7 +75,7 @@ public class OAuth
     /// </summary>
     /// <param name="refreshToken">the refresh token</param>
     /// <param name="cancel"></param>
-    /// <returns>a new token reply</returns>
+    /// <returns>a new token reply, or null if Nexus Mods no longer accepts the refresh token</returns>
     public async Task<JwtTokenReply?> RefreshToken(string refreshToken, CancellationToken cancel)
     {
         var request = new Dictionary<string, string>
@@ -86,7 +87,14 @@ public class OAuth
 
         var content = new FormUrlEncodedContent(request);
 
-        var response = await _http.PostAsync($"{ClientConfig.OAuthUrl}/token", content, cancel);
+        using var response = await _http.PostAsync($"{ClientConfig.OAuthUrl}/token", content, cancel);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+        {
+            _logger.LogWarning("Nexus Mods refused to renew the sign-in ({StatusCode}), the user has to log in again", (int)response.StatusCode);
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
         var responseString = await response.Content.ReadAsStringAsync(cancel);
         return JsonSerializer.Deserialize<JwtTokenReply>(responseString);
     }

@@ -24,7 +24,7 @@ public class MissingSMAPIEmitter : ILoadoutDiagnosticEmitter
     {
         await Task.Yield();
 
-        var numEnabledSMAPIManifests = SMAPIManifestLoadoutFile.GetAllInLoadout(loadout.Db, loadout, onlyEnabled: true).Count();
+        var numEnabledSMAPIManifests = Helpers.GetAllManifestFiles(loadout.Db, loadout, onlyEnabled: true).Count();
         if (numEnabledSMAPIManifests == 0) yield break;
 
         var smapiLoadoutItems = LoadoutItem.FindByLoadout(loadout.Db, loadout).OfTypeLoadoutItemGroup().OfTypeSMAPILoadoutItem().ToArray();

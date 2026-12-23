@@ -47,7 +47,8 @@ public class PluginsFile : IIntrinsicFile
         if (plugins.Count == 0)
             return;
         
-        var sorted = _sorter.Sort(plugins.Values.ToList(), IdSelector, plugin => RuleCreator(plugin, plugins))
+        var groups = GetLoadGroups(plugins);
+        var sorted = _sorter.Sort(plugins.Values.ToList(), IdSelector, plugin => RuleCreator(plugin, plugins, groups))
             .ToList();
         _logger.LogDebug("Sorted {Count} plugin files", sorted.Count);
         
@@ -68,7 +69,48 @@ public class PluginsFile : IIntrinsicFile
         return node.HaveLoadout || node.Actions.HasFlag(Actions.IngestFromDisk);
     }
 
-    private static IReadOnlyList<ISortRule<Metadata, ModKey>> RuleCreator(Metadata metadata, Dictionary<ModKey, Metadata> allPlugins)
+    /// <summary>
+    /// The game loads master files first, then light masters, then everything else, whatever their extension.
+    /// </summary>
+    private enum LoadGroup
+    {
+        Master,
+        LightMaster,
+        Regular,
+    }
+
+    private static LoadGroup GetOwnLoadGroup(Metadata plugin)
+    {
+        var extension = plugin.FileName.Extension;
+        var isMaster = plugin.Mod.IsMaster || extension == KnownCEExtensions.ESM || extension == KnownCEExtensions.ESL;
+        if (!isMaster) return LoadGroup.Regular;
+
+        var isLight = plugin.Mod.IsSmallMaster || extension == KnownCEExtensions.ESL;
+        return isLight ? LoadGroup.LightMaster : LoadGroup.Master;
+    }
+
+    /// <summary>
+    /// The group each plugin is placed in: its own, or an earlier one if a plugin of that group needs it as a master.
+    /// Ordering by group then never contradicts the order of plugins and their masters.
+    /// </summary>
+    private static Dictionary<ModKey, LoadGroup> GetLoadGroups(Dictionary<ModKey, Metadata> plugins)
+    {
+        var groups = plugins.ToDictionary(kv => kv.Key, kv => GetOwnLoadGroup(kv.Value));
+        var toVisit = new Stack<ModKey>(plugins.Keys);
+        while (toVisit.TryPop(out var current))
+        {
+            foreach (var master in plugins[current].Mod.MasterReferences)
+            {
+                if (!groups.TryGetValue(master.Master, out var masterGroup) || masterGroup <= groups[current]) continue;
+                groups[master.Master] = groups[current];
+                toVisit.Push(master.Master);
+            }
+        }
+
+        return groups;
+    }
+
+    private static IReadOnlyList<ISortRule<Metadata, ModKey>> RuleCreator(Metadata metadata, Dictionary<ModKey, Metadata> allPlugins, Dictionary<ModKey, LoadGroup> groups)
     {
         var resultList = new List<ISortRule<Metadata, ModKey>>();
         foreach (var master in metadata.Mod.MasterReferences)
@@ -83,30 +125,14 @@ public class PluginsFile : IIntrinsicFile
             });
         }
 
-        // ESLs should come after ESMs
-        if (metadata.FileName.Extension == KnownCEExtensions.ESL)
+        var group = groups[metadata.ModKey];
+        foreach (var (other, otherGroup) in groups)
         {
-            foreach (var other in allPlugins.Values)
-            {
-                if (other.FileName.Extension == KnownCEExtensions.ESM)
-                    resultList.Add(new After<Metadata, ModKey>()
-                    {
-                        Other = other.ModKey,
-                    });
-            }
-        }
-        
-        // ESPs should come after ESMs and ESLs
-        if (metadata.FileName.Extension == KnownCEExtensions.ESP)
-        {
-            foreach (var other in allPlugins.Values)
-            {
-                if (other.FileName.Extension == KnownCEExtensions.ESM || other.FileName.Extension == KnownCEExtensions.ESL)
-                    resultList.Add(new After<Metadata, ModKey>()
-                    {
-                        Other = other.ModKey,
-                    });
-            }
+            if (otherGroup < group)
+                resultList.Add(new After<Metadata, ModKey>()
+                {
+                    Other = other,
+                });
         }
         
         return resultList;

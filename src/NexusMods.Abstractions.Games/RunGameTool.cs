@@ -13,9 +13,24 @@ using R3;
 namespace NexusMods.Abstractions.Games;
 
 /// <summary>
-/// Marker interface for RunGameTool
+/// A tool that launches the game.
 /// </summary>
-public interface IRunGameTool : ITool;
+public interface IRunGameTool : ITool
+{
+    /// <summary>
+    /// Whether the store's launcher was asked to start the game and the tool is waiting for the game to appear.
+    /// </summary>
+    ReadOnlyReactiveProperty<bool> IsWaitingForGameToStart { get; }
+
+    /// <summary>
+    /// Stops waiting for the game to appear, because it isn't going to start (for example, the user cancelled it in
+    /// the launcher). Does nothing when the tool isn't waiting.
+    /// </summary>
+    void StopWaitingForGameToStart();
+
+    /// <inheritdoc />
+    bool IJobDefinition.IsFailureReportedByCaller => true;
+}
 
 /// <summary>
 /// A tool that launches the game, using first found installation.
@@ -28,6 +43,11 @@ public class RunGameTool<T> : IRunGameTool
     private readonly T _game;
     private readonly IProcessRunner _processRunner;
     private readonly IOSInterop _osInterop;
+    private readonly ReactiveProperty<bool> _isWaitingForGameToStart = new(false);
+    private CancellationTokenSource? _waitingForGameToStart;
+
+    /// <inheritdoc />
+    public ReadOnlyReactiveProperty<bool> IsWaitingForGameToStart => _isWaitingForGameToStart;
 
     /// <summary>
     /// Whether this tool should be started through the shell instead of directly.
@@ -95,7 +115,11 @@ public class RunGameTool<T> : IRunGameTool
 
         var existing = FindMatchingProcesses(names).Select(p => p.Id).ToHashSet();
             
-        if (UseShell)
+        if (OSInformation.Shared.IsLinux && program.Extension == new Extension(".exe"))
+        {
+            await RunWindowsProgramOnLinux(loadout, program, commandLineArgs, cancellationToken);
+        }
+        else if (UseShell)
         {
             _logger.LogInformation("Running {Program} through shell", program);
             await RunWithShell(cancellationToken, program);
@@ -128,6 +152,14 @@ public class RunGameTool<T> : IRunGameTool
                 .ToHashSet();
             return hashSet;
         }
+    }
+
+    /// <summary>
+    /// Starts a Windows program that neither Steam nor Heroic starts for us.
+    /// </summary>
+    protected virtual Task RunWindowsProgramOnLinux(Loadout.ReadOnly loadout, AbsolutePath program, string[] commandLineArgs, CancellationToken cancellationToken)
+    {
+        throw CannotStartProgramException.UnknownWineSetup(program.FileName);
     }
 
     private async Task<CommandResult> RunCommand(CancellationToken cancellationToken, string[] arguments, AbsolutePath program)
@@ -192,15 +224,46 @@ public class RunGameTool<T> : IRunGameTool
 
         _osInterop.OpenUri(new Uri(steamUrl));
 
-        var steam = await WaitForProcessToStart("steam", timeout, existingProcesses: null, cancellationToken);
-        if (steam is null) return;
-
-        // NOTE(erri120): Reaper is a custom tool for cleaning up child processes
-        // See https://github.com/sonic2kk/steamtinkerlaunch/wiki/Steam-Reaper for details.
-        var reaper = await WaitForProcessToStart("reaper", timeout, existingReaperProcesses, cancellationToken);
+        var reaper = await WaitForReaper(timeout, existingReaperProcesses, cancellationToken);
         if (reaper is null) return;
 
         await reaper.WaitForExitAsync(cancellationToken);
+    }
+
+    private async Task<Process?> WaitForReaper(TimeSpan timeout, HashSet<int> existingReaperProcesses, CancellationToken cancellationToken)
+    {
+        // Steam doesn't tell us when the user declines one of its prompts, so they can stop the waiting themselves.
+        using var stopWaiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _waitingForGameToStart = stopWaiting;
+        _isWaitingForGameToStart.Value = true;
+
+        try
+        {
+            var steam = await WaitForProcessToStart("steam", timeout, existingProcesses: null, stopWaiting.Token);
+            if (steam is null) return null;
+
+            // NOTE(erri120): Reaper is a custom tool for cleaning up child processes
+            // See https://github.com/sonic2kk/steamtinkerlaunch/wiki/Steam-Reaper for details.
+            return await WaitForProcessToStart("reaper", timeout, existingReaperProcesses, stopWaiting.Token);
+        }
+        finally
+        {
+            _waitingForGameToStart = null;
+            _isWaitingForGameToStart.Value = false;
+        }
+    }
+
+    /// <inheritdoc />
+    public void StopWaitingForGameToStart()
+    {
+        try
+        {
+            _waitingForGameToStart?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The game started, or the wait ended, just now
+        }
     }
 
     private async Task RunThroughHeroic(string type, string productId, CancellationToken cancellationToken, string[] commandLineArgs)

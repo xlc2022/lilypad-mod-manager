@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using DynamicData.Kernel;
 using FluentAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -7,6 +8,8 @@ using NexusMods.Games.TestFramework;
 using NexusMods.Paths;
 using NexusMods.Sdk;
 using NexusMods.Sdk.Games;
+using NexusMods.Sdk.IO;
+using NexusMods.Sdk.NexusModsApi;
 using Xunit.Abstractions;
 
 namespace NexusMods.DataModel.Synchronizer.Tests;
@@ -133,7 +136,7 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
             },
         }, o => o.WithStrictOrdering());
 
-        var overrides = await found[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None);
+        var overrides = (await found[0].LinuxCompatabilityDataProvider!.GetWineDllOverrides(CancellationToken.None))!.Value;
         overrides.Select(x => x.DllName).Should().Equal("winmm", "version");
         foreach (var dll in overrides)
             dll.OverrideTypes.Should().Equal(WineDllOverrideType.Native, WineDllOverrideType.BuiltIn);
@@ -145,6 +148,54 @@ public sealed class NativeSteamLocatorTests(ITestOutputHelper helper) : ACyberpu
         withoutPrefix[0].Path.Should().Be(gameFolder);
         withoutPrefix[0].Platform.Should().Be(OSInformation.Shared.Platform);
         withoutPrefix[0].LinuxCompatabilityDataProvider.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Steam keeps the Proton prefix when the user goes back to the Linux build of a game that has one.
+    /// </summary>
+    [Fact]
+    public void LeftoverProtonPrefixDoesNotMakeALinuxBuildAWindowsOne()
+    {
+        const uint appId = GameWithTwoBuilds.AppId;
+        var (fileSystem, steam) = FakeSteam();
+        Write(steam.Combine("config/libraryfolders.vdf"), $$"""
+            "libraryfolders" { "0" { "path" "{{Escape(steam)}}" } }
+            """);
+        Write(steam.Combine($"steamapps/appmanifest_{appId}.acf"), $$"""
+            "AppState" { "appid" "{{appId}}" "name" "Two builds" "StateFlags" "4" "installdir" "Two builds" }
+            """);
+        steam.Combine($"steamapps/compatdata/{appId}/pfx").CreateDirectory();
+        var locator = new SteamLocator([new GameWithTwoBuilds()], ServiceProvider.GetRequiredService<ILoggerFactory>(), fileSystem, registry: null);
+        var folder = steam.Combine("steamapps/common/Two builds");
+
+        Write(folder.Combine("Game.exe"), "");
+        var windowsBuild = locator.Locate().Single();
+        windowsBuild.Platform.Should().Be(System.Runtime.InteropServices.OSPlatform.Windows);
+        windowsBuild.LinuxCompatabilityDataProvider.Should().NotBeNull();
+
+        folder.Combine("Game.exe").Delete();
+        Write(folder.Combine("Game"), "");
+        var linuxBuild = locator.Locate().Single();
+        linuxBuild.Platform.Should().Be(OSInformation.Shared.Platform);
+        linuxBuild.LinuxCompatabilityDataProvider.Should().BeNull();
+    }
+
+    private class GameWithTwoBuilds : IGameData
+    {
+        public const uint AppId = 413150;
+
+        public GameId GameId { get; } = GameId.From("two-builds");
+        public StoreIdentifiers StoreIdentifiers => new(GameId) { SteamAppIds = [AppId] };
+        public string DisplayName => "Two builds";
+        public Optional<NexusModsGameId> NexusModsGameId => Optional<NexusModsGameId>.None;
+        public IStreamFactory IconImage => throw new NotSupportedException();
+        public IStreamFactory TileImage => throw new NotSupportedException();
+
+        public ImmutableDictionary<LocationId, AbsolutePath> GetLocations(IFileSystem fileSystem, GameLocatorResult gameLocatorResult)
+            => ImmutableDictionary<LocationId, AbsolutePath>.Empty.Add(LocationId.Game, gameLocatorResult.Path);
+
+        public GamePath GetPrimaryFile(GameInstallation installation)
+            => new(LocationId.Game, installation.LocatorResult.TargetOS.IsWindows ? "Game.exe" : "Game");
     }
 
     [Fact]

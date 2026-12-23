@@ -24,10 +24,6 @@ public abstract class ACreationEngineSynchronizer : ALoadoutSynchronizer
         };
     }
 
-    
-    private static readonly GamePath SavesPath = new GamePath(LocationId.Preferences, "Saves");
-    protected override IGamePathFilter GamePathFilter { get; } = NexusMods.Abstractions.Loadouts.Synchronizers.GamePathFilters.Create(path => path.InFolder(SavesPath));
-
     public override Dictionary<GamePath, IIntrinsicFile> IntrinsicFiles(Loadout.ReadOnly _) => _intrinsicFiles;
     
     public override bool IsIgnoredBackupPath(GamePath path)

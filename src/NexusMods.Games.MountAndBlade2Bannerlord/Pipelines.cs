@@ -3,7 +3,7 @@ using System.Xml;
 using Bannerlord.ModuleManager;
 using Microsoft.Extensions.DependencyInjection;
 using NexusMods.Sdk.Resources;
-using NexusMods.Games.MountAndBlade2Bannerlord.Models;
+using NexusMods.Abstractions.Loadouts;
 using NexusMods.Hashing.xxHash3;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Sdk.FileStore;
@@ -16,7 +16,7 @@ internal static class Pipelines
 
     public static IServiceCollection AddPipelines(this IServiceCollection serviceCollection)
     {
-        return serviceCollection.AddKeyedSingleton<IResourceLoader<BannerlordModuleLoadoutItem.ReadOnly, ModuleInfoExtended>>(
+        return serviceCollection.AddKeyedSingleton<IResourceLoader<Hash, ModuleInfoExtended>>(
             serviceKey: ManifestPipelineKey,
             implementationFactory: static (serviceProvider, _) => CreateManifestPipeline(
                 fileStore: serviceProvider.GetRequiredService<IFileStore>(),
@@ -25,12 +25,12 @@ internal static class Pipelines
         );
     }
 
-    public static IResourceLoader<BannerlordModuleLoadoutItem.ReadOnly, ModuleInfoExtended> GetManifestPipeline(IServiceProvider serviceProvider)
+    public static IResourceLoader<Hash, ModuleInfoExtended> GetManifestPipeline(IServiceProvider serviceProvider)
     {
-        return serviceProvider.GetRequiredKeyedService<IResourceLoader<BannerlordModuleLoadoutItem.ReadOnly, ModuleInfoExtended>>(serviceKey: ManifestPipelineKey);
+        return serviceProvider.GetRequiredKeyedService<IResourceLoader<Hash, ModuleInfoExtended>>(serviceKey: ManifestPipelineKey);
     }
 
-    private static IResourceLoader<BannerlordModuleLoadoutItem.ReadOnly, ModuleInfoExtended> CreateManifestPipeline(IFileStore fileStore, IConnection connection)
+    private static IResourceLoader<Hash, ModuleInfoExtended> CreateManifestPipeline(IFileStore fileStore, IConnection connection)
     {
         var pipeline = new FileStoreStreamLoader(fileStore)
             .ThenDo(Unit.Default, static (_, _, resource, _) =>
@@ -40,10 +40,10 @@ internal static class Pipelines
                 var data = ModuleInfoExtended.FromXml(doc);
                 return ValueTask.FromResult(resource.WithData(data));
             })
-            .StoreInMemory<BannerlordModuleLoadoutItem.ReadOnly, Hash, ModuleInfoExtended>(
-                selector: static mod => mod.ModuleInfo.AsLoadoutFile().Hash,
+            .StoreInMemory(
+                keySelector: static hash => hash,
                 keyComparer: EqualityComparer<Hash>.Default,
-                shouldDeleteKey: (tuple, _) => ValueTask.FromResult(!BannerlordModuleLoadoutItem.Load(connection.Db, tuple.Item2.Id).IsValid())
+                shouldDeleteKey: (tuple, _) => ValueTask.FromResult(connection.Db.Datoms(LoadoutFile.Hash, tuple.Item1).Count == 0)
             );
 
         return pipeline;

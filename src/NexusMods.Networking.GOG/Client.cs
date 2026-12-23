@@ -85,21 +85,6 @@ internal class Client : IClient
     internal HttpClient HttpClient => _client;
 
     /// <summary>
-    /// Start the login process. The sign-in is the app's shared GOG sign-in (<see cref="GogAccount"/>).
-    /// </summary>
-    public async Task Login(CancellationToken token)
-    {
-        try
-        {
-            await _account.SignInAsync(token);
-        }
-        catch (Exception e) when (e is OperationCanceledException or GogAccountException)
-        {
-            _logger.LogError(e, "Failed to sign in to GOG.");
-        }
-    }
-
-    /// <summary>
     /// Create a new HttpRequestMessage with the OAuth token.
     /// </summary>
     private async ValueTask<HttpRequestMessage> CreateMessage(Uri uri, CancellationToken token)

@@ -93,7 +93,8 @@ public class Fallout4 : ICreationEngineGame, IGameData<Fallout4>
         {
             { LocationId.Game, gameLocatorResult.Path },
             { LocationId.AppData, fileSystem.GetKnownPath(KnownPath.LocalApplicationDataDirectory) / "Fallout4" },
-            { LocationId.Preferences, fileSystem.GetKnownPath(KnownPath.MyGamesDirectory) / "Fallout4" },
+            // The saves and ini files in My Games are not listed: files in these locations are deleted when the game is
+            // removed or its last loadout is deleted, and replaced when another loadout is applied.
         }.ToImmutableDictionary();
     }
 

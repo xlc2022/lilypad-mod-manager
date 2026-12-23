@@ -235,7 +235,13 @@ public sealed class DownloadsService : IDownloadsService, IDisposable
         
         // Subscribe to status changes
         httpDownloadJob.ObservableStatus
-            .Subscribe(status => downloadInfo.SetStatus(status))
+            .Subscribe(status =>
+            {
+                downloadInfo.SetStatus(status);
+
+                // The job reports its speed only while data arrives
+                if (status != JobStatus.Running) downloadInfo.SetTransferRate(Size.Zero);
+            })
             .DisposeWith(jobDisposables);
         
         // Subscribe to reactive properties from IHttpDownloadState

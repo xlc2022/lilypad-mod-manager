@@ -94,40 +94,20 @@ public sealed class BannerlordModInstaller : ALibraryArchiveInstaller
                 // so we want to avoid adding multiple times, hence the hashset.
                 
                 // Alias non-Xbox files onto Xbox files, if only non-Xbox files exist.
-                if (!hasXboxFiles && isXboxStore && !usedDestinations.Contains(destination))
-                {
+                if (!hasXboxFiles && isXboxStore)
                     destination = destination.Path.Replace("Win64_Shipping_Client", "Gaming.Desktop.x64_Shipping_Client");
-                    if (!usedDestinations.Contains(destination))
-                    {
-                        moduleInfoLoadoutItemId = AddFileFromFilesToCopy(libraryArchive, transaction, loadout,
-                            source, destination, modGroup, moduleInfoFile,
-                            moduleInfoLoadoutItemId
-                        );
-                    }
-                }
 
                 // Alias Xbox files onto non-Xbox files, if only Xbox files exist.
                 if (!hasNonXboxFiles && isNonXboxStore)
-                {
                     destination = destination.Path.Replace("Gaming.Desktop.x64_Shipping_Client", "Win64_Shipping_Client");
-                    if (!usedDestinations.Contains(destination))
-                    {
-                        moduleInfoLoadoutItemId = AddFileFromFilesToCopy(libraryArchive, transaction, loadout,
-                            source, destination, modGroup, moduleInfoFile,
-                            moduleInfoLoadoutItemId
-                        );
-                    }
-                }
 
-                if (!usedDestinations.Contains(destination))
+                if (usedDestinations.Add(destination))
                 {
                     moduleInfoLoadoutItemId = AddFileFromFilesToCopy(libraryArchive, transaction, loadout,
                         source, destination, modGroup, moduleInfoFile,
                         moduleInfoLoadoutItemId
                     );
                 }
-
-                usedDestinations.Add(destination);
             }
             
             Debug.Assert(moduleInfoLoadoutItemId.HasValue);

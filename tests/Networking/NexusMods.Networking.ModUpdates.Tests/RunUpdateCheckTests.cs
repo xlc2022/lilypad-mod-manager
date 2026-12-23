@@ -55,7 +55,7 @@ public class RunUpdateCheckTests : ACyberpunkIsolatedGameTest<RunUpdateCheckTest
         await LoadoutManager.InstallItem(libraryFile.AsLibraryItem(), loadout);
         
         // Ensure we're actually doing work
-        var updates = await RunUpdateCheck.CheckForModPagesWhichNeedUpdating(Connection.Db, NexusNexusApiClient, _mappingCache);
+        var updates = await RunUpdateCheck.CheckForModPagesWhichNeedUpdating(Connection.Db, NexusNexusApiClient, _mappingCache, Logger);
         
         // We're relying on real data (CET), not a placeholder page.
         // Creating a placeholder is against TOS/Guidelines, so for now we

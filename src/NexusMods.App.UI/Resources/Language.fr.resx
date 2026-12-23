@@ -42,7 +42,7 @@
         <value>Voir la mise à jour</value>
     </data>
     <data name="Updater_UpdateAvailable" xml:space="preserve">
-        <value>Mise à jour disponible</value>
+        <value>Mise à jour disponible {0}</value>
     </data>
     <data name="Updater_MainMessage" xml:space="preserve">
         <value>Important: Pour installer cette version, vous devez d'abord désinstaller l'ancienne. Cela supprimera tous vos mods.</value>

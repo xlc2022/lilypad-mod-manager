@@ -215,9 +215,11 @@ public sealed partial class DatomStore : IDatomStore
     /// </summary>
     private void FinishTransaction(StoreResult result, IInternalTxFunctionImpl pendingTransaction)
     {
-        _currentDb = _currentDb!.WithNext(result, result.AssignedTxId);
-        _dbStream.OnNext(_currentDb);
-        Task.Run(() => pendingTransaction.Complete(result, _currentDb));
+        // The next transaction may replace the field before the task runs
+        var db = _currentDb!.WithNext(result, result.AssignedTxId);
+        _currentDb = db;
+        _dbStream.OnNext(db);
+        Task.Run(() => pendingTransaction.Complete(result, db));
     }
 
     /// <summary>

@@ -31,13 +31,13 @@ public static class Services
         {
             collection
                 .AddAllSingleton<IHttpMessageFactory, ApiKeyMessageFactory>()
-                .AddSingleton<IAuthenticatingMessageFactory, ApiKeyMessageFactory>();
+                .AddSingleton<IAuthenticatingMessageFactory>(static serviceProvider => serviceProvider.GetRequiredService<ApiKeyMessageFactory>());
         }
         else
         {
             collection
                 .AddAllSingleton<IHttpMessageFactory, OAuth2MessageFactory>()
-                .AddSingleton<IAuthenticatingMessageFactory, OAuth2MessageFactory>();
+                .AddSingleton<IAuthenticatingMessageFactory>(static serviceProvider => serviceProvider.GetRequiredService<OAuth2MessageFactory>());
         }
         collection.AddSingleton<OAuth>();
         collection.AddSingleton<IIDGenerator, IDGenerator>();
@@ -80,19 +80,14 @@ public static class Services
 
         collection
             .AddNexusGraphQLClient()
-            .ConfigureHttpClient((serviceProvider, httpClient) =>
+            .ConfigureHttpClient(httpClient =>
             {
                 httpClient.BaseAddress = ClientConfig.GraphQlEndpoint;
                 httpClient.DefaultRequestHeaders.UserAgent.Add(ApplicationConstants.UserAgent);
 
                 httpClient.DefaultRequestHeaders.Add(BaseHttpMessageFactory.HeaderApplicationName, ApplicationConstants.UserAgent.ApplicationName);
                 httpClient.DefaultRequestHeaders.Add(BaseHttpMessageFactory.HeaderApplicationVersion, ApplicationConstants.UserAgent.ApplicationVersion);
-
-                var authenticationHeaderValue = serviceProvider.GetRequiredService<IHttpMessageFactory>().GetAuthenticationHeaderValue();
-                if (authenticationHeaderValue is null) return;
-
-                httpClient.DefaultRequestHeaders.Authorization = authenticationHeaderValue;
-            });
+            }, static builder => builder.AddHttpMessageHandler(static serviceProvider => new AuthenticationHandler(serviceProvider.GetRequiredService<IHttpMessageFactory>())));
 
         return collection;
     }

@@ -294,6 +294,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Unavailable.
+        /// </summary>
+        public static string CollectionComponents_UnavailableDownload_Text {
+            get {
+                return ResourceManager.GetString("CollectionComponents_UnavailableDownload_Text", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This file is no longer available on Nexus Mods, so it can&apos;t be downloaded..
+        /// </summary>
+        public static string CollectionComponents_UnavailableDownload_ToolTip {
+            get {
+                return ResourceManager.GetString("CollectionComponents_UnavailableDownload_ToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Are you sure you want to delete &apos;{0}&apos;?.
         /// </summary>
         public static string CollectionDeleteConfirmation_Message {
@@ -481,6 +499,15 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} of {1} required mods downloaded. {2} can&apos;t be downloaded because Nexus Mods no longer has the file, so this collection can&apos;t be installed..
+        /// </summary>
+        public static string CollectionDownloadViewModel_Num_required_mods_unavailable {
+            get {
+                return ResourceManager.GetString("CollectionDownloadViewModel_Num_required_mods_unavailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to All required mods downloaded. Ready to install..
         /// </summary>
         public static string CollectionDownloadViewModel_Ready_to_install {
@@ -607,7 +634,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Collections downloaded from Nexus Mods are currently not editable. However, the ability to create local, editable copies will be available soon..
+        ///   Looks up a localized string similar to Collections downloaded from Nexus Mods can't be changed. To change this one, open the menu next to this label and choose “Make an editable local copy”..
         /// </summary>
         public static string CollectionLoadoutView_ReadOnly_ToolTip {
             get {
@@ -2023,6 +2050,24 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Stop waiting.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_StopWaiting {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_StopWaiting", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Use this if the game isn't going to start, for example because you cancelled it in Steam.
+        /// </summary>
+        public static string LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip {
+            get {
+                return ResourceManager.GetString("LaunchButtonViewModel_LaunchGame_StopWaiting_ToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Installed.
         /// </summary>
         public static string LeftMenu_Label_Installed_Mods {
@@ -2452,7 +2497,7 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to &quot;{0}&quot; has been published as listed. It will appear in search results and may be featured.&quot;.
+        ///   Looks up a localized string similar to &quot;{0}&quot; has been published as listed. It will appear in search results and may be featured..
         /// </summary>
         public static string Loadout_Dialog_CollectionPublished_FirstPublish_Listed {
             get {
@@ -3284,24 +3329,6 @@ namespace NexusMods.App.UI.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Discord.
-        /// </summary>
-        public static string OpenDiscordMenuItem_Header {
-            get {
-                return ResourceManager.GetString("OpenDiscordMenuItem.Header", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Nexus Mods forums.
-        /// </summary>
-        public static string OpenForumsMenuItem_Header {
-            get {
-                return ResourceManager.GetString("OpenForumsMenuItem.Header", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to GitHub.
         /// </summary>
         public static string OpenGitHubMenuItem_Header {
@@ -3617,6 +3644,33 @@ namespace NexusMods.App.UI.Resources {
         public static string ToastNotification_Collection_installed {
             get {
                 return ResourceManager.GetString("ToastNotification_Collection_installed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for mod updates.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for updates of: {0}.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed_for__0_ {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed_for__0_", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Couldn&apos;t check for updates of: {0} and {1} more.
+        /// </summary>
+        public static string ToastNotification_Update_check_failed_for__0__and__1__more {
+            get {
+                return ResourceManager.GetString("ToastNotification_Update_check_failed_for__0__and__1__more", resourceCulture);
             }
         }
         

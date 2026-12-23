@@ -120,11 +120,11 @@ fn every_v2077_example_is_planned_like_v2077() {
 }
 
 #[test]
-fn every_redmod_info_json_is_asked_for_at_once() {
+fn every_redmod_info_json_is_asked_for_at_once_as_the_archive_spells_it() {
     let files = [
         "a/info.json",
         "a/archives/a.archive",
-        "b/info.json",
+        "b/Info.json",
         "b/archives/b.archive",
     ];
     let request = PlanRequest {
@@ -133,7 +133,29 @@ fn every_redmod_info_json_is_asked_for_at_once() {
         contents: HashMap::new(),
     };
     match plan(&request) {
-        PlanResult::NeedContents { paths } => assert_eq!(paths, ["a/info.json", "b/info.json"]),
+        PlanResult::NeedContents { paths } => assert_eq!(paths, ["a/info.json", "b/Info.json"]),
+        other => panic!("got {other:?}"),
+    }
+}
+
+#[test]
+fn a_redmod_whose_info_json_has_capitals_is_installed() {
+    let request = PlanRequest {
+        archive_name: "foo.zip".into(),
+        files: vec![
+            "mods/Foo/Info.json".into(),
+            "mods/Foo/archives/foo.archive".into(),
+        ],
+        contents: HashMap::from([(
+            "mods/Foo/Info.json".into(),
+            r#"{"name": "Foo", "version": "1.0.0"}"#.into(),
+        )]),
+    };
+    match plan(&request) {
+        PlanResult::Planned { files, .. } => {
+            let info = files.iter().find(|f| f.source == "mods/Foo/Info.json");
+            assert_eq!(info.unwrap().destination, "mods/Foo/info.json");
+        }
         other => panic!("got {other:?}"),
     }
 }

@@ -8,10 +8,12 @@ using NexusMods.Abstractions.Loadouts;
 using NexusMods.Games.StardewValley.Models;
 using NexusMods.MnemonicDB.Abstractions;
 using NexusMods.Paths;
+using NexusMods.Sdk;
 using NexusMods.Sdk.FileStore;
 using NexusMods.Sdk.Library;
 using NexusMods.Sdk.Games;
 using NexusMods.Sdk.Loadouts;
+using StardewModdingAPI.Toolkit.Utilities;
 using SMAPIManifest = StardewModdingAPI.Toolkit.Serialization.Models.Manifest;
 
 namespace NexusMods.Games.StardewValley.Installers;
@@ -38,6 +40,18 @@ public class GenericInstaller : ALibraryArchiveInstaller
         var manifestFiles = await GetManifestsAsync(libraryArchive, cancellationToken).ToArrayAsync(cancellationToken: cancellationToken);
         var manifestFileIds = manifestFiles.Select(static x => x.FileEntry.Id).ToHashSet();
 
+        // SMAPI only looks for mods in folders below the Mods folder, so a mod that was packed without its own folder gets one.
+        var destination = Constants.ModsFolder;
+        if (manifestFiles.TryGetFirst(static x => x.FileEntry.Path.Parent == RelativePath.Empty, out var topLevelManifest))
+        {
+            // SMAPI requires these ids to be usable as folder names
+            var uniqueId = topLevelManifest.Manifest.UniqueID;
+            if (string.IsNullOrWhiteSpace(uniqueId) || !PathUtilities.IsSlug(uniqueId))
+                return new NotSupported(Reason: "The manifest at the top of the archive has no valid UniqueID");
+
+            destination = destination.Join(uniqueId);
+        }
+
         var previousInMods = Optional<bool>.None;
 
         foreach (var fileEntry in libraryArchive.Children)
@@ -59,7 +73,7 @@ public class GenericInstaller : ALibraryArchiveInstaller
                 previousInMods = inModsFolder;
             }
 
-            var gamePath = new GamePath(LocationId.Game, inModsFolder ? path : Constants.ModsFolder.Join(path));
+            var gamePath = new GamePath(LocationId.Game, inModsFolder ? path : destination.Join(path));
 
             var loadoutFile = new LoadoutFile.New(transaction, out var entityId)
             {

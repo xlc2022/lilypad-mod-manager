@@ -390,6 +390,9 @@ public sealed class CollectionDownloadViewModel : APageViewModel<ICollectionDown
                             {
                                 IsInstalled.Value = false;
                                 CollectionStatusText = string.Format(Language.CollectionDownloadViewModel_Num_required_mods_downloaded, numDownloadedRequiredItems, RequiredDownloadsCount);
+
+                                var numUnavailable = CollectionDownloader.CountUnavailableItems(_revision, CollectionDownloader.ItemType.Required, connection.Db);
+                                if (numUnavailable > 0) CollectionStatusText = string.Format(Language.CollectionDownloadViewModel_Num_required_mods_unavailable, numDownloadedRequiredItems, RequiredDownloadsCount, numUnavailable);
                             }
                         }
                     ).AddTo(disposables);

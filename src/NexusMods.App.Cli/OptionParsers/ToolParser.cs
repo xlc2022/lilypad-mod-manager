@@ -19,8 +19,9 @@ internal class ToolParser : IOptionParser<ITool>
 
     public bool TryParse(string toParse, out ITool value, out string error)
     {
-        value = _tools.First(g => g.Name == toParse);
-        error = string.Empty;
-        return true;
+        var tool = _tools.FirstOrDefault(g => g.Name == toParse);
+        value = tool!;
+        error = tool is null ? $"Unknown tool: `{toParse}`" : string.Empty;
+        return tool is not null;
     }
 }

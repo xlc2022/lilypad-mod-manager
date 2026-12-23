@@ -149,7 +149,7 @@ com sua permissão, coletaremos informações de análise e as enviaremos à nos
     <value>Ver atualização</value>
   </data>
   <data name="Updater_UpdateAvailable" xml:space="preserve">
-    <value>Atualização disponível</value>
+    <value>Atualização disponível {0}</value>
   </data>
   <data name="Updater_GenericMessage" xml:space="preserve">
     <value>Sua versão atual {0} pode ser atualizada para a versão mais recente {1}. Certifique-se de fechar o aplicativo completamente antes de atualizar.</value>
@@ -672,14 +672,8 @@ com sua permissão, coletaremos informações de análise e as enviaremos à nos
   <data name="ShowWelcomeMessageMenuItem.Header" xml:space="preserve">
     <value>Sobre</value>
   </data>
-  <data name="OpenDiscordMenuItem.Header" xml:space="preserve">
-    <value>Discord</value>
-  </data>
   <data name="OpenGitHubMenuItem.Header" xml:space="preserve">
     <value>GitHub</value>
-  </data>
-  <data name="OpenForumsMenuItem.Header" xml:space="preserve">
-    <value>Fóruns Nexus Mods</value>
   </data>
   <data name="OpenStatusPageMenuItem.Header" xml:space="preserve">
     <value>Página de status</value>
@@ -1106,7 +1100,11 @@ Para aplicar mudanças ou iniciar o jogo novamente, feche o jogo primeiro.</valu
     <value>Algumas atualizações de mod falharam na instalação</value>
   </data>
   <data name="Library_Update_SomeInstallsFailed_Description" xml:space="preserve">
-    <value>As seguintes atualizações de mod não puderam ser instaladas:</value>
+    <value>As seguintes atualizações de mod não puderam ser instaladas:
+
+{0}
+
+Manter os arquivos baixados na sua biblioteca caso queira tentar a instalação novamente mais tarde?</value>
   </data>
   <data name="Library_Update_SomeInstallsFailed_DeleteFiles" xml:space="preserve">
     <value>Excluir atualizações com falha</value>
@@ -1157,7 +1155,9 @@ Para aplicar mudanças ou iniciar o jogo novamente, feche o jogo primeiro.</valu
     <value>Algumas atualizações do Mod falharam no download</value>
   </data>
   <data name="Library_Update_SomeDownloadsFailed_Description" xml:space="preserve">
-    <value>As seguintes atualizações de mod não puderam ser baixadas:</value>
+    <value>As seguintes atualizações de mod não puderam ser baixadas:
+
+{0}</value>
   </data>
   <data name="Library_Update_SomeDownloadsFailed_Option_Cancel" xml:space="preserve">
     <value>Cancelar</value>

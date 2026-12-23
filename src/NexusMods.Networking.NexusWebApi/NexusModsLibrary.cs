@@ -50,6 +50,8 @@ public partial class NexusModsLibrary
         _serviceProvider = serviceProvider;
         _logger = serviceProvider.GetRequiredService<ILogger<NexusModsLibrary>>();
         _httpClient = serviceProvider.GetRequiredService<IHttpClientFactory>().CreateClient();
+        // Only used for uploads, which have their own timeout
+        _httpClient.Timeout = Timeout.InfiniteTimeSpan;
         _connection = serviceProvider.GetRequiredService<IConnection>();
         _apiClient = serviceProvider.GetRequiredService<INexusApiClient>();
         _temporaryFileManager = serviceProvider.GetRequiredService<TemporaryFileManager>();

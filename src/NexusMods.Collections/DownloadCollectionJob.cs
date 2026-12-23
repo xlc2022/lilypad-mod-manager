@@ -38,6 +38,8 @@ public class DownloadCollectionJob : IJobDefinitionWithStart<DownloadCollectionJ
             {
                 if (download.TryGetAsCollectionDownloadNexusMods(out var nexusModsDownload))
                 {
+                    // The page already says so
+                    if (nexusModsDownload.IsUnavailable) return;
                     await Downloader.Download(nexusModsDownload, token);
                 }
                 else if (download.TryGetAsCollectionDownloadExternal(out var externalDownload))

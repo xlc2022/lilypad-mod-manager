@@ -9,9 +9,10 @@ public class AProxyConsoleTest : IAsyncLifetime
     private Stream _clientStream;
     private Stream _serverStream;
     protected readonly LoggingRenderer LoggingRenderer = new();
+    protected ClientRendererAdaptor Client => _client!;
     private ClientRendererAdaptor? _client;
-    protected IRenderer Server => _server!;
-    private IRenderer? _server;
+    protected ProxiedRenderer Server => _server!;
+    private ProxiedRenderer? _server;
     private readonly IServiceProvider _provider;
 
     protected AProxyConsoleTest(IServiceProvider provider)
